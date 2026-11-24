@@ -7,15 +7,13 @@
 >
 > Pour connaître les entités et champs disponibles (lorsque le projet expose un dictionnaire), s'appuyer sur les outils du dictionnaire d'entités (`get_entities` / `get_entity_properties` lorsque disponibles).
 >
-> **`odkSource` — capacité par projet, vérifiée via les tools MCP.** Le type `odkSource` (datasource qui invoque une méthode C# via `MethodName` / `ModuleName` / `NameSpace`) est gated par la capacité projet `odk`. Signal fiable, comme pour le SQL en ERP ci-dessous : `list_datasource_types` omet `odkSource` et `get_datasource_properties` le refuse quand `odk` est inactif — jamais une question à l'utilisateur. Capacité active → déléguer au skill `divalto-odk` (référence `datasource.md`) (paire JSON + méthode C#). Capacité inactive → ne pas produire, constat direct + orientation vers script TS, datasource SQL équivalent, ou story dédiée. Détails dans `SKILL.md` step 6. Tout le reste est couvert ci-dessous ou signalé comme « non couvert » en fin de document.
+> Tout le reste est couvert ci-dessous ou signalé comme « non couvert » en fin de document.
 
 > **SGBD — MariaDB.** La base de données du CRM Divalto est **MariaDB** : tout `.sql.sql` et tout `SelectSql` inline est du SQL dialecte MariaDB (fonctions déjà illustrées dans ce document : `IFNULL`, `COALESCE`, `GROUP_CONCAT`, `CONCAT`, `FIND_IN_SET`, `CONVERT(expr, UNSIGNED)`).
 
 > **Projet ERP (Infinity) — le SQL brut n'existe pas.** Tout ce document décrit le mécanisme SQL du moteur CRM/weavy. Sur un projet ERP, ce mécanisme est **absent du moteur** : ce n'est pas une préférence de style ni une dette à migrer, un datasource SQL n'y est pas exécutable. Sont donc interdits, quel que soit le contexte : le type `sql` et tous les types qui en dérivent (`gridSource`, `scalar`, `rowaccess`, `listSource`, `metricSource`, `graphSource`, `gaugeSource`, `mapSource`, `pivotInfoSource`, `schedulerSource`, `iconSource`, `sessionSource`, `stepsSource`…), les propriétés `SelectSql`, `SelectQueryName`, `InsertSql`, `UpdateSql`, `DeleteSql`, `Aliases`, et tout fichier compagnon `.sql.sql`.
 >
-> **À utiliser à la place :** `odkSource` (appel d'une méthode C# ODK) et la famille Infinity — `entitySource`, `infinityListSource`, `infinityScalarSource`, `infinityMetricSource`, `infinityGraphSource`, `infinityGaugeSource`, `infinityMapSource`, `infinityZoomSource`, `infinityComboSource`, `infinityComboZoomSource`, `infinityNotesSource`, `infinityAttachedFilesSource`, `infinitywidget`.
->
-> **Si le projet ERP n'a pas la capacité ODK**, `odkSource` n'est pas disponible non plus (même signal `list_datasource_types`/`get_datasource_properties` que ci-dessus) : ne pas produire de datasource. Constater directement que le projet n'a ni SQL ni ODK et l'indiquer à l'utilisateur — l'activation d'une capacité relève de la configuration projet, pas d'une question de vérification. Ne jamais retomber sur du SQL « en attendant ».
+> **À utiliser à la place :** la famille Infinity — `entitySource`, `infinityListSource`, `infinityScalarSource`, `infinityMetricSource`, `infinityGraphSource`, `infinityGaugeSource`, `infinityMapSource`, `infinityZoomSource`, `infinityComboSource`, `infinityComboZoomSource`, `infinityNotesSource`, `infinityAttachedFilesSource`, `infinitywidget`.
 >
 > Cette règle est appliquée par les outils MCP, pas seulement documentée ici : en ERP, `list_datasource_types` ne renvoie pas ces types, `get_datasource_properties` les refuse, et `validate_divalto_file` invalide tout fichier qui en porte la trace. Un contournement échouera à la validation.
 
@@ -852,7 +850,6 @@ WHERE gt.originalCode IN ('NEW', 'ACKNOWLEDGED')
 | Formater une date/un nombre côté SQL (`DATE_FORMAT`, `FORMAT`…)            | Laisser le SQL renvoyer la valeur brute, déclarer un `Formatters` côté JSON                 |
 | `SELECT *` dans une grille                                                 | Sélectionner explicitement les colonnes consommées (lisibilité + perf + traçabilité d'usage) |
 | Inventer un type de datasource hors de la liste documentée                 | Vérifier le `Type` via `validate_divalto_file` ; tout type inconnu est probablement un piège |
-| Produire un datasource `odkSource` sans avoir vérifié la capacité via les tools MCP | Vérifier via `list_datasource_types`/`get_datasource_properties` (jamais une question à l'utilisateur) ; capacité active → déléguer à `divalto-odk` (référence `datasource.md`) ; capacité inactive → constat direct + alternatives (cf. `SKILL.md` step 6). |
 
 ---
 
@@ -860,7 +857,6 @@ WHERE gt.originalCode IN ('NEW', 'ACKNOWLEDGED')
 
 Le skill se limite à ce qui est documenté dans la curation `feb/mcp2`. Les types suivants existent côté `FW.Runtime` mais ne sont pas couverts par ce document :
 
-- **`odkSource`** — Capacité par projet, vérifiée via `list_datasource_types`/`get_datasource_properties` (cf. le paragraphe dédié en tête de ce document) : jamais une question à l'utilisateur (cf. `SKILL.md` step 6). Story sœur « MCP méthodes & services TS » prévue pour le support natif.
 - **`infinityCompanySource`, `infinityComboSource`, `infinityComboZoomSource`, `infinityEntitySource`, `infinityGaugeSource`, `infinityGraphSource`, `infinityListSource`, `infinityMapSource`, `infinityMetricSource`, `infinityNotesSource`, `infinityScalarSource`, `infinityZoomSource`, `infinitywidget`, `infinityAttachedFilesSource`** — Connecteurs Divalto Infinity. Non couverts (cas spécifiques ERP legacy).
 - **`httpsource`, `divarestapi`, `vaultsource`** — Connecteurs externes. Non couverts.
 - **`entitySource`, `dictionarysource`, `treelist`, `treeview2Source`, `hierarchical2`** — Variantes ou types historiques. Non couverts.

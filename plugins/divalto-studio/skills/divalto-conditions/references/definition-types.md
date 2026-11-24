@@ -6,7 +6,7 @@ Le `Type` (clé du `Definition`) choisit le mécanisme d'évaluation. Sinon : un
 
 > **Projet ERP (Infinity) — pas de condition résolue par du SQL.** Un `Definition.Type` valant `sql` (ou tout autre type de datasource dérivé du SQL) repose sur un mécanisme absent du moteur ERP. Interdit, que la condition vive dans un `.condition.json` dédié ou en ligne dans un `.page.json` / `.component.json`. Les propriétés `SelectSql`, `SelectQueryName` et `Aliases` sont interdites au même titre.
 >
-> **À utiliser à la place :** les types de condition natifs listés par `list_condition_types` (`session`, `userParameter`, `contextparameter`, `businessfeatureflag`, `databaseapi`, `dynamicfield`, `rowaccesscondition`), ou un datasource non-SQL renvoyant un booléen (`odkSource`, `entitySource`).
+> **À utiliser à la place :** les types de condition natifs listés par `list_condition_types` (`session`, `userParameter`, `contextparameter`, `businessfeatureflag`, `databaseapi`, `dynamicfield`, `rowaccesscondition`), ou un datasource non-SQL renvoyant un booléen (`entitySource`).
 >
 > Attention : `list_condition_types` ne liste **pas** les types de datasource, en ERP comme en CRM. L'absence de `sql` dans cette liste n'est donc pas le signal du refus — c'est `validate_divalto_file` qui invalide le document.
 

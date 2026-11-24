@@ -19,7 +19,7 @@ Ce skill produit les fichiers `.scriptlibrary.ts` qui implémentent les méthode
 > - ❌ Basculer en C# parce que la logique « est côté serveur » ou « touche la base ».
 > - ✅ `export default class <fichier>_<type>` en TypeScript, chaque accès serveur passe par un `$xxx` vérifié par les gates.
 >
-> Si le besoin exige réellement du code serveur C# (méthode ODK, module métier), ce skill **n'est pas le bon** : le dire explicitement et ne pas produire de `.scriptlibrary.ts` bancal.
+> Si le besoin exige réellement du code serveur C# (module métier), ce skill **n'est pas le bon** : le dire explicitement et ne pas produire de `.scriptlibrary.ts` bancal.
 
 > **MUST — périmètre d'édition : le(s) `.scriptlibrary.ts`, rien d'autre.** Ce skill **n'édite jamais** le JSON de page/composant (ni `Events`, ni `OnClick`, ni structure), ni datasource, ni SQL, ni config.
 >

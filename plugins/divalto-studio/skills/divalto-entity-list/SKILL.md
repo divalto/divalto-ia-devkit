@@ -30,11 +30,7 @@ Plusieurs propriétés du schéma reposent sur le mécanisme SQL du moteur CRM, 
 - `Triggers` — chaque `TriggerConfig` accepte `Sql` et `SqlQueryName`.
 - `ViewsDefaultSettings` — chaque `DefaultViewSettingConfig` accepte `SqlQueryName` et `Aliases`.
 
-Ne jamais les renseigner sur un projet ERP. `validate_divalto_file({ type: "schema", … })` invalide le fichier si l'une de ces traces y figure, et `list_schema_types` n'y expose pas le type `calculated`. À la place : une **méthode C# ODK** pour une valeur calculée ou une logique déclenchée à l'écriture, les **`DataFilters`** du schéma pour restreindre ce que la liste affiche.
-
-## Router la liste via ODK (`IsOdkEntity`)
-
-Sur un projet avec la capacité ODK active, `"IsOdkEntity": true` sur le schéma fait passer la requête de la **liste** par BusinessHub/ODK au lieu du SQL direct — voir [`divalto-odk`](../divalto-odk/SKILL.md) (référence `entitycrud.md`) pour son usage et sa complémentarité avec `EntityConfigName` (qui relie liste ↔ fiche, un sujet distinct). Ne le renseigner que sur demande explicite.
+Ne jamais les renseigner sur un projet ERP. `validate_divalto_file({ type: "schema", … })` invalide le fichier si l'une de ces traces y figure, et `list_schema_types` n'y expose pas le type `calculated`. À la place : les **`DataFilters`** du schéma pour restreindre ce que la liste affiche.
 
 ## Quand l'utiliser
 

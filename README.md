@@ -109,6 +109,7 @@ Sélectionner les plugins à installer dans la liste.
 | Plugin | Description |
 |---|---|
 | `divalto-devkit` | technical foundation for Divalto Harmony. Diva coding for our partners|
+| `divalto-studio` | Règles de travail, skills et outils MCP Divalto Studio pour Claude Code et GitHub Copilot. À utiliser avec l'extension VS Code Divalto Studio. |
 
 ## Dépannage
 
@@ -122,7 +123,11 @@ Pour toute question, contacter Le support Divalto.
 
 ## Mettre à jour
 
-`/reload-plugins` pour appliquer.
+```
+/plugin marketplace update divalto
+```
+
+Puis `/reload-plugins` pour appliquer.
 
 ## Désinstaller
 

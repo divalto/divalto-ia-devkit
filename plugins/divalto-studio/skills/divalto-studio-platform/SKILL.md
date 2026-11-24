@@ -15,7 +15,7 @@ allowed-tools: Read, Glob, Grep, list_components, list_datasource_types, list_di
 
 Pour **fabriquer** un fichier, ce skill ne suffit pas : les règles d'écriture sont
 dans le `CLAUDE.md` du projet, et chaque famille a son skill dédié
-(`divalto-page-ui`, `divalto-scriptlibrary`, `divalto-odk`, `divalto-dictionary`…).
+(`divalto-page-ui`, `divalto-scriptlibrary`, `divalto-dictionary`…).
 
 ## Les couches
 
@@ -75,19 +75,6 @@ Un `.project.json` est obligatoire pour utiliser un dossier racine autre que
 - La liaison de données passe par les propriétés `DataSource` des composants, qui
   peuvent viser un `.datasource.json` dédié.
 
-Le type `odkSource` désigne une méthode C# qui retourne des données, mais il
-n'existe que sur les projets où la capacité ODK est active. Vérifier avec
-`list_datasource_types` avant de l'employer ; sinon utiliser `sql`, `table` ou les
-types Infinity selon le projet.
-
-```json
-{
-  "Type": "odkSource",
-  "MethodName": "MyMethod",
-  "ModuleName": "MyDataSourceModule",
-  "NameSpace": "myNamespace"
-}
-```
 
 ## Scripts client TypeScript
 
