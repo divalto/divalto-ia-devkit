@@ -8,7 +8,7 @@ Meme principe que `test_syntaxe_verifiee.py` : l'orchestrateur LLM interroge le 
 consigne, la suite verifie **hors ligne** que la page et le releve concordent. Les scripts
 du plugin n'appellent jamais le MCP.
 
-Ce que ce lot a appris et que les cas gardent :
+Ce que les cas gardent :
 
 - Deux lignes du tableau de visibilite etaient **fausses** -- `Private` donne « non
   verifie » alors qu'il est documente, et `Protected` donne « inexistant en pratique »
@@ -20,7 +20,7 @@ Ce que ce lot a appris et que les cas gardent :
   que la nuance y est, et qu'elle renvoie ici.
 
 Lancer :
-    py .claude/skills/coding-diva-advanced/tests/run_all.py
+    py coding-diva-advanced/tests/run_all.py
 """
 import io
 import json
@@ -30,7 +30,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _communs import lire, nu, plat  # noqa: E402  (helpers partages, cf. _communs.py)
+from _communs import lire, nu, plat, section  # noqa: E402  (helpers partages, cf. _communs.py)
 SKILL = os.path.abspath(os.path.join(HERE, ".."))
 SKILLS = os.path.abspath(os.path.join(SKILL, ".."))
 PAGE = os.path.join(SKILL, "reference", "overwrite-pattern.md")
@@ -131,7 +131,7 @@ def cas4():
 def cas5():
     t = plat(PAGE)
     assert "pas transitive" in t, "#300 : la declaration Module n'est pas transitive"
-    assert "Erreur 99" in t, "le symptome mesure par le RETEX"
+    assert "Erreur 99" in t, "le symptome rapporte"
     assert "greppable" in t, (
         "#226 : le module manquant peut etre un .dhop dont la source n'est pas livree -- "
         "la recherche textuelle ne le trouvera pas")
@@ -144,21 +144,23 @@ def cas6():
     m = releve()["mesures_graphe"]
     t = plat(PAGE)
     pp = m["pp_tt"]
+    # Graphe recharge le 2026-10-21 (schema mcp-1) : les comptes de routines viennent du releve du jour.
+    neuf = pp["releve_2026_10_21"]
     chiffres = [
         ("programmes PP", "%d" % pp["programmes_pp"]),
         ("programmes TT", "%d" % pp["programmes_tt"]),
         ("appariement PP/TT", "%d" % pp["pp_avec_tt_de_meme_numero"]),
-        ("routines PP protegees", "11 169"),
-        ("routines TT", "6 447"),
+        ("routines PP protegees", "{:,}".format(neuf["routines_pp_protegees"]).replace(",", " ")),
+        ("routines TT", "{:,}".format(neuf["routines_tt"]).replace(",", " ")),
         ("TT portant des hooks", "%d" % pp["tt_portant_des_hooks"]),
         ("hooks Av/Ap", "3305"),
         ("hooks quasi vides", "2195"),
     ]
     absents = [nom for nom, val in chiffres if val not in t]
     assert not absents, "chiffre(s) du releve absent(s) de la page : %s" % absents
-    assert "%d" % m["signature_protegee"]["routines_totales"] in t or "195 665" in t, (
-        "le total sur lequel params a ete mesure doit etre cite")
-    return "%d mesures confrontees, plus le total des routines" % len(chiffres)
+    assert "%d parametres" % m["signature_protegee"]["releve_2026_10_21"]["parametres_piece_imprimer"] in t, (
+        "la signature mesuree (parametres de Piece_Imprimer par HAS_PARAM) doit etre citee")
+    return "%d mesures confrontees, plus la signature mesuree" % len(chiffres)
 
 
 @cas("7. La nuance PP/TT est dite comme quasi-systematique, PAS comme absolue")
@@ -175,19 +177,24 @@ def cas7():
         m["pp_avec_tt_de_meme_numero"], m["programmes_pp"], m["pp_sans_tt"])
 
 
-@cas("8. La signature d'une routine protegee : ce qui NE marche pas est dit avec sa mesure")
+@cas("8. La signature d'une routine protegee : HAS_PARAM la donne, un appelant livre la recoupe")
 def cas8():
-    """#297 proposait `n.args`. La propriete n'existe pas, et params est vide partout."""
+    """#297 proposait `n.args`. Releve du 2026-08-28 : la propriete n'existait pas, et params etait
+    vide partout. Graphe recharge (2026-10-21) : la signature est dans la relation HAS_PARAM, corps
+    protege compris ; la propriete `params_raw` n'a que les noms."""
     m = releve()["mesures_graphe"]["signature_protegee"]
-    assert m["params_renseignes"] == 0, m
-    assert m["params_vides"] == m["routines_totales"], m
+    assert m["params_renseignes"] == 0 and m["params_vides"] == m["routines_totales"], m
+    n = m["releve_2026_10_21"]
+    assert n["relation"] == "HAS_PARAM" and n["parametres_piece_imprimer"] > 0, n
     t = plat(PAGE)
     assert "Programme protégé, non livré." in t or "Programme prot" in t, (
         "dire ce que le graphe rend a la place du corps")
-    assert "`params`" in t, "nommer la propriete reellement presente"
-    assert "appelant" in t, "donner la voie qui marche : remonter a un appelant livre"
+    assert "`HAS_PARAM`" in t, "nommer la relation qui porte la signature"
+    assert "`params_raw`" in t, "nommer la propriete reellement presente, et ce qu'elle n'a pas"
+    assert "`params` vaut `[]`" not in t, "l'ancien releve ne vaut plus pour le graphe courant"
+    assert "appelant" in t, "recouper par un appelant livre"
     assert "mcp-query-pitfalls.md" in t, "renvoyer au skill qui porte la requete"
-    return "inexistence mesuree (0/%d) + contournement + renvoi" % m["routines_totales"]
+    return "HAS_PARAM (%d parametres) + appelant livre + renvoi" % n["parametres_piece_imprimer"]
 
 
 @cas("9. La correction est propagee a `manipulating-dhsf-screens`, et elle renvoie ici")
@@ -204,12 +211,12 @@ def cas9():
 @cas("10. Le piege de signature est aussi documente cote `querying-diva-graph`")
 def cas10():
     t = plat(PAGE_MCP)
-    assert "195 665" in t, "la mesure doit etre citee la ou la requete se fait"
-    assert "has_body" in t, (
-        "l'avertissement sur has_body est essentiel : il vaut true meme sur un corps protege")
-    assert "[:CALLS]" in t, "la requete de contournement doit y etre"
+    assert "[p:HAS_PARAM]->(v:Variable)" in t, "la requete de signature doit etre citee la ou elle se fait"
+    assert "Aucune propriété ne dit « protégé »" in t and "body STARTS WITH 'Programme prot'" in t, (
+        "le critere de protection est le contenu du corps, aucune propriete ne le dit")
+    assert "[c:CALLS]" in t, "la requete de recoupement par un appelant livre doit y etre"
     assert "overwrite-pattern.md" in t, "renvoi croise vers la page de surcharge"
-    return "mesure, piege has_body, requete et renvoi"
+    return "requete HAS_PARAM, critere du corps, recoupement et renvoi"
 
 
 @cas("11. Les surcharges multiples d'add-on (`AS alias`) sont documentees")
@@ -231,7 +238,7 @@ def cas12():
     return "opt-in + avertissement de montee de version"
 
 
-@cas("13. Les erreurs compilateur du lot sont toutes nommees COMME telles")
+@cas("13. Les erreurs compilateur de la page sont toutes nommees COMME telles")
 def cas13():
     """Chercher le numero nu ne vaut rien : trois chiffres se trouvent n'importe ou.
 
@@ -263,7 +270,7 @@ def cas13():
     assert not manquantes, (
         "erreur(s) ni nommee(s) en prose ni portee(s) par une colonne « Erreur » : %s "
         "-- trouvees : %s" % (manquantes, sorted(trouves)))
-    return "%d erreurs du lot presentes (prose + colonnes)" % len(attendus)
+    return "%d erreurs presentes (prose + colonnes)" % len(attendus)
 
 
 @cas("15. L'asymetrie nomme ses deux supports, et desamorce la confusion `.dhsd`")
@@ -301,47 +308,117 @@ def cas16():
     return "resolution montree et rattachee au pattern canonique"
 
 
-@cas("17. Les deux blocs d'un masque surcharge ont des `Module` independants (#225)")
+@cas("17. Les deux blocs d'un masque surcharge : vos `Module` dans [diva], rien dans [diva_base] (#225)")
 def cas17():
-    """La regle generale etait la ; SON CAS ne l'etait pas.
+    """Les deux blocs d'un masque surcharge sont nommes, avec ce qu'on fait dans chacun.
 
-    `#225` decrit exactement la non-transitivite -- mais entre `[diva]` et `[diva_base]`
-    d'un masque surcharge, pas entre deux fichiers. La page portait la regle et **ne
-    nommait jamais les deux blocs** : le lecteur devait faire le saut lui-meme. Le cas
-    verifie donc que le cas concret est ECRIT, pas seulement deductible.
+    `#225` rapportait en plus que les `Module` d'un bloc ne valent pas dans l'autre (une
+    Erreur 99 dans `[diva]`) : constat de partenaire, non reproduit -- rien de non confirme
+    ne s'ecrit. Restent la conduite et sa raison, qui ne dependent pas de ce constat.
     """
     t = nu(plat(PAGE))
-    # Ancrage sur la PHRASE, pas sur `[diva]` (13 occurrences) ni `Erreur 99` (8).
-    assert "Leurs declarations Module sont independantes" in t, (
-        "#225 : la page doit DIRE que les declarations Module des deux blocs sont "
-        "independantes -- la regle generale ne suffit pas, c'est son cas qui manquait")
-    assert "declare seulement dans [diva_base]" in t, (
-        "le declencheur precis du RETEX : appeler depuis [diva] un module declare "
-        "uniquement dans [diva_base]")
+    assert "se declarent dans [diva]" in t, "dire ou se declarent les Module de la surcharge"
     assert "jamais ajouter une" in t and "casse le diff de surcharge" in t, (
         "le contournement fautif -- depanner en declarant dans [diva_base] -- doit etre "
         "interdit AVEC sa raison")
-    return "cas nomme, declencheur et fausse sortie"
+    for retire in ("Leurs declarations Module sont independantes", "declare seulement dans [diva_base]",
+                   "retour terrain", "non reproduit"):
+        assert retire not in t, "constat de partenaire non reproduit revenu dans la page : %r" % retire
+    return "les deux blocs nommes, la conduite et sa raison, sans constat rapporte"
 
 
-@cas("18. La corroboration citee par la page existe vraiment (#225)")
+@cas("18. La regle citee de converting-diva-lectures existe vraiment (#225)")
 def cas18():
-    """Une page qui cite une preuve doit tomber si la preuve disparait.
-
-    La marque de preuve dit `rapporte`, corrobore par `converting-diva-lectab`. Si cette
-    regle-la change de camp un jour, la page devient un ouI-dire non corrobore **sans que
-    rien ne le signale**. Le cas relie donc l'affirmation a sa source, dans l'autre skill.
-    """
+    """Une page qui cite une regle d'un autre skill doit tomber si la regle disparait."""
     t = nu(plat(PAGE))
-    assert "rapporte" in t and "corrobore" in t, (
-        "le niveau de preuve doit etre declare, et la corroboration nommee")
-    source = os.path.join(SKILLS, "converting-diva-lectab", "reference", "regles.md")
+    assert "converting-diva-lectures" in t and "reference/regles.md" in t, (
+        "la page doit nommer le skill et la page de la regle")
+    source = os.path.join(SKILLS, "converting-diva-lectures", "reference", "regles.md")
     assert os.path.isfile(source), "la source citee n'existe pas : %s" % source
     r = nu(plat(source))
-    assert "restreint l'insertion des directives Module à ce seul bloc" in r, (
-        "la corroboration citee a disparu de converting-diva-lectab : la page de "
+    assert "ne modifie que le bloc [diva] et y restreint l'insertion des directives Module" in r, (
+        "la corroboration citee a disparu de converting-diva-lectures : la page de "
         "surcharge ne peut plus s'en reclamer")
+    assert "Il le verifie sur chaque masque produit" in r, (
+        "la page affirme une verification que converting-diva-lectures ne declare plus")
     return "affirmation reliee a sa source, dans l'autre skill"
+
+
+# Cas 19 a 22 : quatre phrases de la page que rien ne confrontait au standard livre. Chaque
+# nouvelle phrase porte la mesure qui la fonde (pack X.13 ou documentation Divalto) ; le cas
+# exige la mesure ET l'absence de l'ancienne affirmation.
+
+@cas("19. L'exemple de redeclaration cite un fichier du standard qui existe")
+def cas19():
+    t = section(lire(PAGE), "## Visibilite des declarations dans une surcharge")
+    assert t, "section absente"
+    assert "gtuz021" not in lire(PAGE), (
+        "gtuz021 n'existe pas au pack X.13 (0 fichier gtuz*) : il ne peut pas etre le "
+        "« fichier standard » de l'exemple")
+    assert "Fichier standard : gttz040_sql.dhsp" in t and 'OverWrittenBy "GTUZ040_sql.dhop"' in t, (
+        "l'exemple doit citer un fichier reel et son OverWrittenBy tel qu'il est ecrit")
+    assert "OverWrite 'GTTZ040_sql.dhop'" in t, "la surcharge doit viser le fichier standard cite"
+    return "gttz040_sql.dhsp, OverWrittenBy lu tel quel"
+
+
+@cas("20. Constantes : la redeclaration locale ne porte plus de raison non mesuree")
+def cas20():
+    t = section(lire(PAGE), "### Constantes")
+    assert t, "section absente"
+    assert not re.search(r"double\s+d[eé]finition", t, re.I), (
+        "aucune mesure ne montre qu'un double Include d'une Const provoque une double "
+        "definition, et la page dit elle-meme qu'une surcharge ne recoit pas les Include du "
+        "module qu'elle surcharge")
+    assert "gttcdav000.dhsp, inclus par GTTC000.dhsp" in t, (
+        "C_PICOD_BL est declaree dans gttcdav000.dhsp, que GTTC000.dhsp inclut")
+    return "plus de double definition affirmee ; source de la constante exacte"
+
+
+@cas("21. Fonctions partagees dhsp + dhsf : ce que livre le standard, pas une incertitude")
+def cas21():
+    t = nu(" ".join(section(lire(PAGE), "### Fonctions partagees").split()))
+    assert t, "section absente"
+    assert "incertain" not in t and "reference circulaire" not in t, (
+        "le standard X.13 livre cette forme : la page ne peut plus la dire incertaine")
+    assert ("77 masques declarent" in t and "dont 71 masques de zoom" in t
+            and "55 y appellent" in t and "dont 53 masques de zoom" in t
+            and 'ccez203_sql.dhsf declare Module "cctz203_sql.dhop"' in t), (
+        "la forme « le masque declare le module » doit porter sa mesure et son exemple")
+    assert "gttmzprjap" in t and "Module \"gttmzprjap.dhop\"" in t, (
+        "la forme « module tiers » doit porter son exemple du standard")
+    assert "Norme :" not in t, "le standard emploie les deux formes : aucune n'est la norme"
+    return "deux formes, chacune avec sa mesure"
+
+
+@cas("22. Surcharge RecordSql : l'attribut est sur <DictionarySql>, jamais sur <RecordSql>")
+def cas22():
+    page = lire(PAGE)
+    assert not re.search(r"<RecordSql\b[^>\n]*overwrittenby", page, re.I), (
+        "0 balise <RecordSql ...> du pack porte overwrittenby ; les 267 .dhsq le portent "
+        "sur <DictionarySql>")
+    t = section(page, "## Surcharge RecordSql")
+    assert '<DictionarySql DefaultDictionary=\'GTFDD.DHSD\' DataBase=DAV overwrittenby="gtrsartu.dhoq"' in t, (
+        "l'exemple doit etre la premiere ligne reelle de gtrsart.dhsq")
+    assert "« OverWrite - OverWrittenBy »" in t, "la page de la documentation doit etre citee"
+    return "premiere ligne de gtrsart.dhsq, page de la documentation citee"
+
+
+@cas("23. Surcharge RecordSql : ajouter, mais aussi modifier ce que la documentation autorise")
+def cas23():
+    """La page disait « toute redeclaration du standard est interdite ». La page « Surcharge d'un
+    RecordSql » de la documentation Divalto autorise aussi a remplacer un critere public, a changer un
+    libelle, a reprendre une jointure."""
+    t = nu(" ".join(section(lire(PAGE), "## Surcharge RecordSql").split()))
+    assert t, "section absente"
+    assert not re.search(r"toute\s+redeclaration\s+du\s+standard\s+est\s+interdite", t, re.I), (
+        "la documentation autorise des reprises du standard : l'interdiction totale est fausse")
+    for attendu in ("« Surcharge d'un RecordSql »", "« Tout ce qui n'est pas expressément autorisé est interdit »",
+                    "remplacer integralement un critere de selection declare public",
+                    "le mot cle Standard y reprend la condition d'origine",
+                    "changer le libelle d'un critere de selection ou de tri",
+                    "reprendre une jointure existante", "sans changer sa condition"):
+        assert attendu in t, "absent de la section : %s" % attendu
+    return "ajouts et modifications autorises, page citee"
 
 
 @cas("14. Tous les liens de la page resolvent")

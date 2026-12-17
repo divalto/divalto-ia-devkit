@@ -1,0 +1,50 @@
+[
+ {
+  "program": "a5pmficsql.dhsp",
+  "name": "A5_Seek_RecordSql_ID",
+  "obj_type": "function",
+  "decla": "public",
+  "args": "InstanceRS,ID",
+  "out_type": "int"
+ },
+ {
+  "program": "gtpmfic.dhsp",
+  "name": "Seek_ART",
+  "obj_type": "function",
+  "decla": "public",
+  "args": "ref,artind",
+  "out_type": "int"
+ },
+ {
+  "program": "gttmchkart.dhsp",
+  "name": "Load_ART_Record",
+  "obj_type": "function",
+  "decla": "public",
+  "args": "&Article,ART",
+  "out_type": "int"
+ },
+ {
+  "program": "gttmchkart.dhsp",
+  "name": "Give_ART",
+  "obj_type": "function",
+  "decla": "public",
+  "args": "&ART,Ref,ArtInd",
+  "out_type": "int"
+ },
+ {
+  "program": "gttmchkt037.dhsp",
+  "name": "Get_T037_Lib",
+  "obj_type": "function",
+  "decla": "public",
+  "args": "",
+  "out_type": "char"
+ },
+ {
+  "program": "gttmchkt037.dhsp",
+  "name": "Find_T037",
+  "obj_type": "function",
+  "decla": "public",
+  "args": "&SalCod,allcolumns,context",
+  "out_type": "int"
+ }
+]

@@ -83,7 +83,7 @@ index_shape:
 # ───────────────────────────────────────────────────────────────
 # Sous-schema : ce_analysis (technical.ce_analysis)
 # ───────────────────────────────────────────────────────────────
-# Drapeaux multi-etats Ce1..CeA : role metier inferre + signaux bruts X.13.
+# Drapeaux multi-etats Ce1..CeA : role metier inferre + signaux bruts du standard.
 # La description_metier d'un CE actif est redigee par Claude (etape 3bis du
 # skill documenting-erp) avec citation obligatoire. Les CE reserves ont une
 # description figee ecrite par le script (idempotent).

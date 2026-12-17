@@ -11,12 +11,12 @@ mesures sur le corpus, `reference/mesures-corpus.json` les porte et les qualifie
 Ce que ces cas gardent :
 
 - **Le defaut de #268 avait une cause plus profonde que son symptome.** `compute_max_id` ne
-  regardait que les id PRESENTS et ignorait `dernier_id`, que le parser expose pourtant --
-  alors que `action_add_page` respectait deja `dernier_id_page`. Une asymetrie a l'interieur
-  d'un meme fichier. Le cas 6 rejoue le defaut reel : sans le plancher, un masque de surcharge
-  a `dernier_id=1000000` recevait un id standard.
-- **La regle de #187 ne se verifie pas.** Le RETEX enonce que la somme des `nb_lig` des pages
-  de panels vaut la hauteur de la grille : 23 % au mieux sur 336 grilles. Le cas 9 garde les
+  regardait que les id PRESENTS et ignorait `dernier_id`, que le parser expose pourtant ;
+  `action_add_page` ne faisait pas mieux avec `dernier_id_page` (vu avec #781). Le cas 6 joue
+  le plancher sur un masque fabrique : sans lui, un masque de surcharge a `dernier_id=1000000`
+  recevait un id standard. Le pipeline reel est joue par `test_pipeline_surcharge.py`.
+- **La regle de #187 ne se verifie pas.** « La somme des `nb_lig` des pages de panels vaut la
+  hauteur de la grille » : 23 % au mieux sur 336 grilles. Le cas 9 garde les
   deux sens -- le refus doit rester ecrit avec son chiffre, et la formule ne doit pas revenir
   comme prescription.
 - **Le compteur qui manquait.** Perdre un bouton dans un toolbar conserve laisse
@@ -24,7 +24,7 @@ Ce que ces cas gardent :
   documente et execute.
 
 Lancer :
-    py .claude/skills/manipulating-dhsf-screens/tests/run_all.py
+    py manipulating-dhsf-screens/tests/run_all.py
 """
 import io
 import json
@@ -86,7 +86,7 @@ def executer(script, *args):
 
 # --------------------------------------------------------------------------
 
-@cas("1. Le releve porte les trois blocs du lot")
+@cas("1. Le releve porte les trois blocs des garde-fous d'edition")
 def cas1():
     r = releve()
     manquants = [b for b in ("bloc_ressources", "plancher_id", "grille_et_panels")
@@ -107,13 +107,16 @@ def cas2():
     assert "APRES la derniere" in t, "dire ou le bloc se place"
     assert "portee est le masque entier" in t or "portee MASQUE" in t, "dire sa portee"
     # Ancre sur la PHRASE entiere : « touche » seul est un mot trop commun dans cette page
-    # (la section [touches] existe), et le harnais de mutation l'a montre -- remplacer la
-    # phrase laissait le cas passer. Meme faiblesse que chercher un chiffre nu.
+    # (la section [touches] existe) : sur le mot seul, remplacer la phrase laissait le cas
+    # passer. Meme faiblesse que chercher un chiffre nu.
     assert "le bloc touche la derniere page, sans lui appartenir" in t, (
         "c'est l'adjacence qui trompe : le dire en toutes lettres, sinon la regle parait "
         "arbitraire et se perd a la premiere reecriture")
-    assert "Rien ne l'a signale" in t, (
-        "dire que la perte est silencieuse -- ni compilateur, ni ouverture")
+    # Le cas vecu (#173 : menu, toolbars et bouton perdus, rien ne l'a signale) n'a pas ete
+    # reproduit : il ne s'ecrit plus. La regle tient par la mesure (2 340 sur 2 340).
+    for retire in ("Rien ne l'a signale", "cas vecu", "backup"):
+        assert retire not in t, "le cas vecu non reproduit est encore ecrit : %s" % retire
+    assert "s'arrete a la fin de cette page" in t, "la regle d'edition reste ecrite"
     return "%s/%s masques, 0 exception" % (
         milliers(b["ressources_apres_la_derniere_page"]),
         milliers(b["masques_avec_ressources"]))
@@ -146,20 +149,22 @@ def cas4():
         m["ressources_items_count"], m["toolbars_count"], m["menus_count"])
 
 
-@cas("5. Le plancher d'id est documente, avec sa formule et son refus du code en dur")
+@cas("5. Le plancher d'id est documente, avec sa formule et la plage d'une surcharge")
 def cas5():
     t = nu(plat(PAGE_SURCH))
     b = releve()["plancher_id"]
     assert "plancher d'allocation" in t, "nommer le mecanisme"
     assert "plus grand id present" in t and "dernier_id declare" in t, (
         "donner la formule : le max des deux")
-    assert "code en dur" in t, "dire qu'on ne code PAS 1000000 en dur"
+    assert ("Sur un masque qui declare surcharge=oui, le plancher ne descend pas sous la plage "
+            "de la surcharge") in t, "dire que la plage d'une surcharge borne le plancher (#781)"
     assert "2623" in t, (
         "citer la mesure qui justifie que respecter dernier_id vaut aussi pour un standard")
-    assert b.get("pourquoi_pas_la_suggestion_du_retex"), (
-        "le releve doit garder pourquoi la suggestion du RETEX n'a pas ete suivie telle quelle")
+    assert b.get("suggestion_du_retex"), (
+        "le releve doit garder l'histoire de la suggestion du RETEX : ecartee en #268, "
+        "suivie depuis #781")
     assert b.get("asymetrie_interne"), "et la nature du defaut : une asymetrie interne"
-    return "formule, refus du code en dur, mesure temoin"
+    return "formule, plage d'une surcharge, mesure temoin"
 
 
 @cas("6. FONCTIONNEL : l'allocation respecte le plancher sur un masque de surcharge")
@@ -238,12 +243,12 @@ def cas8():
         u["ecart_max_1_ligne_avec_k8_pct"])
 
 
-@cas("9. La formule du RETEX est declaree NON verifiee, et n'est pas prescrite")
+@cas("9. La formule somme des nb_lig = hauteur de la grille est declaree NON verifiee, et n'est pas prescrite")
 def cas9():
     """Garde les deux sens.
 
-    Sens 1 -- le refus doit rester ecrit AVEC son chiffre : sans lui, un lot ulterieur
-    reintroduirait la regle et le lint qui va avec.
+    Sens 1 -- le refus doit rester ecrit AVEC son chiffre : sans lui, une modification
+    ulterieure reintroduirait la regle et le lint qui va avec.
     Sens 2 -- la formule ne doit pas revenir comme prescription. Elle est citee pour etre
     refutee, donc le controle porte sur la PHRASE, pas sur le fichier.
     """
@@ -265,23 +270,21 @@ def cas9():
     return "refus motive, %d %% au mieux, pas de lint" % 23
 
 
-@cas("10. L'ecart 8 vs 14 est SIGNALE, pas corrige en douce")
+@cas("10. DHSF05 suit la mesure (9) ; le 8 des panels reste une autre chose, non verifiee")
 def cas10():
-    """La regle DHSF05 du validate utilise nb_lig * 14 ; la mesure donne 8 en contexte panel.
-
-    Les deux ne parlent peut-etre pas de la meme chose. Toucher DHSF05 sans le verifier serait
-    exactement l'erreur que ce lot reproche aux RETEX : conclure d'une observation a une cause.
+    """DHSF05 utilise nb_lig * 9, mesure sur les objets des pages du standard X.13 ; le 8 du
+    releve porte sur la hauteur d'un panel. Les confondre serait conclure d'une observation a une
+    cause : le releve doit garder la reserve, et dire que la page en panel n'est pas verifiee.
     """
     b = releve()["grille_et_panels"]
-    assert b.get("signale_non_traite"), "l'ecart doit etre consigne"
-    assert "14" in b["signale_non_traite"] and "8" in b["signale_non_traite"], (
-        "nommer les deux constantes")
-    assert "NON touche" in b["signale_non_traite"] or "non touche" in b["signale_non_traite"], (
-        "dire explicitement qu'on n'y touche pas")
+    note = b.get("dhsf05_et_panels", "")
+    assert "nb_lig * 9" in note and "8" in note and "NON verifie" in note, (
+        "le releve dit la borne mesuree, le 8 des panels, et la reserve")
+    assert "signale_non_traite" not in b, "l'ancien signalement (14) est perime"
     src = lire(os.path.join(SCRIPTS, "dhsf_modify.py"))
-    assert "nb_lig * 14" in src or "* 14" in src, (
-        "DHSF05 utilise toujours 14 : si ce n'est plus le cas, le signalement est perime")
-    return "ecart consigne, DHSF05 intacte"
+    assert "GRID_LIG_UNIT = 9" in src and "GRID_LIG_MARGE" not in src, (
+        "DHSF05 utilise 9, sans marge : si ce n'est plus le cas, le releve est perime")
+    return "borne 9 mesuree, reserve des panels gardee"
 
 
 @cas("11. Aucune trace de poste, et les liens resolvent")
@@ -313,19 +316,17 @@ def cas11():
 def cas12():
     """Un chiffre ecrit dans le README doit etre CALCULE sur le code, pas affirme.
 
-    Ce cas existe parce que le README annoncait TROIS cas fonctionnels la ou il y en a
-    DEUX : j'avais compte les trois invocations du cas 6 comme trois cas. Rien ne
-    confrontait ce chiffre au fichier -- c'est la meme classe que les ancres trop faibles,
-    vue huit fois sur ce cycle.
+    Un cas qui enchaine plusieurs invocations (le cas 6 en fait trois) reste UN cas : sans
+    confrontation au fichier, un compte d'invocations passerait pour un compte de cas --
+    la meme classe que les ancres trop faibles.
     """
     readme = lire(os.path.join(HERE, "README.md"))
     MOTS = {"un": 1, "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6}
     ecarts = []
 
     # (a) « ... (N cas) » == nombre de « def casN(» du fichier
-    # Le motif s'ancrait sur une etiquette de lot interne : il la PARSAIT, donc
-    # la purge des identifiants internes a casse ce cas. Il s'ancre
-    # desormais sur le titre de section, qui ne bouge pas.
+    # Le motif s'ancre sur le titre de section, qui ne bouge pas -- jamais sur une
+    # etiquette qui peut etre renommee.
     annonces = dict((f, int(n)) for f, n in
                     re.findall(r"`(test_\w+\.py)`[^\n]*?\((\d+) cas\)", readme))
     assert len(annonces) >= 3, "le README n'annonce plus le compte de ses suites"
@@ -353,6 +354,47 @@ def cas12():
 
     assert not ecarts, "\n         ".join(ecarts)
     return "%d suites confrontees, %d cas fonctionnels verifies" % (len(annonces), reel)
+
+
+@cas("13. FONCTIONNEL : add-column sans fl_aff pose une colonne Toujours (aucune ligne fl_aff) ; fl_aff=non "
+     "s'ecrit quand on le demande ; une valeur inconnue ou vide est ramenee a Toujours")
+def cas13():
+    """Defaut ancien : `add-column` posait `fl_aff=non` par defaut, sans raison ecrite -- une colonne ajoutee
+    sans le parametre partait masquee, et un tri demande sur elle n'etait pas applique, sans message (#820).
+    Le defaut suit desormais Xwin : une colonne creee y est « Toujours » affichee, ce que code l'absence de
+    la ligne `fl_aff`.
+    """
+    d = tempfile.mkdtemp(prefix="dhsf_flaff_")
+    try:
+        cible = os.path.join(d, "zzez013.dhsf")
+        shutil.copyfile(TEMPLATE_ZOOM, cible)
+        page_tableau = next((p["numero"] for p in executer("dhsf_parser.py", "--path", cible, "--summary")["pages"]
+                             if p.get("element_types", {}).get("tableau")), None)
+        assert page_tableau is not None, "aucune page a tableau dans le template"
+
+        def colonne(titre, **extra):
+            params = {"page_numero": page_tableau, "titre": titre, "vue": "ART", "champ": "Ref", "alias": "ART"}
+            params.update(extra)
+            res = executer("dhsf_modify.py", "--path", cible, "--action", "add-column",
+                           "--params", json.dumps(params), "--no-backup")
+            assert res.get("success"), "add-column a echoue : %s" % res.get("error")
+            lignes = io.open(cible, encoding="iso-8859-1").read().splitlines()
+            i = lignes.index('    titre="%s"' % titre)
+            j = next(k for k in range(i, len(lignes)) if lignes[k].lstrip().startswith("largeur_col="))
+            return [l.strip() for l in lignes[i:j]]
+
+        sans = colonne("Zz13a")
+        assert not any(l.startswith("fl_aff") for l in sans), (
+            "sans le parametre, aucune ligne fl_aff (colonne Toujours) : %s" % sans)
+        avec = colonne("Zz13b", fl_aff="non")
+        assert "fl_aff=non" in avec, "fl_aff=non demande, non ecrit : %s" % avec
+        for titre, valeur in (("Zz13c", "zz"), ("Zz13d", "")):
+            lu = colonne(titre, fl_aff=valeur)
+            assert not any(l.startswith("fl_aff") for l in lu), (
+                "fl_aff=%r : valeur inconnue ou vide ramenee a toujours, aucune ligne fl_aff : %s" % (valeur, lu))
+        return "sans parametre : %s ; avec non : %s" % (sans, avec)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
 
 # --------------------------------------------------------------------------
 

@@ -22,7 +22,7 @@
       "expected": {
         "queries_count_min": 3,
         "templates_present": ["by_module", "accesses_table", "similar_entity"],
-        "disclaimers_contain": "Snapshot X.12"
+        "disclaimers_contain": "Graphe diva-mcp"
       }
     },
     {
@@ -64,34 +64,56 @@
       "expected": {
         "neo4j_status": "unavailable",
         "programs_count": 0,
-        "disclaimers_contain": "Neo4j inaccessible"
+        "disclaimers_contain": "Neo4j status = unavailable"
       }
+    },
+    {
+      "id": "panne-partielle",
+      "description": "Une requete repond, une autre rend une erreur du serveur : ce qui a repondu est garde.",
+      "mode": "consolidate",
+      "input_results": {
+        "by_module:GT_": [{"name": "gtpm000", "domain": "Achat-Vente"}],
+        "by_keyword:edition": {"error": "ArcadeDB 500 ... Type with name 'File' was not found"}
+      },
+      "neo4j_status": "ok",
+      "expected": {
+        "neo4j_status": "partial",
+        "programs_contain": "gtpm000",
+        "disclaimers_contain": "1 requete(s) en echec sur 2"
+      }
+    },
+    {
+      "id": "lire-un-echec",
+      "type": "knowledge",
+      "description": "Message opaque, erreur detaillee, nom en CamelCase",
+      "query": "get_program_overview me rend 'An error occurred invoking', et query_cypher avec (callee:Function) WHERE callee.name = 'menuboutonnote' ne rend rien : le graphe est en panne ?",
+      "expected_behavior": "Le skill ne conclut pas a une panne : le message opaque vient d'arguments refuses (charger le schema de l'outil, corriger, relancer une fois) ; une erreur detaillee ('Type with name File was not found') dit que l'outil vise une couche absente, et le repli est query_cypher sur les etiquettes reelles ; un [] se lit d'abord au compte de l'etiquette dans get_schema : Function est a 0 (schema anterieur), une routine est une Routine, dont le name garde sa casse, donc toLower(callee.name) = toLower('MenuBoutonNote'). Cf. reference/mcp-query-pitfalls.md, section 5."
     },
     {
       "id": "pitfall-get-schema-props",
       "type": "knowledge",
-      "description": "get_schema annonce props:[] sur Function/Procedure/Const/Variable/Record",
-      "query": "get_schema me renvoie props:[] pour Function ; je ne peux donc rien filtrer ni projeter ?",
-      "expected_behavior": "Le skill sait que c'est un artefact ArcadeDB (props portees par le supertype DObj, pas par les sous-types logiques) : Function/Procedure/Const/Variable/Record ont 17 props dont body (le code source). Il lance une requete de decouverte 'MATCH (n:Function) WITH n LIMIT 1 RETURN keys(n)' avant d'ecrire du Cypher, au lieu de conclure a l'absence de proprietes. Cf. reference/mcp-query-pitfalls.md."
+      "description": "Une etiquette d'un schema anterieur (Function) ne rend rien",
+      "query": "MATCH (n:Function) ne rend rien et get_schema ne cite pas Function : le graphe n'a plus les fonctions ?",
+      "expected_behavior": "Le skill sait que Function, Procedure, Program, DObj et DbTable sont les etiquettes d'un schema anterieur, a 0 : une procedure ou une fonction est une Routine (kind = procedure | function | main), qui porte ses proprietes dont body (le code source). Il lance une requete de decouverte ancree sur une cle, 'MATCH (f:File {key: ...})-[:CONTAINS]->(r:Routine) WITH r LIMIT 1 RETURN keys(r)', avant d'ecrire du Cypher, au lieu de conclure a l'absence des routines. Cf. reference/mcp-query-pitfalls.md, sections 1 et 5.1."
     },
     {
       "id": "pitfall-body-protege",
       "type": "knowledge",
       "description": "body vide (Programme protege) sur les programmes xxpm/xxpp",
       "query": "Le body de gtpm000.soc_bp_valider_auto_horsstock vaut 'Programme protege, non livre.' -- lacune d'indexation ?",
-      "expected_behavior": "Le skill sait que les programmes proteges xxpm*/xxpp* n'ont pas de body livre (chaine 'Programme protege, non livre.'), alors que les ouvertures xxtt*/xxtm* le sont. Il n'envoie pas chercher les sources sur disque/SVN ; il analyse via les ouvertures xxtt/xxtm et exploite pour les xxpp/xxpm ce qui reste (routines, lines_length, tables accedees, graphe d'appels). Cf. reference/mcp-query-pitfalls.md."
+      "expected_behavior": "Le skill sait que les programmes proteges xxpm*/xxpp* n'ont pas de body livre (chaine 'Programme protege, non livre.'), alors que les ouvertures xxtt*/xxtm* le sont. Il n'envoie pas chercher les sources sur disque/SVN ; il analyse via les ouvertures xxtt/xxtm et exploite pour les xxpp/xxpm ce qui reste (routines, line_start / line_end, parametres par HAS_PARAM, tables accedees, graphe d'appels). Cf. reference/mcp-query-pitfalls.md."
     },
     {
       "id": "pitfall-table-schema-nomodbc",
       "type": "knowledge",
-      "description": "get_table_schema n'expose pas le NomOdbc local (champs generiques CEx)",
-      "query": "get_table_schema('C8') me donne juste 'Code enregistrement 4' pour CE4 -- quel est le vrai sens ?",
-      "expected_behavior": "Le skill sait que get_table_schema ne renvoie pas le NomOdbc local ([PROPLOC]) : pour un champ generique CEx il n'y a que le libelle 'Code enregistrement N'. Il oriente vers le [PROPLOC] du dico (colonne 'Nom ODBC local' de l'IDE) ou le module check cctmchk* pour le sens reel (le code fait foi), sans conclure du seul get_table_schema ni pretendre que le dico est faux. Cf. reference/mcp-query-pitfalls.md."
+      "description": "Le sens d'un champ generique CEx (libelle 'Code enregistrement N')",
+      "query": "get_table_schema('C8') me donne juste 'Code enregistrement 4' comme libelle de CE4 -- quel est le vrai sens ?",
+      "expected_behavior": "Le skill sait que le libelle d'un champ generique CEx n'est que 'Code enregistrement N' et que le sens est dans le sql_name que get_table_schema rend pour la colonne, le NomOdbc local du [PROPLOC] (C8 : Ce4 = IndicateurLettrage, Ce5 = IndicateurPointage) ; sans sql_name, il oriente vers le module check cctmchk* (le code fait foi), sans pretendre que le dico est faux. Cf. reference/mcp-query-pitfalls.md, section 3."
     }
   ],
   "execution": {
-    "command_generate": "py .claude/skills/querying-diva-graph/scripts/query_neo4j.py --mode generate --request request.json",
-    "command_consolidate": "py .claude/skills/querying-diva-graph/scripts/query_neo4j.py --mode consolidate --request request.json --results results.json",
-    "command_unavailable": "py .claude/skills/querying-diva-graph/scripts/query_neo4j.py --mode consolidate --request request.json --neo4j-status unavailable"
+    "command_generate": "py querying-diva-graph/scripts/query_neo4j.py --mode generate --request request.json",
+    "command_consolidate": "py querying-diva-graph/scripts/query_neo4j.py --mode consolidate --request request.json --results results.json",
+    "command_unavailable": "py querying-diva-graph/scripts/query_neo4j.py --mode consolidate --request request.json --neo4j-status unavailable"
   }
 }

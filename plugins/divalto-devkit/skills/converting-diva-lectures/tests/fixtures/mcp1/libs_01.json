@@ -1,0 +1,7 @@
+[
+ {
+  "program": "gttmchkt037.dhsp",
+  "name": "Get_T037_Lib",
+  "body": "Public function char Get_T037_Lib\n;retourne le champ libellé de l'instance courante de Libelle Collaborateur\n\nbeginf\n\t;!!JLF fonctionnellement on s'attend à ce que ça renvoie le nom du collaborateur\n\t; or le champ Lib mal nommé renvoie le libellé de la fonction\n\tFReturn(RS_Collaborateur.Nom)\n\nendf\n"
+ }
+]

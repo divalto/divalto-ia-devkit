@@ -21,7 +21,7 @@ Ce que ces cas verrouillent :
 4. les **codes retour** 0 / 1 / 2, contractuels pour un usage en garde-fou de script.
 
 Lancer :
-    py .claude/skills/managing-diva-dictionaries/tests/run_all.py
+    py managing-diva-dictionaries/tests/run_all.py
 """
 import json
 import os
@@ -153,8 +153,8 @@ def cas2(tmp):
     code, js = run_json(a, b)
     assert code == 0, "exit attendu 0 (aucune incompatibilite), obtenu %d" % code
     assert js["incompatibles"] == [], js["incompatibles"]
-    assert tables_de(js["compatibles_champs_ajoutes"]) == ["artdepo"], js
-    d = js["compatibles_champs_ajoutes"][0]
+    assert tables_de(js["compatibles_nb_champs_change"]) == ["artdepo"], js
+    d = js["compatibles_nb_champs_change"][0]
     assert (d["champs_avant"], d["champs_apres"]) == (4, 6), d
     return "4 -> 6 champs a Taille=500 : classee compatible, pas d'alerte"
 
@@ -169,7 +169,7 @@ def cas3(tmp):
     a, b = paire(tmp, t(400), t(200))
     code, js = run_json(a, b)
     assert code == 0, code
-    assert js["incompatibles"] == [] and js["compatibles_champs_ajoutes"] == [], js
+    assert js["incompatibles"] == [] and js["compatibles_nb_champs_change"] == [], js
     assert js["containers_u_modifies"] == [], js["containers_u_modifies"]
     assert js["resume"]["inchangees"] == 1, js["resume"]
     return "Filler 400 -> 200 octets : rien de rapporte, table dite inchangee"
@@ -300,7 +300,7 @@ def cas12(tmp):
     code, js = run_json(a, b, "--only-incompatible")
     assert code == 1, code
     assert tables_de(js["incompatibles"]) == ["grande"], js["incompatibles"]
-    for cle in ("compatibles_champs_ajoutes", "tables_ajoutees", "tables_supprimees"):
+    for cle in ("compatibles_nb_champs_change", "tables_ajoutees", "tables_supprimees"):
         assert js[cle] == [], "%s devrait etre vide : %s" % (cle, js[cle])
 
 
@@ -364,6 +364,24 @@ def cas17(tmp):
         "UArt -> UART a capacite identique n'est pas un changement de capacite : %s"
         % js["containers_u_modifies"])
     assert code == 0, code
+
+
+@cas("18. Nombre de champs qui BAISSE a Taille= constante : classe a part des incompatibles, jamais dit « ajoute »")
+def cas18(tmp):
+    av = [("Ce1", 1, 0, 3), ("Dos", 3, 0, 3), ("Vieux", 11, 0, 3), ("Filler", 31, 60, 1)]
+    ap = [("Ce1", 1, 0, 3), ("Dos", 3, 0, 3), ("Filler", 11, 80, 1)]
+    a, b = paire(tmp, [bloc_champ("Vieux", "20"), bloc_table("Stockval", 300, av)],
+                 [bloc_table("Stockval", 300, ap)])
+    code, js = run_json(a, b)
+    assert code == 0 and js["incompatibles"] == [], (code, js["incompatibles"])
+    assert tables_de(js.get("compatibles_nb_champs_change") or []) == ["stockval"], js
+    d = js["compatibles_nb_champs_change"][0]
+    assert (d["champs_avant"], d["champs_apres"]) == (4, 3), d
+    assert not [k for k in list(js) + list(js["resume"]) if "ajout" in k and "tables" not in k], \
+        "une cle dit encore « ajoutes » : %s" % sorted(k for k in list(js) + list(js["resume"]) if "ajout" in k)
+    code, out, err = run(a, b, "--format", "text")
+    assert "champs ajoutes" not in out and "nombre de champs change, Taille= stable" in out, out[:600]
+    return "4 -> 3 champs a Taille=300 : nombre de champs change, Taille stable"
 
 
 # --------------------------------------------------------------------------

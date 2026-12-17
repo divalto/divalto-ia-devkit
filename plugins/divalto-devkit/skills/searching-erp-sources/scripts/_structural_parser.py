@@ -8,8 +8,9 @@ Pas de validation : extraction pure destinee aux skills d'analyse (searching-erp
 en premier consommateur). Les regex sont alignees sur celles de lint_diva.py pour
 garantir la coherence de detection entre les deux outils.
 
-Source canonique : .claude/skills/linting-diva-code/scripts/_structural_parser.py
-Copies vendorees : .claude/skills/searching-erp-sources/scripts/_structural_parser.py
+Source canonique : linting-diva-code/scripts/_structural_parser.py
+Copies vendorees : searching-erp-sources/scripts/_structural_parser.py,
+                   reviewing-erp-doc/scripts/_structural_parser.py (identiques a l'octet)
 """
 
 from __future__ import annotations
@@ -40,8 +41,8 @@ BEGINP_PAT = re.compile(r'^\s*BeginP\b', re.IGNORECASE)
 BEGINF_PAT = re.compile(r'^\s*BeginF\b', re.IGNORECASE)
 ENDP_PAT = re.compile(r'^\s*EndP\b', re.IGNORECASE)
 ENDF_PAT = re.compile(r'^\s*EndF\b', re.IGNORECASE)
-# Commentaires DIVA : // (C-style) ou ; (semi-colon en debut de ligne)
-COMMENT_LINE_PAT = re.compile(r'^\s*(//|;)')
+# Commentaire DIVA : une ligne qui commence par `;` (`;*` compris). `//` n'en est pas un.
+COMMENT_LINE_PAT = re.compile(r'^\s*;')
 
 
 @dataclass
@@ -122,15 +123,33 @@ def parse_blocks(lines: list[str]) -> list[Block]:
 def find_enclosing_block(blocks: list[Block], line_no: int) -> Block | None:
     """Retourne le bloc qui englobe line_no (1-indexed), ou None.
 
-    Un bloc englobe line_no si decl_line <= line_no <= end_line (ou derniere ligne
-    connue si end_line is None).
+    Un bloc englobe line_no si decl_line <= line_no <= end_line. Un bloc non ferme
+    (end_line is None) s'arrete avant la declaration du bloc suivant -- sinon il prendrait
+    toutes les lignes des blocs qui le suivent, sous son nom (#453) --, ou a la fin du fichier
+    s'il est le dernier.
     """
-    for b in blocks:
+    for k, b in enumerate(blocks):
         start = b.decl_line
-        end = b.end_line if b.end_line is not None else sys.maxsize
+        if b.end_line is not None:
+            end = b.end_line
+        elif k + 1 < len(blocks):
+            end = blocks[k + 1].decl_line - 1
+        else:
+            end = sys.maxsize
         if start <= line_no <= end:
             return b
     return None
+
+
+def _fin_bloc_ouvert(lines: list[str], decl_line: int) -> int:
+    """Derniere ligne (1-indexed) d'un bloc non ferme : celle qui precede la declaration
+    Procedure/Function suivante (le bloc s'arrete la, comme dans parse_blocks), ou la fin du fichier."""
+    for i in range(decl_line, len(lines)):
+        if COMMENT_LINE_PAT.match(lines[i]):
+            continue
+        if PROC_DECL_PAT.match(lines[i]) or FUNC_DECL_PAT.match(lines[i]):
+            return i
+    return len(lines)
 
 
 def extract_snippet(lines: list[str], line_no: int, window: int = 30,
@@ -138,7 +157,11 @@ def extract_snippet(lines: list[str], line_no: int, window: int = 30,
     """Extrait un snippet autour de line_no.
 
     Si block est fourni et que sa taille est <= window, retourne le bloc entier.
-    Sinon, retourne une fenetre centree sur line_no, bornee au fichier.
+    Sinon, retourne une fenetre centree sur line_no, bornee au fichier -- et au bloc quand
+    il est fourni : le snippet est presente sous le nom de ce bloc, il ne montre jamais les
+    lignes d'une procedure voisine (#453 : un commentaire lu dans la procedure voisine a ete
+    pris pour une preuve sur celle-ci). Un bloc non ferme s'arrete avant la declaration
+    suivante.
 
     Retourne (start_line_1_indexed, end_line_1_indexed, snippet_text).
     """
@@ -152,8 +175,12 @@ def extract_snippet(lines: list[str], line_no: int, window: int = 30,
             return (start, end, snippet)
 
     half = window // 2
-    start = max(1, line_no - half)
-    end = min(total, line_no + half)
+    lo, hi = 1, total
+    if block is not None:
+        lo = block.decl_line
+        hi = block.end_line if block.end_line is not None else _fin_bloc_ouvert(lines, block.decl_line)
+    start = max(lo, line_no - half)
+    end = min(hi, line_no + half)
     snippet = "".join(lines[start - 1:end])
     return (start, end, snippet)
 

@@ -46,7 +46,7 @@
         "Verifie PROJ04 (en-tete xwin-sprojet, pas xwin-projet)",
         "Verifie PROJ06 (pas de virgule dans [includes])",
         "Verifie PROJ07 (virgule obligatoire dans [fichiers])",
-        "Verifie PROJ09 (zdiva.dhsp present dans [includes])",
+        "Ne verifie PROJ09 (zdiva.dhsp dans [includes]) que si --with-rules PROJ09 est passe : convention, hors jeu par defaut",
         "Verifie PROJ12 (section [autres] presente)",
         "Verifie PROJ08 (reference dans [sousprojets] du .dhpt parent)",
         "Verifie PROJ01/PROJ02 (encodage ISO-8859-1, fins de ligne CRLF)",

@@ -9,21 +9,21 @@ graphe et lit les sources livrees, il consigne dans `reference/keywords-verifies
 cette suite verifie **hors ligne** que les pages et le releve concordent. Les scripts du
 devkit n'appellent jamais le MCP.
 
-Ce que ce lot a appris, et que les cas gardent :
+Ce que les cas gardent :
 
 - **La regle du suffixe** (le suffixe change la SIGNATURE, pas seulement le nom) est le
-  coeur du skill : elle explique le message d'erreur de #302 et rien ne la documente
-  ailleurs. Cas 2 et 3.
+  coeur du skill : rien ne la documente ailleurs. Cas 2 et 3 -- le message obtenu par le
+  partenaire de #302, non reproduit, n'est pas cite.
 - **Le fichier de prototypes livre par Divalto est FAUX sur `Id`** (il ecrit `Id` sans
-  esperluette ; c'est `&Id`). Notre premiere redaction avait suivi le prototype -- corrigee
-  sur reponse de l'architecte. Cas 4 : la page doit porter l'avertissement, pas la
+  esperluette ; c'est `&Id`). Suivre le prototype donne la forme
+  fausse. Cas 4 : la page doit porter l'avertissement, pas la
   prescription inverse.
 - **Trois points restent non resolus** et doivent le rester tant qu'ils ne sont pas
-  tranches : cas 8. Une page qui prescrirait une valeur de retour d'`ArretSpecifique`
-  serait pire qu'une page muette.
+  tranches : cas 8. Une page qui prescrirait une valeur de retour de callback sur la seule
+  foi d'un RETEX serait pire qu'une page muette.
 
 Lancer :
-    py .claude/skills/coding-a5pmtab-screens/tests/run_all.py
+    py coding-a5pmtab-screens/tests/run_all.py
 """
 import io
 import json
@@ -90,9 +90,9 @@ def cas1():
 
 @cas("2. La regle du suffixe est enoncee par sa CAUSE (`Fperso`), chiffree, et dans le SKILL.md")
 def cas2():
-    """Le coeur du skill -- et la formulation a ete corrigee une fois.
+    """Le coeur du skill.
 
-    La premiere version disait « un tableau -> non suffixee, plusieurs -> suffixee ». Juste
+    La regle « un tableau -> non suffixee, plusieurs -> suffixee » est juste
     dans l'effet, FAUX dans la cause : c'est `Fperso` qui decide, tableau par tableau. Et
     elle omettait le point actionnable -- **le suffixe se declare dans `Nom=`**, il ne
     s'invente pas. Ce cas garde la cause, pas la formulation.
@@ -103,8 +103,8 @@ def cas2():
         "le prototype apparie les deux formes une a une : %s" % g)
     assert "Fperso" in g["mecanisme"], (
         "le mecanisme consigne doit nommer Fperso, pas le nombre de tableaux : %s" % g)
-    assert g.get("correction_du_2026_08_28"), (
-        "la correction doit rester tracee au releve -- sinon on peut y revenir sans le savoir")
+    assert g.get("fausse_cause_ecartee"), (
+        "la fausse cause doit rester ecrite au releve -- sinon on peut y revenir sans le savoir")
     for page, nom in ((CATALOGUE, "catalogue"), (SKILL_MD, "SKILL.md")):
         t = nu(plat(page))
         assert "Fperso" in t, "%s : la cause doit etre nommee" % nom
@@ -114,7 +114,7 @@ def cas2():
             "%s : dire explicitement qu'ecrire un suffixe sans Nom= ne produit rien" % nom)
         assert "aucun Id" in t, "%s : la forme suffixee ne recoit pas Id" % nom
         assert "nombre de tableaux" in t, (
-            "%s : ecarter explicitement la fausse cause -- c'est celle qu'on avait ecrite"
+            "%s : ecarter explicitement la fausse cause -- c'est celle qui circule"
             % nom)
     t = nu(plat(CATALOGUE))
     for val in (str(g["declarations_brutes"]), str(g["noms_distincts"]),
@@ -125,30 +125,30 @@ def cas2():
         g["paires_avec_un_parametre_d_ecart"])
 
 
-@cas("3. Le message d'erreur reel est cite, et rattache a la regle du suffixe")
+@cas("3. Le compte de parametres est rattache a la regle du suffixe ; le message d'execution rapporte, "
+     "non reproduit, n'est cite nulle part")
 def cas3():
-    """Sans le message, un lecteur ne fait pas le lien avec son propre symptome."""
-    # Le message doit etre dans la page ou l'on DIAGNOSTIQUE, pas seulement quelque part
-    # dans le skill : une premiere version cherchait sur toutes les pages, et le cas passait
-    # encore apres l'avoir retire de pieges-execution.md.
+    """Le message obtenu par un partenaire (#302) n'a pas ete reproduit : il ne s'ecrit ni dans les pages
+    ni dans le releve. Reste le mecanisme, mesure sur le prototype : les deux formes n'ont pas le meme
+    nombre de parametres."""
     p = nu(plat(PIEGES))
-    assert "0 parametre(s)" in p and "1 parametre(s)" in p, (
-        "le message d'erreur runtime doit etre cite dans pieges-execution.md, tel qu'il "
-        "apparait -- c'est la que va un lecteur qui a ce symptome")
-    assert "sur la pile" in p, "citer le message en entier"
+    assert "le compte de parametres ne correspond plus" in p, "le mecanisme doit etre dit dans les pieges"
     assert "le suffixe ne s'invente pas" in p.lower(), (
         "la page doit affirmer le point actionnable : le suffixe se declare dans Nom=")
     assert "Fperso" in p, "le correctif doit nommer Fperso"
-    return "message cite, rattache a Fperso et a Nom="
+    tout = toutes_les_pages() + lire(RELEVE)
+    for retire in ("parametre(s)", "sur la pile", "Nombre de parametres errone"):
+        assert retire not in tout, "message rapporte non reproduit revenu : %r" % retire
+    return "mecanisme rattache a Fperso et a Nom=, sans le message rapporte"
 
 
 @cas("4. Le piege `Id` du prototype est un AVERTISSEMENT, pas une prescription")
 def cas4():
-    """Notre premiere redaction avait suivi le prototype et prescrit `Id` sans esperluette."""
+    """Suivre le prototype fait prescrire `Id` sans esperluette : c'est le piege."""
     r = releve()
     p = r.get("piege_id_du_prototype")
     assert p, "le fait etabli doit etre consigne au releve"
-    assert p["confiance"] == "architecte", p
+    assert p["confiance"] == "decision", p
     assert "PAR ADRESSE" in p["fait_etabli"], p["fait_etabli"]
     assert "id_par_valeur_ou_par_adresse" not in (r.get("non_verifie") or {}), (
         "la question est tranchee : elle ne doit plus figurer en non_verifie")
@@ -170,7 +170,7 @@ def cas5():
     t = nu(plat(PIEGES))
     assert "alignement" in t.lower(), "dire ce que A signifie"
     assert "pas" in t and "pointeur" in t, (
-        "refuter explicitement l'interpretation 'type adresse/pointeur' du RETEX")
+        "refuter explicitement l'interpretation 'type adresse/pointeur'")
     assert "sous-donnee" in t, (
         "le point qui rend le piege comprehensible : A vise les sous-donnees, et le niveau 1 "
         "est deja aligne automatiquement")
@@ -201,49 +201,47 @@ def cas7():
     assert str(m["routines_appelant_ap_tableaux"]) in t, (
         "citer le denominateur : 0 sur combien ?")
     assert "XmeNext" in t, "nommer le motif incrimine"
-    assert "production" in t, (
-        "dire que le motif vient de code EN PRODUCTION -- c'est ce qui le rend credible")
-    return "0/%d mesure et cite" % m["routines_appelant_ap_tableaux"]
+    assert "aucune base dans le standard" in t, "la conclusion tiree de la mesure"
+    # le symptome, la cause supposee et le contournement du partenaire, non reproduits, ne s'ecrivent pas
+    for retire in ("bFirstInput", "boucle infinie", "Contournement", "LE CORRECTIF", "sources partenaires"):
+        assert retire not in t, "vecu de partenaire non reproduit revenu dans les pieges : %r" % retire
+    return "0/%d mesure et cite, sans le vecu du partenaire" % m["routines_appelant_ap_tableaux"]
 
 
-@cas("8. La semantique du retour est PRESCRITE, et les vraies limites restent declarees")
+@cas("8. Ce qui ne repose que sur un RETEX non reproduit ne s'ecrit pas ; les vraies limites restent declarees")
 def cas8():
-    """Ce cas a d'abord protege une ERREUR -- il exigeait que la semantique reste « non
-    resolue ». Or elle etait ecrite dans la section Suggestion du RETEX : `0` = « je gere,
-    ne fais rien », `1` = « laisse faire ». Le partenaire demandait meme d'en faire un point
-    de tete de chapitre. Le cas garde desormais les DEUX sens : la resolution ne doit pas se
-    perdre, et les limites restantes ne doivent pas se dissoudre.
+    """La semantique `0` = « je gere », `1` = « laisse faire », le correctif `bFirstInput` et la voie des
+    hooks partages venaient des sections Suggestion et Contournement de RETEX partenaires, sans
+    reproduction ni autre source (prototype, extraits, standard, documentation) : ils ne s'ecrivent ni
+    comme fait, ni comme « rapporte », ni sous un niveau de confiance `retex`. Le sens du retour reste
+    declare non etabli, avec ce que les fichiers livres en disent.
     """
     r = releve()
     nv = r.get("non_verifie") or {}
+    brut = lire(RELEVE)
 
-    # 1. Ce qui a ete RESOLU ne doit plus figurer comme incertain
-    resolus_a_tort = [k for k in ("retour_de_arretspecifique", "aller_retour_saisie_tableau")
-                      if k in nv]
-    assert not resolus_a_tort, (
-        "point(s) TRANCHE(S) par les RETEX toujours declare(s) non verifie(s) : %s -- c'est "
-        "l'erreur que cet audit a corrigee" % resolus_a_tort)
+    # 1. Plus aucun niveau de confiance « retex », ni les entrees qui ne reposaient que sur lui
+    assert "retex" not in (r.get("niveaux_de_confiance") or {}), "le niveau de confiance retex est revenu"
+    assert '"retex' not in brut and "retex +" not in brut, "une entree du releve se reclame encore d'un RETEX"
+    assert "semantique_du_retour" not in r, "la semantique 0/1, non reproduite, est revenue au releve"
+    a = r.get("aller_retour_saisie_tableau") or {}
+    assert "correctif" not in a and a.get("mesure"), "l'aller-retour garde la mesure, pas le correctif : %s" % a
+    m = r.get("ecrans_multi_tableaux") or {}
+    assert "voie_2" not in m and "piste_fausse" not in m and m.get("convention_suffixee"), m
 
-    # 2. La semantique doit etre consignee comme fait etabli, avec son historique
-    s = r.get("semantique_du_retour")
-    assert s, "la semantique 0/1 doit etre un fait etabli du releve"
-    assert "1 est le REPLI" in s["fait_etabli"] or "1 est le repli" in s["fait_etabli"], s
-    assert s.get("historique"), (
-        "l'historique de la correction doit rester -- sinon on peut retomber dans l'erreur")
-    assert r.get("aller_retour_saisie_tableau", {}).get("correctif"), (
-        "le correctif de l'aller-retour doit etre consigne")
+    # 2. Le SKILL.md et les pieges ne prescrivent plus de valeur de retour
+    t = toutes_les_pages()
+    for retire in ("le plus couteux a ignorer", "laisse faire", "je gere", "1 est le repli",
+                   "rapporte le partenaire", "un partenaire a"):
+        assert retire.lower() not in t.lower(), "vecu de partenaire non reproduit revenu : %r" % retire
+    assert "sens_du_retour_des_callbacks" in nv, "le sens du retour doit rester declare non etabli"
+    assert "testera le parametre sortie" in nv["sens_du_retour_des_callbacks"], nv
 
-    # 3. Le SKILL.md doit porter le point en TETE, comme le partenaire le demande
+    # 3. Les limites qui SUBSISTENT, et le differe, doivent rester visibles
     t = nu(plat(SKILL_MD))
-    assert "le plus couteux a ignorer" in t, (
-        "le partenaire demande explicitement un point de tete de chapitre mis en evidence")
-    assert "laisse faire" in t and "je gere" in t, "la semantique doit etre dans le SKILL.md"
-    assert "Aucune valeur n'est prescrite" not in t, (
-        "cette phrase etait la trace de l'erreur : la valeur EST prescrite (1 en repli)")
-
-    # 4. Les limites qui SUBSISTENT, et le differe, doivent rester visibles
-    for k in ("mecanisme_de_la_corruption_1A", "resolution_des_callbacks_par_le_moteur"):
+    for k in ("effet_de_1A_sur_un_parametre", "resolution_des_callbacks_par_le_moteur"):
         assert k in nv, "limite reelle disparue du releve : %s" % k
+    assert "Un partenaire a mesure" not in nv.get("effet_de_1A_sur_un_parametre", ""), nv
     d = r.get("differe_declare") or {}
     assert len(d) >= 5, (
         "les demandes des RETEX non couvertes doivent etre listees -- sinon on croit le "
@@ -252,7 +250,7 @@ def cas8():
         assert attendu in d, "demande de RETEX non tracee : %s" % attendu
     assert "ne couvre pas ENCORE" in t, (
         "le differe doit etre visible depuis le SKILL.md, pas seulement dans le releve")
-    return "semantique prescrite, %d limites reelles, %d demandes differees tracees" % (
+    return "aucune regle sur la seule foi d'un RETEX, %d limites reelles, %d demandes differees tracees" % (
         len(nv), len(d) - 1)
 
 
@@ -309,6 +307,29 @@ def cas12():
                 casses.append((os.path.basename(f), c))
     assert not casses, "lien(s) casse(s) : %s" % casses
     return "liens verifies sur 4 pages"
+
+
+@cas("13. #821 -- la chaine de tri : numeros separes par `;` (4 formes du standard), le `;` n'est pas un prefixe, "
+     "construction « affecter puis ajouter », XmeListGetColumnNumberByName rend 0")
+def cas13():
+    t = lire(CATALOGUE)
+    m = re.search(r"(?ms)^#### La chaine de tri : format, construction, piege du `;` en tete\n(.*?)(?=^#{2,4} |\Z)", t)
+    assert m, "sous-section « La chaine de tri » absente du catalogue"
+    s = " ".join(m.group(1).split())
+    formes = re.findall(r"^\| `('[^`]*')` \|", m.group(1), re.M)
+    assert formes == ["'2;3-;4'", "'2+;3;5'", "'1-#2-#3+#6-'", "'1-#2+;2#2'"], formes
+    # la mesure faite par un partenaire (tri par defaut, sans message), non reproduite, ne s'ecrit pas
+    for retire in ("Un partenaire a mesure", "`';25;32;7'`", "sans message**"):
+        assert retire not in s, "mesure de partenaire non reproduite revenue : %r" % retire
+    for attendu in ("Le `;` separe deux criteres ; ce n'est pas un prefixe** (#821)",
+                    "aucune des quatre formes ci-dessus ne commence par `;`",
+                    "le premier critere s'**affecte**, les suivants s'**ajoutent**",
+                    "ColPar &= [';' NoSpaces(ColNum) '-']", "`XmeListGetColumnNumberByName` rend **0**",
+                    "gttcdhb600.dhsp", "a5ttcor001.dhsp"):
+        assert attendu in s, "absent : %s" % attendu
+    cites = [os.path.basename(p) for p in (SKILL_MD, CATALOGUE, INVOCATION, PIEGES) if "gtttoaa001" in lire(p)]
+    assert not cites, "gtttoaa001.dhsp cite dans : %s" % cites
+    return "4 formes, separateur, construction, 0"
 
 
 # --------------------------------------------------------------------------

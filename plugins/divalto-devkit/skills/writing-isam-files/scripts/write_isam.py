@@ -11,8 +11,28 @@ Usage:
 
 Operations :
     insert : ecriture d'un nouvel enregistrement (defaut, ne necessite pas de cle)
-    update : modification d'un enregistrement existant (necessite Key + KeyFields dans la JSON data)
-    delete : suppression d'un enregistrement existant (idem update)
+    update : modification PARTIELLE d'un enregistrement existant (necessite Key + KeyFields) :
+             l'enregistrement est relu, seuls les champs fournis dont la valeur change sont
+             reecrits ; un champ absent, ou reinjecte tel que read_isam.py l'a rendu, garde
+             ses octets.
+    delete : suppression d'un enregistrement existant (idem update) ; avec `Rang` a cote de
+             `Donnees`, retire le choix de ce rang d'un multi-choix (la structure declare
+             `"Rang"`) -- les choix suivants a valeur vide sont renumerotes, et signales.
+
+Une valeur qui ne peut pas s'ecrire (hexadecimal invalide pour un champ `Type: B`, texte
+non encodable en windows-1252, deux champs fournis sur les memes octets qui ne disent pas
+la meme chose) est REFUSEE :
+rien n'est ecrit pour cette entree, `--dry-run` compris.
+
+Horodatage (structure) : un champ `"Horodatage": true` (le `datemc` des multi-choix) recoit
+l'heure de l'ecriture, FILETIME en octets de poids fort d'abord, quand il n'est pas fourni.
+Si la structure declare `"Redater": "<index>"`, chaque ecriture redate aussi tous les
+enregistrements qui partagent la cle de cet index -- tout le multi-choix, comme l'outil
+natif ; sauf si l'entree fournit elle-meme la valeur horodatee (une autre entree du lot,
+sans date, sur le meme groupe le redate quand meme en entier).
+
+Sauvegarde : `<fichier>.dhfi.devkit.bak` et `<fichier>.dhfd.devkit.bak` (cachees, une par
+fichier et par execution) ; une copie `.bak` faite a la main n'est jamais touchee.
 
 Format JSON pour update/delete :
     {
@@ -24,7 +44,8 @@ Format JSON pour update/delete :
     }
 
 Sortie JSON:
-    {success: bool, total: int, written: int, skipped: int, errors: [{index, file, error_code, message}]}
+    {success: bool, total: int, written: int, skipped: int, backups: [...], redates: [...],
+     avertissements: [{file, message}], errors: [{index, file, error_code, message}]}
 
 Exit codes:
     0 = toutes les operations ok
@@ -34,8 +55,10 @@ Exit codes:
 
 import argparse
 import ctypes
+import datetime
 import json
 import os
+import struct
 import sys
 
 
@@ -379,11 +402,37 @@ def verify_structure_vs_dico(structure, fichier, dico_paths):
     return "ok", f"{base}.{table} Taille={real_ta} Ce={real_ce} : coherent"
 
 
+def chemin_unc(fichier: str) -> bool:
+    r"""Dit si le chemin est un chemin UNC (\\serveur\partage\...).
+
+    La DLL ISAM ne sait pas les ouvrir : `xisam_topenlong` leve
+    `OSError: [WinError -532462766] 0xE0434352` -- une exception .NET brute, sans rapport
+    visible avec le chemin, et `xisam_end` leve ensuite la meme. Mesure sur une copie
+    designee par `\\localhost\c$\...` ; la meme ouverture par le chemin local passe. On
+    refuse donc AVANT D'OUVRIR le fichier -- l'ouverture est ce qui leve -- en disant
+    quoi faire.
+    """
+    p = (fichier or "").strip()
+    return p.startswith("\\") or p.startswith("//")
+
+
+MESSAGE_UNC = (
+    "Chemin UNC non supporte par la DLL ISAM : %s. "
+    "Elle leve une exception Windows brute (0xE0434352) que rien ne relie au chemin. "
+    "Marche a suivre : copier le couple .dhfd/.dhfi en local, operer sur la copie, "
+    "verifier le resultat par comparaison d'octets, puis recopier la paire vers la "
+    "cible reseau."
+)
+
+
 def _guardrail_or_none(structure, fichier, dico_paths, skip_dict_check):
     """Applique le garde-fou dico. Retourne un dict-resultat d'erreur si REFUS, sinon None.
 
     Emet un warning stderr en cas de "warn" (degradation gracieuse) ; ne bloque jamais sur warn.
     """
+    if chemin_unc(fichier):
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": MESSAGE_UNC % fichier}
     if skip_dict_check:
         return None
     verdict, msg = verify_structure_vs_dico(structure, fichier, dico_paths)
@@ -471,6 +520,17 @@ def valeur_canonique(octets, field):
     return octets.strip(b" \x00")
 
 
+def horodatage():
+    """L'heure courante en FILETIME Windows (centaines de ns depuis 1601, UTC), octets de
+    poids fort d'abord, en hexadecimal majuscule : la forme que l'outil natif des
+    multi-choix ecrit dans `datemc` (mesure : son enregistrement date a la seconde pres
+    l'heure de modification du fichier)."""
+    ecart = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime(
+        1601, 1, 1, tzinfo=datetime.timezone.utc)
+    ticks = (ecart.days * 86400 + ecart.seconds) * 10_000_000 + ecart.microseconds * 10
+    return struct.pack(">Q", ticks).hex().upper()
+
+
 def build_record(donnees, structure_fields, record_size):
     """Construit un buffer binaire a partir des donnees et de la structure.
 
@@ -481,6 +541,13 @@ def build_record(donnees, structure_fields, record_size):
 
     Returns:
         ctypes array (c_ubyte * record_size), liste de warnings
+
+    Raises:
+        ValueError: une valeur ne peut pas s'ecrire -- hexadecimal invalide (#879), texte
+            non encodable, ou deux champs fournis sur les memes octets qui ne disent pas
+            la meme chose. Elle
+            remontait en warning : le champ restait a espaces et l'enregistrement etait
+            ecrit, `success: true`. L'appelant refuse l'entree, sans rien ecrire.
     """
     rec = (ctypes.c_ubyte * record_size)()
     # Initialiser avec des espaces (0x20)
@@ -491,7 +558,13 @@ def build_record(donnees, structure_fields, record_size):
     field_map = {f["Nom"]: f for f in structure_fields}
 
     warnings = []
-    for nom, valeur in donnees.items():
+    occupes = {}                                   # octet -> champ fourni qui l'ecrit
+    # Les vues larges d'abord : deux lectures d'une meme zone (`choix` et `choix_enreg`..
+    # `choix_ifin` d'un multi-choix) arrivent ensemble quand on reinjecte ce que rend
+    # read_isam.py, qui les lit toutes. La vue etroite est acceptee si elle dit la meme
+    # chose que la large, refusee sinon.
+    for nom, valeur in sorted(donnees.items(), key=lambda kv: -field_map[kv[0]]["Taille"]
+                              if kv[0] in field_map else 0):
         if nom not in field_map:
             warnings.append(f"Champ inconnu dans la structure : {nom}")
             continue
@@ -501,21 +574,35 @@ def build_record(donnees, structure_fields, record_size):
         try:
             val_bytes = encoder_champ(valeur, field)
         except UnicodeEncodeError:
-            warnings.append(f"Champ {nom} : valeur non encodable en {ENCODING}")
-            continue
-        except ValueError as e:
-            warnings.append(str(e))
-            continue
+            raise ValueError(f"Champ {nom} : valeur non encodable en {ENCODING}") from None
+        deja = [occupes[offset + j] for j in range(field["Taille"]) if offset + j in occupes]
+        if deja:
+            vue_large = valeur_lue(bytes(rec[offset:offset + field["Taille"]]), field)
+            if vue_large != valeur_lue(val_bytes, field):
+                raise ValueError(
+                    f"Champs '{deja[0]}' et '{nom}' fournis ensemble : la structure les "
+                    f"place sur les memes octets (deux lectures d'une meme zone) et ils ne "
+                    f"disent pas la meme chose -- n'en fournir qu'un.")
+            continue                               # meme contenu : la vue large fait foi
+        for j in range(field["Taille"]):
+            occupes[offset + j] = nom
 
         for j in range(len(val_bytes)):
             rec[offset + j] = val_bytes[j]
+
+    # Champ horodate non fourni : l'heure de l'ecriture, comme l'outil natif.
+    for nom, field in field_map.items():
+        if field.get("Horodatage") and nom not in donnees:
+            octets = bytes.fromhex(horodatage())
+            for j in range(field["Taille"]):
+                rec[field["Offset"] + j] = octets[j]
 
     # Champs binaires NON fournis : le buffer les laisse a 0x20 (espaces), ce qui
     # n'est jamais une valeur binaire legitime. On ne devine PAS de valeur -- la
     # mesure montre que le standard lui-meme livre des champs binaires a espaces
     # (cf. reference/champs-binaires.md) -- mais on ne se tait pas non plus.
     for nom, field in field_map.items():
-        if field.get("Type") == "B" and nom not in donnees:
+        if field.get("Type") == "B" and not field.get("Horodatage") and nom not in donnees:
             warnings.append(
                 f"Champ binaire '{nom}' non fourni : reste rempli d'espaces (0x20), "
                 f"ce qui n'est pas une valeur binaire legitime. Fournir sa valeur en "
@@ -523,6 +610,82 @@ def build_record(donnees, structure_fields, record_size):
                 f"cet enregistrement en depend.")
 
     return rec, warnings
+
+
+def valeur_lue(octets, field):
+    """La valeur que `read_isam.py` (reading-isam-files) rend pour ces octets.
+
+    Copie de la semantique de son `decode_record` (vendoring : pas d'import d'un autre
+    skill) : `B` -> hexadecimal majuscule, `C` -> rstrip, tout le reste -> strip. Sert a
+    reconnaitre une valeur reinjectee telle qu'elle a ete lue, donc INCHANGEE.
+    """
+    if field.get("Type") == "B":
+        return octets.hex().upper()
+    texte = octets.decode(ENCODING, errors="replace")
+    return texte.rstrip() if field.get("Type") == "C" else texte.strip()
+
+
+def fusionner_update(lu, donnees, structure_fields, record_size):
+    """Update PARTIEL (#976) : part des octets LUS dans le fichier, n'ecrase que les champs
+    fournis dont la valeur CHANGE.
+
+    Deux regles, chacune ferme un defaut mesure :
+      - un champ ABSENT de `Donnees` garde ses octets (l'ancien update reconstruisait
+        l'enregistrement depuis un buffer d'espaces : tout champ absent etait efface) ;
+      - un champ fourni avec la valeur que la lecture en rend garde ses octets : relire puis
+        reinjecter ne doit rien deplacer. La lecture retire le padding de TETE (`Echange`)
+        et le cadrage a droite d'un champ non annote ; le reecrire depuis cette valeur
+        deplacait le contenu (15 octets mesures sur une copie du menu pour 1 voulu).
+    Vider un champ reste possible : fournir `""` pour un champ non vide. Un champ horodate
+    non fourni prend l'heure de l'ecriture, comme a l'insertion.
+    Les valeurs ont deja ete validees par `build_record`.
+    """
+    rec = (ctypes.c_ubyte * record_size)()
+    ctypes.memmove(rec, lu, record_size)
+    field_map = {f["Nom"]: f for f in structure_fields}
+    # Comme build_record : les vues larges d'abord, et une vue etroite d'une zone deja
+    # fournie est ignoree (build_record a verifie qu'elle dit la meme chose) -- sinon
+    # l'insertion et la mise a jour n'ecriraient pas les memes octets.
+    occupes = set()
+    for nom, valeur in sorted(donnees.items(), key=lambda kv: -field_map[kv[0]]["Taille"]
+                              if kv[0] in field_map else 0):
+        field = field_map.get(nom)
+        if field is None:
+            continue                       # deja signale par build_record
+        o, t = field["Offset"], field["Taille"]
+        if occupes.intersection(range(o, o + t)):
+            continue                       # vue etroite : la vue large fait foi
+        occupes.update(range(o, o + t))
+        actuel = bytes(lu[o:o + t])
+        neuf = encoder_champ(valeur, field)
+        if neuf == actuel or valeur_lue(actuel, field) == str(valeur):
+            continue                       # inchange : octets lus conserves
+        for j in range(t):
+            rec[o + j] = neuf[j]
+    for nom, field in field_map.items():
+        if field.get("Horodatage") and nom not in donnees:
+            octets = bytes.fromhex(horodatage())
+            for j in range(field["Taille"]):
+                rec[field["Offset"] + j] = octets[j]
+    return rec
+
+
+def groupe_a_redater(structure, donnees):
+    """Les valeurs de cle du groupe a redater apres l'ecriture de cette entree, ou None.
+
+    La structure le declare par `"Redater": "<index>"` (multi-choix : `Index_A`, cle `Nc` --
+    tous les choix d'un multi-choix). Rien a redater si l'entree fournit elle-meme la valeur
+    horodatee : l'appelant a pris la main sur la date.
+    """
+    index = structure.get("Redater")
+    if not index:
+        return None
+    if any(f.get("Horodatage") and f["Nom"] in donnees for f in structure["Structure"]):
+        return None
+    meta = (structure.get("Keys") or {}).get(index)
+    if not meta:
+        raise ValueError(f"Structure : 'Redater' vise l'index {index!r}, absent de Keys.")
+    return {c: donnees.get(c, "") for c in meta["Fields"]}
 
 
 # ---------------------------------------------------------------------------
@@ -565,13 +728,14 @@ def sauvegarder_isam(fichier_dhfi):
     """Copie de securite avant ecriture. Retourne la liste des `.bak` crees.
 
     **Les DEUX fichiers de la paire.** Un ISAM Divalto est un couple : `.dhfi`
-    (donnees) et `.dhfd` (index). Sauvegarder le seul `.dhfi` ne permet PAS de
+    (index) et `.dhfd` (donnees). Sauvegarder le seul `.dhfi` ne permet PAS de
     revenir en arriere -- le skill de LECTURE le documente deja (« toute copie ou
-    backup doit embarquer les deux fichiers »), l'ecriture l'ignorait. Le RETEX
-    #290 ne demandait que le `.dhfi` : sa suggestion etait incomplete.
+    backup doit embarquer les deux fichiers »), l'ecriture l'ignorait (#290).
 
-    Convention alignee sur `writing-diva-files/scripts/patch_file.py` : un seul
-    `.bak` par fichier, **glissant** (chaque execution ecrase le precedent).
+    Convention alignee sur `writing-diva-files` : `<fichier>.devkit.bak`, cachee, une seule
+    par fichier, **glissante** (chaque execution remplace la precedente). Une copie
+    `<fichier>.bak` faite a la main n'est jamais touchee -- ce script l'ecrasait.
+    Leve OSError si une copie echoue : l'appelant n'ecrit pas.
     """
     import shutil
     cle = os.path.abspath(fichier_dhfi).lower()
@@ -581,11 +745,27 @@ def sauvegarder_isam(fichier_dhfi):
     base, _ext = os.path.splitext(fichier_dhfi)
     for chemin in (fichier_dhfi, base + ".dhfd"):
         if os.path.isfile(chemin):
-            cible = chemin + ".bak"
+            cible = chemin + SUFFIXE_SAUVEGARDE
+            if os.path.lexists(cible):
+                os.remove(cible)          # Windows refuse de copier sur un fichier cache
             shutil.copy2(chemin, cible)
+            _cacher(cible)
             crees.append(cible)
     _DEJA_SAUVEGARDES.add(cle)
     return crees
+
+
+SUFFIXE_SAUVEGARDE = ".devkit.bak"
+
+
+def _cacher(path):
+    """Attribut « cache » Windows sur la sauvegarde (sans effet ailleurs, jamais bloquant)."""
+    if os.name != "nt":
+        return
+    try:
+        ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x02)  # FILE_ATTRIBUTE_HIDDEN
+    except Exception:
+        pass
 
 
 def make_tdf(fichier_path):
@@ -611,6 +791,34 @@ MSG_CLE_REFUSEE = (
     "Verifier avec : validate_structure.py --path <structure> --probe-key <index> "
     "--file <copie.dhfi>"
 )
+
+
+MSG_CLE_PARTAGEE = (
+    "Cle partagee : au moins deux enregistrements portent cette cle -- par exemple les choix "
+    "d'un multi-choix, qui ont tous le meme Nc. L'outil ne peut pas savoir lequel viser : "
+    "rien n'est ecrit. Viser un index dont la cle est unique. Pour supprimer UN choix d'un "
+    "multi-choix, donner son rang (cle `Rang` de l'entree) ; un choix se modifie dans l'outil "
+    "natif."
+)
+
+
+def cle_partagee(dll, tache, tdf, record_size, donnees, key_fields, structure_fields):
+    """Dit si la cle posee dans TDF designe PLUSIEURS enregistrements.
+
+    Mesure avec la DLL : `xisam_tpreadlong` atterrit sur le DERNIER enregistrement de cle
+    inferieure ou egale, puis remonte. Deux lectures en partage (mode P, sans reservation)
+    suffisent : si la seconde porte encore la cle demandee, elle est partagee. Sans ce
+    controle, update et delete visaient en silence le dernier choix d'un multi-choix.
+    La lecture ecrit dans TDF la cle de l'enregistrement lu : l'appelant repose sa cle.
+    """
+    rec = (ctypes.c_ubyte * record_size)()
+    partage = (ctypes.c_ubyte * 1)(ord("P"))
+    for _ in range(2):
+        ret = dll.xisam_tpreadlong(ctypes.c_ushort(tache), tdf, rec,
+                                   ctypes.c_ushort(record_size), partage)
+        if ret != 0 or not record_matches_key_fields(rec, donnees, key_fields, structure_fields):
+            return False
+    return True
 
 
 def record_matches_key_fields(record_buf, donnees, key_fields, structure_fields):
@@ -677,6 +885,55 @@ def build_tdf_key(tdf, key, key_fields, donnees, structure_fields):
         value_offset += field["Taille"]
 
 
+def redater_groupe(dll, tache, fichier, structure, valeurs):
+    """Redate tous les enregistrements qui partagent la cle `valeurs` de l'index que la
+    structure nomme dans `Redater` : un multi-choix entier, comme l'outil natif quand il
+    enregistre un choix. Rend (nombre redate, message d'erreur ou None).
+
+    Parcours mesure avec la DLL sur des copies : TDF.KEY = lettre + cle + 0xFF positionne
+    APRES le groupe, et `xisam_tpreadlong` (mode R, pour reecrire) le remonte un a un --
+    c'est le motif du parcours inverse de read_isam.py. On s'arrete au premier
+    enregistrement d'une autre cle. Seuls les octets horodates changent.
+    """
+    meta = structure["Keys"][structure["Redater"]]
+    fields = structure["Structure"]
+    fmap = {f["Nom"]: f for f in fields}
+    taille = structure["TailleEnreg"]
+    horodates = [f for f in fields if f.get("Horodatage")]
+    attendu = [(fmap[c], valeur_canonique(encoder_champ(valeurs.get(c, ""), fmap[c]), fmap[c]))
+               for c in meta["Fields"]]
+
+    tdf = make_tdf(fichier)
+    ret = dll.xisam_topenlong(ctypes.c_ushort(tache), tdf, (ctypes.c_ubyte * 1)(OPEN_MODE_SHARED))
+    if ret != 0:
+        return 0, "Redatage : ouverture echouee (%s)" % ERROR_MESSAGES.get(ret, ret)
+    build_tdf_key(tdf, meta["Letter"], meta["Fields"], valeurs, fields)
+    fin = 262 + sum(fmap[c]["Taille"] for c in meta["Fields"])
+    if fin < 517:
+        tdf[fin] = 0xFF
+    neuf = bytes.fromhex(horodatage())
+    rec = (ctypes.c_ubyte * taille)()
+    mode_r = (ctypes.c_ubyte * 1)(ord("R"))
+    n, erreur = 0, None
+    ret = dll.xisam_tpreadlong(ctypes.c_ushort(tache), tdf, rec, ctypes.c_ushort(taille), mode_r)
+    while ret == 0 and n < 10000:
+        if any(valeur_canonique(bytes(rec[f["Offset"]:f["Offset"] + f["Taille"]]), f) != v
+               for f, v in attendu):
+            break                                   # rupture : un autre groupe
+        for f in horodates:
+            for j in range(f["Taille"]):
+                rec[f["Offset"] + j] = neuf[j]
+        r2 = dll.xisam_trewritelong(ctypes.c_ushort(tache), tdf, rec, ctypes.c_ushort(taille))
+        if r2 != 0:
+            erreur = "Redatage interrompu apres %d enregistrement(s) : %s" % (
+                n, ERROR_MESSAGES.get(r2, r2))
+            break
+        n += 1
+        ret = dll.xisam_tpreadlong(ctypes.c_ushort(tache), tdf, rec, ctypes.c_ushort(taille), mode_r)
+    dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
+    return n, erreur
+
+
 def resolve_key(structure, key, key_fields):
     """Resout la cle logique contre structure.Keys (si declare).
 
@@ -734,7 +991,14 @@ def update_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
     if refus is not None:
         return refus
 
-    new_rec, warnings = build_record(donnees, fields, record_size)
+    # Validation des valeurs (refus avant tout acces au fichier, --dry-run compris).
+    # L'enregistrement reecrit part des octets LUS (fusionner_update), pas de ce buffer.
+    try:
+        _valide, warnings = build_record(donnees, fields, record_size)
+        groupe = groupe_a_redater(structure, donnees)
+    except ValueError as e:
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": f"Refus, aucune ecriture : {e}"}
     for w in warnings:
         print(f"  Warning: {w}", file=sys.stderr)
 
@@ -757,8 +1021,16 @@ def update_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
         dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
         return {"written": False, "skipped": False, "error_code": -1, "message": str(e)}
 
+    # Une cle que portent PLUSIEURS enregistrements ne designe pas la cible : refus.
+    if cle_partagee(dll, tache, tdf, record_size, donnees, key_fields, fields):
+        dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": MSG_CLE_PARTAGEE}
+    build_tdf_key(tdf, key, key_fields, donnees, fields)     # la sonde a deplace TDF.KEY
+
     # Positionner + reserver via tpreadlong mode R (Reserve) : acquiert un lock
-    # record-by-record. Le positionnement est porte par TDF.KEY (Greater-or-Equal implicite).
+    # record-by-record. Le positionnement est porte par TDF.KEY : tpreadlong rend le DERNIER
+    # enregistrement de cle inferieure ou egale (mesure), d'ou la verification de cle.
     # Revision 2026-04-22 : remplace l'usage historique de treadlong mode G
     # (G etait un code invalide interprete comme alias de R par effet de bord).
     current_rec = (ctypes.c_ubyte * record_size)()
@@ -773,7 +1045,7 @@ def update_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
         return {"written": False, "skipped": False, "error_code": ret,
                 "message": f"Enreg cible introuvable : {msg}"}
 
-    # VERIFICATION CRITIQUE : positionnement GE implicite peut glisser sur un enreg voisin
+    # VERIFICATION CRITIQUE : le positionnement peut glisser sur un enreg voisin
     # si la cle cible n'existe pas. Toujours verifier champ par champ que la cle correspond
     # exactement. Sans cette verif, on risque d'ecraser un autre enreg (corruption silencieuse).
     if not record_matches_key_fields(current_rec, donnees, key_fields, fields):
@@ -781,7 +1053,8 @@ def update_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
         return {"written": False, "skipped": False, "error_code": 2,
                 "message": MSG_CLE_REFUSEE}
 
-    # Reecrire avec les nouvelles valeurs
+    # Update PARTIEL : les octets lus, avec les seuls champs fournis qui changent.
+    new_rec = fusionner_update(current_rec, donnees, fields, record_size)
     ret = dll.xisam_trewritelong(
         ctypes.c_ushort(tache), tdf, new_rec,
         ctypes.c_ushort(record_size),
@@ -789,9 +1062,171 @@ def update_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
     dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
 
     if ret == 0:
-        return {"written": True, "skipped": False, "error_code": 0, "message": "OK update"}
+        return {"written": True, "skipped": False, "error_code": 0, "message": "OK update",
+                "redater": groupe, "structure": structure}
     msg = ERROR_MESSAGES.get(ret, f"Erreur inconnue ({ret})")
     return {"written": False, "skipped": False, "error_code": ret, "message": msg}
+
+
+def supprimer_par_rang(dll, tache, entry, structure, dry_run):
+    """Supprime le choix de rang `Rang` (1, 2, ...) d'une liste d'enregistrements qui partagent
+    la cle de l'index `Redater` -- les choix d'un multi-choix -- puis le groupe est redate,
+    comme le fait l'outil natif.
+
+    La structure doit le declarer : `"Rang": {"Valeur": <champ>, "Libelle": <champ>,
+    "Definition": [<champs>]}`. Une valeur vide vaut le rang du choix : supprimer un choix
+    RENUMEROTE ceux qui le suivent, et la sortie le dit (le code qui utilise ces valeurs est a
+    adapter). Retirer le premier choix fait du deuxieme le premier, comme l'outil natif (mesure) :
+    le premier enregistrement prend le contenu du deuxieme, sauf les champs `Definition`, propres
+    au premier (`Ce`, `modbitmap`), qu'il garde ; puis le deuxieme est retire. Le texte du choix,
+    s'il est fourni dans `Donnees`, doit etre celui du choix de ce rang, sinon refus.
+    """
+    meta_rang = structure.get("Rang")
+    index = structure.get("Redater")
+    if not meta_rang or not index:
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": "Rang : la structure ne declare pas de liste ordonnee (cles 'Rang' et "
+                           "'Redater') -- suppression par rang impossible."}
+    brut = entry["Rang"]
+    if not str(brut).strip().isdigit():
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": "Rang %r : entier attendu (2 pour le deuxieme choix)." % brut}
+    rang = int(str(brut).strip())
+    if rang < 1:
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": "Rang %d : les choix se comptent a partir de 1." % rang}
+    if rang == 1 and not meta_rang.get("Definition"):
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": "Rang 1 : la structure ne declare pas les champs propres au premier "
+                           "enregistrement ('Definition' de 'Rang') -- rien n'est supprime."}
+    meta = structure["Keys"][index]
+    fields = structure["Structure"]
+    fmap = {f["Nom"]: f for f in fields}
+    taille = structure["TailleEnreg"]
+    valeurs = {c: entry["Donnees"].get(c, "") for c in meta["Fields"]}
+    try:
+        attendu = [(fmap[c], valeur_canonique(encoder_champ(valeurs[c], fmap[c]), fmap[c]))
+                   for c in meta["Fields"]]
+    except UnicodeEncodeError:
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": "Rang %d : valeur de cle non encodable en %s -- rien n'est "
+                           "supprime." % (rang, ENCODING)}
+    except ValueError as e:
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": "Rang %d : %s -- rien n'est supprime." % (rang, e)}
+    if dry_run:
+        return {"written": True, "skipped": False, "error_code": 0,
+                "message": "Dry run : suppression du choix de rang %d (non appliquee)" % rang,
+                "avertissement": "Apercu du retrait du choix de rang %d : le fichier n'est pas "
+                                 "ouvert, l'existence de ce rang n'est pas verifiee." % rang}
+    fichier = entry["Fichier"]
+
+    def poser(tdf):
+        build_tdf_key(tdf, meta["Letter"], meta["Fields"], valeurs, fields)
+        fin = 262 + sum(fmap[c]["Taille"] for c in meta["Fields"])
+        if fin < 517:
+            tdf[fin] = 0xFF                      # apres le groupe : on le remonte
+
+    def du_groupe(rec):
+        return all(valeur_canonique(bytes(rec[f["Offset"]:f["Offset"] + f["Taille"]]), f) == v
+                   for f, v in attendu)
+
+    tdf = make_tdf(fichier)
+    ret = dll.xisam_topenlong(ctypes.c_ushort(tache), tdf, (ctypes.c_ubyte * 1)(OPEN_MODE_SHARED))
+    if ret != 0:
+        return {"written": False, "skipped": False, "error_code": ret,
+                "message": "Ouverture echouee : %s" % ERROR_MESSAGES.get(ret, ret)}
+    rec = (ctypes.c_ubyte * taille)()
+
+    def fermer_et_refuser(code, message):
+        dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
+        return {"written": False, "skipped": False, "error_code": code, "message": message}
+
+    # 1. Relever le groupe en partage (mode P), du dernier au premier.
+    poser(tdf)
+    a_rebours = []
+    partage = (ctypes.c_ubyte * 1)(ord("P"))
+    while len(a_rebours) < 10000:
+        if dll.xisam_tpreadlong(ctypes.c_ushort(tache), tdf, rec, ctypes.c_ushort(taille), partage) != 0:
+            break
+        if not du_groupe(rec):
+            break
+        a_rebours.append(bytes(rec))
+    groupe = list(reversed(a_rebours))
+    if rang > len(groupe):
+        return fermer_et_refuser(2, "Rang %d : le groupe %s n'a que %d choix -- rien n'est supprime."
+                                    % (rang, valeurs, len(groupe)))
+    if rang == 1 and len(groupe) == 1:
+        return fermer_et_refuser(-1, "Rang 1 : le groupe %s n'a qu'un choix, le retirer supprime le "
+                                     "multi-choix -- --op delete sans 'Rang' (sa cle n'est alors pas "
+                                     "partagee)." % valeurs)
+    cible = groupe[rang - 1]
+    fv, fl = fmap.get(meta_rang.get("Valeur")), fmap.get(meta_rang.get("Libelle"))
+    # Le texte fourni avec le rang doit etre celui du choix vise : les rangs se decalent
+    # a chaque suppression, et un lot « rang 2 puis rang 3 » viserait sinon l'ancien 4.
+    attendu_libelle = str(entry["Donnees"].get(fl["Nom"], "")).rstrip() if fl else ""
+    if attendu_libelle:
+        lu = valeur_lue(cible[fl["Offset"]:fl["Offset"] + fl["Taille"]], fl)
+        if lu != attendu_libelle:
+            return fermer_et_refuser(-1, "Rang %d : ce choix est '%s', pas '%s' -- rien n'est "
+                                         "supprime." % (rang, lu, attendu_libelle))
+
+    reserve = (ctypes.c_ubyte * 1)(ord("R"))
+
+    def atteindre(n, attendu_octets):
+        """Se repositionner et remonter n fois en reserve (mode R) : True sur l'enregistrement
+        attendu, octet pour octet."""
+        poser(tdf)
+        r = 0
+        for _ in range(n):
+            r = dll.xisam_tpreadlong(ctypes.c_ushort(tache), tdf, rec, ctypes.c_ushort(taille), reserve)
+            if r != 0:
+                break
+        return r == 0 and bytes(rec) == attendu_octets
+
+    modifie = ("Rang %d : le choix relu n'est pas celui du releve (fichier modifie entre-temps ?) "
+               "-- rien n'est supprime." % rang)
+    if rang == 1:
+        # 2a. Le premier enregistrement prend le contenu du deuxieme et garde sa definition.
+        neuf = bytearray(groupe[1])
+        for nom in meta_rang["Definition"]:
+            f = fmap[nom]
+            neuf[f["Offset"]:f["Offset"] + f["Taille"]] = groupe[0][f["Offset"]:f["Offset"] + f["Taille"]]
+        if not atteindre(len(groupe), groupe[0]):
+            return fermer_et_refuser(2, modifie)
+        ret = dll.xisam_trewritelong(ctypes.c_ushort(tache), tdf,
+                                     (ctypes.c_ubyte * taille).from_buffer_copy(bytes(neuf)),
+                                     ctypes.c_ushort(taille))
+        if ret != 0:
+            return fermer_et_refuser(ret, ERROR_MESSAGES.get(ret, "Erreur inconnue (%s)" % ret))
+        # 2b. Puis le deuxieme est retire. S'il ne peut pas l'etre, son choix figure deux fois.
+        if not atteindre(len(groupe) - 1, groupe[1]):
+            return fermer_et_refuser(2, "Rang 1 : le premier choix a pris le contenu du deuxieme, "
+                                        "mais le deuxieme n'a pas pu etre relu pour etre retire -- "
+                                        "il figure deux fois ; restaurer la sauvegarde .devkit.bak.")
+    elif not atteindre(len(groupe) - rang + 1, cible):
+        return fermer_et_refuser(2, modifie)
+    ret = dll.xisam_tdeletelong(ctypes.c_ushort(tache), tdf, rec, ctypes.c_ushort(taille))
+    dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
+    if ret != 0:
+        return {"written": False, "skipped": False, "error_code": ret,
+                "message": ERROR_MESSAGES.get(ret, "Erreur inconnue (%s)" % ret)}
+
+    # 3. Les choix suivants a valeur vide prennent un rang de moins.
+    renumerotes = []
+    for k in range(rang, len(groupe)):
+        b = groupe[k]
+        if fv and not b[fv["Offset"]:fv["Offset"] + fv["Taille"]].strip():
+            libelle = valeur_lue(b[fl["Offset"]:fl["Offset"] + fl["Taille"]], fl) if fl else "?"
+            renumerotes.append("'%s' : %d -> %d" % (libelle, k + 1, k))
+    avertissement = None
+    if renumerotes:
+        avertissement = ("Choix de rang %d supprime : les choix suivants, a valeur vide, prennent "
+                         "un rang de moins ; une donnee NUMERIQUE, qui stocke ce rang, change donc "
+                         "de valeur -- %s. Adapter le code qui utilise ces valeurs." %
+                         (rang, ", ".join(renumerotes)))
+    return {"written": True, "skipped": False, "error_code": 0, "message": "OK delete",
+            "redater": valeurs, "structure": structure, "avertissement": avertissement}
 
 
 def delete_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, skip_dict_check=False):
@@ -800,6 +1235,7 @@ def delete_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
     Sequence : open -> tpreadlong R (reserve) -> verification exacte -> tdeletelong -> close.
     Revision 2026-04-22 : unifie avec update_single sur tpreadlong mode R.
     Remplace l'usage historique de tpreadlong mode F (tolerant = risque corruption).
+    Avec `Rang` (multi-choix) : supprime le choix de ce rang (supprimer_par_rang).
     """
     fichier = entry["Fichier"]
     struct_ref = entry["Structure"]
@@ -829,6 +1265,9 @@ def delete_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
     if refus is not None:
         return refus
 
+    if entry.get("Rang") is not None:
+        return supprimer_par_rang(dll, tache, entry, structure, dry_run)
+
     if dry_run:
         return {"written": True, "skipped": False, "error_code": 0,
                 "message": "Dry run : delete valide (non applique)"}
@@ -847,8 +1286,16 @@ def delete_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
         dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
         return {"written": False, "skipped": False, "error_code": -1, "message": str(e)}
 
+    # Une cle que portent PLUSIEURS enregistrements ne designe pas la cible : refus.
+    if cle_partagee(dll, tache, tdf, record_size, donnees, key_fields, fields):
+        dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": MSG_CLE_PARTAGEE}
+    build_tdf_key(tdf, key, key_fields, donnees, fields)     # la sonde a deplace TDF.KEY
+
     # Positionner + reserver via tpreadlong mode R (Reserve) : acquiert un lock
-    # record-by-record. Le positionnement est porte par TDF.KEY (Greater-or-Equal implicite).
+    # record-by-record. Le positionnement est porte par TDF.KEY : tpreadlong rend le DERNIER
+    # enregistrement de cle inferieure ou egale (mesure), d'ou la verification de cle.
     # Revision 2026-04-22 : remplace l'usage historique de tpreadlong mode F
     # (F = "Forcee" = tolerant, positionne sur l'enreg le plus proche = risque corruption).
     current_rec = (ctypes.c_ubyte * record_size)()
@@ -863,7 +1310,7 @@ def delete_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, sk
         return {"written": False, "skipped": False, "error_code": ret,
                 "message": f"Enreg cible introuvable : {msg}"}
 
-    # VERIFICATION CRITIQUE : positionnement GE implicite peut glisser sur un enreg voisin
+    # VERIFICATION CRITIQUE : le positionnement peut glisser sur un enreg voisin
     # si la cle cible n'existe pas. Toujours verifier champ par champ que la cle correspond
     # exactement. Sans cette verif, on risque de supprimer un autre enreg (corruption silencieuse).
     if not record_matches_key_fields(current_rec, donnees, key_fields, fields):
@@ -906,8 +1353,14 @@ def write_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, ski
     if refus is not None:
         return refus
 
-    # Construire l'enregistrement
-    rec, warnings = build_record(donnees, fields, record_size)
+    # Construire l'enregistrement (une valeur qui ne peut pas s'ecrire refuse l'entree,
+    # --dry-run compris)
+    try:
+        rec, warnings = build_record(donnees, fields, record_size)
+        groupe = groupe_a_redater(structure, donnees)
+    except ValueError as e:
+        return {"written": False, "skipped": False, "error_code": -1,
+                "message": f"Refus, aucune ecriture : {e}"}
     for w in warnings:
         print(f"  Warning: {w}", file=sys.stderr)
 
@@ -935,7 +1388,8 @@ def write_single(dll, tache, entry, structure_dir, dry_run, dico_paths=None, ski
     dll.xisam_tcloselong(ctypes.c_ushort(tache), tdf)
 
     if ret == 0:
-        return {"written": True, "skipped": False, "error_code": 0, "message": "OK"}
+        return {"written": True, "skipped": False, "error_code": 0, "message": "OK",
+                "redater": groupe, "structure": structure}
     elif ret == 9:
         return {"written": False, "skipped": True, "error_code": 9,
                 "message": ERROR_MESSAGES[9]}
@@ -982,10 +1436,11 @@ def main():
     )
     parser.add_argument(
         "--no-backup", action="store_true",
-        help="Ne PAS creer de copie .bak avant ecriture. Par defaut le script sauvegarde "
-             "les DEUX fichiers de la paire ISAM (.dhfi ET .dhfd) avant la premiere "
-             "ecriture -- un .dhfi seul ne permet pas de revenir en arriere. Un seul .bak "
-             "par fichier et par execution, glissant."
+        help="Ne PAS sauvegarder avant ecriture. Par defaut le script sauvegarde les DEUX "
+             "fichiers de la paire ISAM (.dhfi ET .dhfd) en <fichier>.devkit.bak avant la "
+             "premiere ecriture -- un .dhfi seul ne permet pas de revenir en arriere. Une "
+             "sauvegarde par fichier et par execution, glissante ; une copie .bak faite a la "
+             "main n'est jamais touchee."
     )
     parser.add_argument(
         "--skip-dict-check", action="store_true",
@@ -1057,6 +1512,8 @@ def main():
     op_fn = op_funcs[args.op]
 
     backups = []
+    groupes = {}                   # groupes (multi-choix) a redater apres les ecritures
+    redates = []
     overlay_avertis = set()
     try:
         for i, entry in enumerate(entries):
@@ -1069,6 +1526,14 @@ def main():
                 overlay_avertis.add(entry["Fichier"])
                 avertissements.append({"file": entry["Fichier"], "message": msg_overlay})
                 print("  AVERTISSEMENT: %s" % msg_overlay, file=sys.stderr)
+
+            # `Rang` designe un choix a RETIRER : ailleurs il serait ignore en silence.
+            if entry.get("Rang") is not None and args.op != "delete":
+                errors.append({"index": i, "file": entry["Fichier"], "error_code": -1,
+                               "message": "Rang : reserve a --op delete (retrait d'un choix "
+                                          "de multi-choix) -- rien n'est ecrit pour cette "
+                                          "entree."})
+                continue
 
             # Filet de securite AVANT toute ecriture reelle : une fois l'ecriture
             # faite dans un .dhfi il n'existe aucun retour arriere integre.
@@ -1084,8 +1549,15 @@ def main():
             result = op_fn(dll, task_id, entry, structure_dir, args.dry_run,
                            args.dico_path, args.skip_dict_check)
 
+            if result.get("avertissement"):
+                avertissements.append({"file": entry["Fichier"], "message": result["avertissement"]})
+                print("  AVERTISSEMENT: %s" % result["avertissement"], file=sys.stderr)
             if result["written"]:
                 written += 1
+                if result.get("redater") is not None:
+                    cle_groupe = (entry["Fichier"], json.dumps(result["redater"], sort_keys=True))
+                    groupes.setdefault(cle_groupe, (entry["Fichier"], result["structure"],
+                                                    result["redater"]))
             elif result["skipped"]:
                 skipped += 1
 
@@ -1096,9 +1568,24 @@ def main():
                     "error_code": result["error_code"],
                     "message": result["message"],
                 })
+
+        # Un multi-choix ecrit est redate EN ENTIER, une fois par groupe, apres les
+        # ecritures du lot -- comme l'outil natif quand il enregistre un choix.
+        for fichier, structure, valeurs in groupes.values():
+            n, erreur = redater_groupe(dll, task_id, fichier, structure, valeurs)
+            redates.append({"file": fichier, "groupe": valeurs, "enregistrements": n})
+            if erreur:
+                errors.append({"index": None, "file": fichier, "error_code": -1,
+                               "message": erreur})
     finally:
         if dll is not None:
-            dll.xisam_end(ctypes.c_ushort(task_id))
+            # Sur un chemin UNC, `xisam_end` leve a son tour : sans ce try, la trace
+            # finale montre l'echec de la FERMETURE et l'erreur d'origine disparait.
+            try:
+                dll.xisam_end(ctypes.c_ushort(task_id))
+            except OSError as e:
+                print(f"  Warning: xisam_end a echoue ({e}) -- l'erreur ci-dessus est "
+                      f"celle d'origine.", file=sys.stderr)
 
     # Succes si tout ecrit ou seulement des doublons (code 9)
     all_only_exist = all(e["error_code"] == 9 for e in errors) if errors else True
@@ -1110,6 +1597,7 @@ def main():
         "written": written,
         "skipped": skipped,
         "backups": backups,
+        "redates": redates,
         "avertissements": avertissements,
         "errors": errors,
     }
@@ -1123,4 +1611,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

@@ -8,7 +8,7 @@ Sur un poste integrateur mature, plusieurs conventions sont **stables dans le te
 
 - Quel implicite est actif (local au workspace ? partage runtime `c:\divalto\sys\impltmp.txt` ?)
 - Comment est declare `cheminbases` (relatif avec `flagrelatif=1` ? absolu ? Vers sources ou objets ?)
-- Quelle convention de casse pour les noms de version ERP (`v2026_erpx13_p223a` lowercase ? `v2026_erpX13_p223a` mixte ?)
+- Quelle convention de nommage pour les repertoires de version ERP et de correctifs (`v2026_erpx13_p223a`, `..._hf1` ?) -- la casse, elle, est sans effet (chemins Harmony insensibles a la casse)
 - Quelles cles `[general]` sont obligatoires pour les `.dhpt` de surcharge du poste (`f5compile`, `typetransport`, ...)
 - Quel(s) profil(s) sont actifs
 
@@ -64,12 +64,12 @@ Reapplicables a toutes les surcharges futures sur ce poste.
 - **Exemple terrain** : `"/../../../sources/v2026_erpx13_p223a"`
 - **Notes** : <details specifiques observes>
 
-## 3. Convention de casse pour la version ERP
+## 3. Convention de nommage des versions ERP et des correctifs
 
-- **Format** : `v<annee>_erp<x>_p<patch>`
-- **Casse** : `lowercase` (recommande, observe sur ce poste) | `mixte` | `uppercase`
+- **Format** : `v<annee>_erp<x>_p<patch>` (exemple observe, pas une norme)
+- **Correctifs** : nommage des hot fix / service packs sur ce poste (ex. `..._sp222c_hf1`) -- aucune regle Divalto ; le collaborateur dit lequel est le plus recent
 - **Exemple terrain** : `v2026_erpx13_p223a`
-- **Notes** : si une RETEX a confirme qu'une variante de casse cause une erreur sur ce poste, mentionner ici.
+- **Notes** : la casse est sans effet (chemins Harmony insensibles a la casse) ; ne pas la consigner comme une contrainte.
 
 ## 4. Cles `[general]` obligatoires pour les `.dhpt` de surcharge du poste
 
@@ -81,7 +81,7 @@ Liste des cles qui doivent etre presentes dans `[general]` d'un `.dhpt` de surch
 | `flagrelatif` | <valeur> | (cf. section 2) |
 | `f5compile` | `1` | compilation incrementale F5 active |
 | `typetransport` | `3` | observe sur les surcharges fonctionnelles |
-| `projetstandard` | `0` | projet partenaire |
+| ~~`projetstandard`~~ | — | **ne pas relever** : absente des 91 `.dhpt` reels mesures. La distinction standard / surcharge se lit sur `surcharge=`. |
 | <autre> | <valeur> | <raison> |
 
 ## 5. Profil(s) actif(s)
@@ -108,7 +108,6 @@ Toute particularite observee qui ne rentre pas dans les 5 sections ci-dessus mai
 Pour traceabilite :
 - Implicite : confirme par <collaborateur> le <date>
 - `cheminbases` : `<chemin>/divalto achat-venteu.dhpt` ligne X
-- Casse version : `<chemin>/divalto achat-venteu.dhpt` ligne Y
 - ...
 ```
 
@@ -146,7 +145,7 @@ A executer **a chaque demarrage** d'une session sur un workspace deja audite :
 - **Memoire locale au poste** : les conventions stockees ne sont pas transposables d'un poste a l'autre. Si un meme integrateur change de machine, refaire l'audit initial. Le partenaire peut s'inspirer d'une memoire d'un poste voisin **comme reference**, jamais comme verite par defaut.
 - **Conventions evoluent** : versions ERP, profils, structures de workspace bougent. La memoire **doit etre relue et re-validee** a chaque session -- elle accelere l'audit, elle ne le supprime pas.
 - **Pas de mecanisme automatique** : ce template documente une **bonne pratique** -- Claude la suit explicitement, il n'y a pas de hook Claude Code qui force la capture. Si une session se termine sans capture, ce n'est pas bloquant ; la prochaine session refera juste l'audit complet.
-- **Pas de SC futur sans datapoint** : si une convention se revele systematiquement valable cross-postes (typique : *« sur tous les postes integrateurs Divalto, `flagrelatif=1` est la convention »*), elle peut etre promue vers la doc generale du skill `managing-diva-projects`
+- **Pas de generalisation sans donnees** : si une convention se revele systematiquement valable cross-postes (typique : *« sur tous les postes integrateurs Divalto, `flagrelatif=1` est la convention »*), elle peut etre promue vers la doc generale du skill `managing-diva-projects`
   (`reference/dhpt-structure.md`). Le canal est la RETEX -- pas de generalisation prematuree avant accumulation de datapoints terrain.
 
 ---
@@ -154,5 +153,5 @@ A executer **a chaque demarrage** d'une session sur un workspace deja audite :
 ## Lien avec les autres regles
 
 - **R-1 a R-15** : produisent les donnees a stocker dans `poste-conventions.md`. R-16 est la **persistance** de ces decouvertes.
-- **Doc generale du poste** : `managing-diva-projects/reference/dhpt-structure.md` porte les conventions terrain (cheminbases, flagrelatif, casse lowercase, cles `[general]`). Le template ci-dessus reference ces conventions comme valeurs **typiques** -- les valeurs **effectives** du poste vivent dans la memoire.
+- **Doc generale du poste** : `managing-diva-projects/reference/dhpt-structure.md` porte les conventions terrain (cheminbases, flagrelatif, cles `[general]`). Le template ci-dessus reference ces conventions comme valeurs **typiques** -- les valeurs **effectives** du poste vivent dans la memoire.
 - **Principes transverses P-A / P-B / P-C** : la capture et la relecture sont soumises a P-B (jamais sans confirmation explicite) et P-C (la memoire vit dans `memory/`, jamais dans le registre Windows).

@@ -1,12 +1,12 @@
 {
   "version": "2026-06-17",
-  "generated_at": "2026-09-11T00:00:00",
-  "total_skills": 40,
+  "generated_at": "2026-11-05T00:00:00",
+  "total_skills": 45,
   "workflows": [
     {
       "id": "analyze",
       "label": "Analyser une demande avant de coder",
-      "description": "Parser une user story, interroger le graphe, verifier dans les sources X.13 et produire un rapport pre-action.",
+      "description": "Parser une user story, interroger le graphe, verifier dans le specifique et le standard du workspace et produire un rapport pre-action.",
       "skills": [
         "parsing-diva-request",
         "querying-diva-graph",
@@ -41,10 +41,11 @@
     {
       "id": "files",
       "label": "Manipuler les fichiers DIVA texte",
-      "description": "Ecrire en ISO-8859-1+CRLF, manipuler les masques ecran, les dictionnaires et les projets.",
+      "description": "Ecrire en ISO-8859-1+CRLF, manipuler les masques ecran et d'impression, les dictionnaires et les projets.",
       "skills": [
         "writing-diva-files",
         "manipulating-dhsf-screens",
+        "manipulating-dhsi-screens",
         "managing-diva-dictionaries",
         "managing-diva-projects"
       ]
@@ -86,10 +87,14 @@
     {
       "id": "migrate",
       "label": "Migrer un pack ERP / arbitrer un downgrade",
-      "description": "Migrer le specifique d'un client entre versions ERP (rebase sur un SP / version X.N) : ordre de compilation, arbitrage des sources downgrade, verification de l'integrite des surcharges, conversion des fonctions de lecture (seek/Lectab -> objet metier).",
+      "description": "Migrer le specifique d'un client entre versions ERP (rebase sur un SP / version X.N) : ordre de compilation, arbitrage des sources downgrade, controle de fin de migration (chaque source a son objet), conversion des fonctions de lecture (seek/Lectab -> objet metier), verification des scripts SQL de migration (champs specifiques), preparation du repertoire d'installation A5PMMAJ (surcharges de dictionnaire par version), lancement et suivi d'A5PMMAJ_SQL, adaptation des masques de zoom a l'affichage ONE.",
       "skills": [
-        "converting-diva-lectab",
-        "migrating-erp-downgrade"
+        "converting-diva-lectures",
+        "migrating-erp-downgrade",
+        "checking-sql-migration-overloads",
+        "converting-zoom-to-one",
+        "preparing-a5pmmaj-install",
+        "running-a5pmmaj-migration"
       ]
     },
     {
@@ -125,6 +130,7 @@
       "building-preaction-report"
     ],
     "coding": [
+      "coding-a5pmtab-screens",
       "coding-diva-advanced"
     ],
     "configuring": [
@@ -134,7 +140,8 @@
       "compiling-diva-projects"
     ],
     "converting": [
-      "converting-diva-lectab"
+      "converting-diva-lectures",
+      "converting-zoom-to-one"
     ],
     "creating": [
       "creating-diva-entity"
@@ -155,10 +162,12 @@
     ],
     "managing": [
       "managing-diva-dictionaries",
+      "managing-diva-error-messages",
       "managing-diva-projects"
     ],
     "manipulating": [
-      "manipulating-dhsf-screens"
+      "manipulating-dhsf-screens",
+      "manipulating-dhsi-screens"
     ],
     "migrating": [
       "migrating-erp-downgrade"
@@ -205,14 +214,23 @@
     ],
     "understanding": [
       "understanding-integrator-workspace"
+    ],
+    "checking": [
+      "checking-sql-migration-overloads"
+    ],
+    "preparing": [
+      "preparing-a5pmmaj-install"
+    ],
+    "running": [
+      "running-a5pmmaj-migration"
     ]
   },
   "skills": {
     "allocating-menu-enrno": {
       "name": "allocating-menu-enrno",
-      "description": "Trouve un EnrNo libre dans le fichier menu `g3f.dhfi` d'un domaine ERP, selon la plage demandee (`standard` < 100000 reserve ERP, `custom` >= 100000 recommande pour creations utilisateur). Scan des enregistrements M2 (Ce=2) avec filtre obligatoire (piege multi-structure M0/M2), puis calcul max+1 dans la plage. Previent les collisions d'EnrNo lors de l'ecriture d'un nouveau choix de menu. A utiliser avant d'ecrire un enreg M2 dans `g3f.dhfi` (ou un enreg M1 de visibilite F7 dans `a5f.dhfi`) pour une entite metier custom.",
-      "summary": "Trouve un EnrNo libre dans le fichier menu `g3f.dhfi` d'un domaine ERP, selon la plage demandee (`standard` < 100000 reserve ERP, `custom` >= 100000 recommande pour creations utilisateur).",
-      "when_to_use": "A utiliser avant d'ecrire un enreg M2 dans `g3f.dhfi` (ou un enreg M1 de visibilite F7 dans `a5f.",
+      "description": "Trouve un EnrNo libre pour un choix de menu d'un domaine ERP, dans l'union du fichier menu livre `g3f.dhfi` et de son overlay specifique `g3fu.dhfi`, selon la plage demandee : `custom` (100000 a 999999, le choix pour une creation -- aucun EnrNo du standard X.13 n'y figure) ou `standard` (1 a 99999). Scan des enregistrements M2 (Ce=2) avec filtre obligatoire (piege multi-structure M0/M2), puis premier numero libre de la plage. Previent les collisions d'EnrNo lors de l'ecriture d'un nouveau choix de menu. A utiliser avant d'ecrire un choix de menu M2 dans `g3fu.dhfi` pour une entite metier custom.",
+      "summary": "Trouve un EnrNo libre pour un choix de menu d'un domaine ERP, dans l'union du fichier menu livre `g3f.dhfi` et de son overlay specifique `g3fu.dhfi`, selon la plage demandee : `custom` (100000 a 999999, le choix pour une creation -- aucun EnrNo du standard X.13 n'y figure) ou `standard` (1 a 99999).",
+      "when_to_use": "A utiliser avant d'ecrire un choix de menu M2 dans `g3fu.dhfi` pour une entite metier custom.",
       "workflow": "isam",
       "verb": "allocating",
       "is_orchestrator": false,
@@ -232,9 +250,9 @@
     },
     "allocating-zoom-numbers": {
       "name": "allocating-zoom-numbers",
-      "description": "Trouve un numero de zoom libre en cross-checkant les sources enregistrees (`a5tczoom.dhsp` constantes standard, `a5f.dhfi` zooms standard, **`a5fu.dhfi` zooms specifiques/surcharge**, `a5f.dhfi` versionx9 optionnel), puis verifie le candidat par une recherche large dans les sources specifiques uniquement (occurrences remontees et etiquetees pour jugement, jamais de decision auto). Convention : un nouveau zoom specifique partenaire demarre a 90000. Previent les collisions entre zooms declares, enregistres et reellement appeles dans le code. A utiliser avant d'allouer un nouveau numero de zoom (creation d'entite ou de zoom).",
-      "summary": "Trouve un numero de zoom libre pour une plage donnee (ou un domaine ERP) en cross-checkant trois sources : `a5tczoom.dhsp` (constantes), `a5f.dhfi` local (enregistrements M4), `a5f.dhfi` de versionx9 (optionnel).",
-      "when_to_use": "A utiliser avant d'allouer un nouveau numero de zoom lors de la creation d'une entite ou d'un zoom standard.",
+      "description": "Trouve un numero de zoom libre en cross-checkant les sources enregistrees (`a5tczoom.dhsp` constantes standard, `a5f.dhfi` zooms standard, **`a5fu.dhfi` zooms specifiques/surcharge**, `a5f.dhfi` versionx9 optionnel), puis verifie le candidat par une recherche large dans les sources specifiques uniquement (occurrences remontees et etiquetees pour jugement, jamais de decision auto). Convention : un nouveau zoom specifique partenaire demarre a 60000. Previent les collisions entre zooms declares, enregistres et reellement appeles dans le code. A utiliser avant d'allouer un nouveau numero de zoom (creation d'entite ou de zoom).",
+      "summary": "Trouve un numero de zoom libre pour une plage donnee (ou un domaine ERP) en cross-checkant les sources enregistrees : `a5tczoom.dhsp` (constantes), `a5f.dhfi` local (zooms standard, enregistrements M4), `a5fu.dhfi` (zooms specifiques), `a5f.dhfi` de versionx9 (optionnel).",
+      "when_to_use": "A utiliser avant d'allouer un nouveau numero de zoom (creation d'entite ou de zoom).",
       "workflow": "isam",
       "verb": "allocating",
       "is_orchestrator": false,
@@ -250,7 +268,7 @@
     },
     "analyzing-diva-request": {
       "name": "analyzing-diva-request",
-      "description": "Orchestre l'analyse pre-action d'une demande DIVA (user story + criteres d'acceptation, ou ticket myService d'anomalie) en mode collaboratif. Produit un rapport de preparation pour le developpeur : exemples de code similaires dans l'ERP X.13, fonctions du langage DIVA reutilisables, etude d'impact, points d'action concrets (fichiers/fonctions a toucher), pistes complementaires et points d'attention. Strategie hybride : interroge en priorite le graphe Neo4j `diva-mcp` (snapshot X.12 advisory) puis verifie systematiquement dans le code X.13 standard. 5 checkpoints de validation humaine -- Claude s'arrete apres chaque etape significative pour expliquer et attendre le feu vert. A utiliser quand un developpeur colle une user story ou un ticket dans la conversation et demande par ou commencer.",
+      "description": "Orchestre l'analyse pre-action d'une demande DIVA (user story + criteres d'acceptation, ou ticket myService d'anomalie) en mode collaboratif. Produit un rapport de preparation pour le developpeur : exemples de code similaires dans le code du client, fonctions du langage DIVA reutilisables, etude d'impact, points d'action concrets (fichiers/fonctions a toucher), pistes complementaires et points d'attention. Strategie hybride : interroge en priorite le graphe `diva-mcp` de la version du projet (advisory) puis verifie systematiquement dans le specifique et le standard du workspace. 6 checkpoints de validation humaine -- Claude s'arrete apres chaque etape significative pour expliquer et attendre le feu vert. A utiliser quand un developpeur colle une user story ou un ticket dans la conversation et demande par ou commencer.",
       "summary": "Orchestre l'analyse pre-action d'une demande DIVA (user story + criteres d'acceptation, ou ticket myService d'anomalie) en mode collaboratif.",
       "when_to_use": "A utiliser quand un developpeur colle une user story ou un ticket dans la conversation et demande par ou commencer.",
       "workflow": "analyze",
@@ -271,12 +289,12 @@
       ],
       "prerequisites": [
         "Jinja2 (templates)",
-        "diva-mcp (Neo4j advisory X.12)"
+        "diva-mcp (graphe advisory de la version du projet)"
       ]
     },
     "assisting-functional-question": {
       "name": "assisting-functional-question",
-      "description": "Assiste un collaborateur qui pose une question fonctionnelle conversationnelle sur le standard ERP Divalto (formulations du type \"ne comprends pas pourquoi X ne marche pas\", \"il manque une info pour que Y fonctionne\", \"quand l'option Z est activee, W n'apparait plus\"). Produit une reponse **chat-ready** courte (< 40 lignes) identifiant 3 a 5 causes probables classees par probabilite, chacune avec une reference fichier:ligne dans X.13 et une action de verification concrete. Cycle court (< 5 min). Ne genere aucun fichier disque. A utiliser quand un collegue colle un message de chat, une capture d'ecran Teams/Slack, ou reformule a l'oral une question sur un parametrage ou un comportement du standard -- pas quand le collaborateur s'apprete a coder (voir `analyzing-diva-request`).",
+      "description": "Assiste un collaborateur qui pose une question fonctionnelle conversationnelle sur le standard ERP Divalto (formulations du type \"ne comprends pas pourquoi X ne marche pas\", \"il manque une info pour que Y fonctionne\", \"quand l'option Z est activee, W n'apparait plus\"). Produit une reponse **chat-ready** courte (< 40 lignes) identifiant 3 a 5 causes probables classees par probabilite, chacune avec une reference fichier:ligne dans le code du client -- son standard (sa version) ou son specifique -- et une action de verification concrete. Cycle court (< 5 min). Ne genere aucun fichier disque. A utiliser quand un collegue colle un message de chat, une capture d'ecran Teams/Slack, ou reformule a l'oral une question sur un parametrage ou un comportement du standard -- pas quand le collaborateur s'apprete a coder (voir `analyzing-diva-request`).",
       "summary": "Assiste un collaborateur qui pose une question fonctionnelle conversationnelle sur le standard ERP Divalto (formulations du type \"ne comprends pas pourquoi X ne marche pas\", \"il manque une info pour que Y fonctionne\", \"quand l'option Z est activee, W n'apparait plus\").",
       "when_to_use": "A utiliser quand un collegue colle un message de chat, une capture d'ecran Teams/Slack, ou reformule a l'oral une question sur un parametrage ou un comportement du standard -- pas quand le collaborateur s'apprete a coder (voir `analyzing-diva-request`).",
       "workflow": "analyze",
@@ -288,6 +306,7 @@
       ],
       "references": [
         "chat-ready-format.md",
+        "golden-example-faisabilite.md",
         "golden-example.md",
         "lexique-metier-technique.md",
         "patterns-causes.md"
@@ -298,14 +317,14 @@
         "documenting-erp"
       ],
       "prerequisites": [
-        "diva-mcp (Neo4j advisory X.12)"
+        "diva-mcp (graphe advisory de la version du projet)"
       ]
     },
     "binding-zoom-to-field": {
       "name": "binding-zoom-to-field",
-      "description": "Ajoute un binding \"FK par zoom standard\" a une entite metier DIVA existante (post-creation). Pour chaque FK declaree, enrichit le Module Check (.dhsp) avec `Module \"Gttmchk<cible>.dhop\"` + procedures `Check_<SRC>_Field_<CHAMP>(+_Lib)`, puis enrichit le masque (.dhsf) avec `f8=<zoom>`, `table_associee`, `diva_apres`, bouton zoom + procedure callback dans `[diva]`. A utiliser pour reproduire le workflow RETEX (ajout post-hoc de binding zoom pays/devise/... sur une entite deja creee). Pattern documente dans reference/fk-pattern.md.",
+      "description": "Ajoute un binding \"FK par zoom standard\" a une entite metier DIVA existante (post-creation). Pour chaque FK declaree, enrichit le Module Check (.dhsp) avec le `Module` de controle de la cible (lu dans les sources, `--search-dir`) + procedures `Check_{SRC}_Field_{CHAMP}(+_Lib)`, puis enrichit le masque (.dhsf) avec `f8={zoom}`, `table_associee`, `diva_apres`, bouton zoom + procedure callback dans `[diva]`. A utiliser pour ajouter apres coup un binding zoom (pays/devise/...) sur une entite deja creee. Pattern documente dans reference/fk-pattern.md.",
       "summary": "Ajoute un binding \"FK par zoom standard\" a une entite metier DIVA existante (post-creation).",
-      "when_to_use": "A utiliser pour reproduire le workflow RETEX (ajout post-hoc de binding zoom pays/devise/..",
+      "when_to_use": "A utiliser pour ajouter apres coup un binding zoom (pays/devise/...) sur une entite deja creee.",
       "workflow": "create",
       "verb": "binding",
       "is_orchestrator": false,
@@ -321,13 +340,11 @@
         "creating-diva-entity",
         "testing-erp"
       ],
-      "prerequisites": [
-        "Playwright MCP (navigateur)"
-      ]
+      "prerequisites": []
     },
     "building-preaction-report": {
       "name": "building-preaction-report",
-      "description": "Assemble un rapport d'analyse pre-action a partir des 3 JSON intermediaires (request, candidates_x12, evidence_x13). Modele catalogue-driven : evalue 9 types de contenus par pertinence (via `content_types.py`), amorce deterministement la matiere de chaque type retenu (propositions, grep commands, table Ce4, ...), assemble les fragments Jinja correspondants. Produit un markdown et un JSON de metriques avec tracabilite `types_included`. Applique les regles de marquage X.12/X.13 systematique et les criteres de qualite pre-action. A utiliser quand les 3 JSON (request, candidates, evidence) sont disponibles et qu'il faut produire le rapport markdown final destine au developpeur.",
+      "description": "Assemble un rapport d'analyse pre-action a partir des 3 JSON intermediaires (request, candidates_x12, evidence_x13). Modele catalogue-driven : evalue 9 types de contenus par pertinence (via `content_types.py`), amorce deterministement la matiere de chaque type retenu (propositions, grep commands, table Ce4, ...), assemble les fragments Jinja correspondants. Produit un markdown et un JSON de metriques avec tracabilite `types_included`. Applique les regles de marquage (graphe / verifie dans le code) systematique et les criteres de qualite pre-action. A utiliser quand les 3 JSON (request, candidates, evidence) sont disponibles et qu'il faut produire le rapport markdown final destine au developpeur.",
       "summary": "Assemble un rapport d'analyse pre-action a partir des 3 JSON intermediaires (request, candidates_x12, evidence_x13).",
       "when_to_use": "A utiliser quand les 3 JSON (request, candidates, evidence) sont disponibles et qu'il faut produire le rapport markdown final destine au developpeur.",
       "workflow": "analyze",
@@ -348,11 +365,43 @@
         "Jinja2 (templates)"
       ]
     },
+    "checking-sql-migration-overloads": {
+      "name": "checking-sql-migration-overloads",
+      "description": "Verifie si des scripts SQL de migration BDD vont planter a cause de la surcharge (champs specifiques ajoutes dans la zone u d'une table). Reconstitue le chemin de migration depuis installationSql.txt (lu par a5pmmaj_sql.dhop), liste les scripts a passer, detecte les INSERT standard auxquels manquent des colonnes specifiques, puis (sous validation) copie les scripts a risque dans un dossier a part en les corrigeant (colonnes + valeur par defaut typee). A utiliser quand un collaborateur veut \"verifier les scripts SQL avant la migration de la base\", \"savoir quels scripts vont planter a cause des champs specifiques\", \"corriger les insert qui ne listent pas les colonnes de la zone u\", ou prepare une montee de version de la BDD ERP Divalto. Detection hors-ligne (dicos du projet seuls, aucune connexion SQL Server). Ne lance PAS la migration elle-meme (a5pmmaj_sql) ni la synchro des dicos (voir syncing-diva-sql).",
+      "summary": "Detecte hors-ligne les scripts SQL de migration BDD qui plantent a cause des champs specifiques (zone u) : reconstitue le chemin de migration depuis installationSql.txt, liste les INSERT standard auxquels manquent des colonnes, puis corrige des COPIES (colonnes + valeur par defaut typee).",
+      "when_to_use": "A utiliser pour verifier les scripts SQL avant la migration de la base, savoir lesquels vont planter a cause des champs specifiques, corriger les insert qui ne listent pas les colonnes de la zone u, ou preparer une montee de version de la BDD ERP Divalto.",
+      "workflow": "migrate",
+      "verb": "checking",
+      "is_orchestrator": false,
+      "checkpoint_count": 0,
+      "scripts": [
+        "build_migration_plan.py",
+        "check_overloads.py",
+        "fix_scripts.py",
+        "nature_to_size.py"
+      ],
+      "references": [
+        "crash-mechanism.md",
+        "installationsql-format.md",
+        "surcharge-dico-format.md",
+        "version-mapping.md"
+      ],
+      "related_skills": [
+        "syncing-diva-sql",
+        "managing-diva-dictionaries",
+        "migrating-erp-downgrade"
+      ],
+      "prerequisites": [
+        "installationSql.txt (dossier erpdivalto du kit d'installation)",
+        "objets std de la version finale (scripts .sql)",
+        "dico de surcharge du projet (fichiers/*.dhsd)"
+      ]
+    },
     "coding-a5pmtab-screens": {
       "name": "coding-a5pmtab-screens",
-      "description": "Ecrans specifiques a tableaux A5PMTAB : callbacks DefProcInterro_* / DefProcSaisie_*, invocation par Creer_Parametre + AP_Interroger_Tableaux / AP_Saisir_Tableaux, options HMP, ecrans multi-tableaux et tableaux imbriques. A consulter des qu'un developpement met en jeu un tableau A5PMTAB -- et IMPERATIVEMENT avant d'ecrire ou de modifier la signature d'une callback : les ecarts de declaration COMPILENT et cassent a l'execution sans aucun message (tableau fige, selection de ligne perdue, boucle infinie).",
+      "description": "Ecrans specifiques a tableaux A5PMTAB : callbacks DefProcInterro_* / DefProcSaisie_*, invocation par Creer_Parametre + AP_Interroger_Tableaux / AP_Saisir_Tableaux, options HMP, ecrans multi-tableaux et tableaux imbriques. A consulter des qu'un developpement met en jeu un tableau A5PMTAB -- et IMPERATIVEMENT avant d'ecrire ou de modifier la signature d'une callback : A5PMTAB l'appelle a l'execution, et rien a la compilation ne confronte sa declaration a cet appel.",
       "summary": "Ecrans specifiques a tableaux A5PMTAB : callbacks DefProcInterro_* / DefProcSaisie_*, invocation par Creer_Parametre + AP_Interroger_Tableaux / AP_Saisir_Tableaux, options HMP, ecrans multi-tableaux et tableaux imbriques.",
-      "when_to_use": "Ecrans specifiques a tableaux A5PMTAB : callbacks DefProcInterro_* / DefProcSaisie_*, invocation par Creer_Parametre + AP_Interroger_Tableaux / AP_Saisir_Tableaux, options HMP, ecrans multi-tableaux et tableaux imbriques. A consulter des qu'un developpement met en jeu un tableau A5PMTAB -- et IMPERATIVEMENT avant d'ecrire ou de modifier la signature d'une callback : les ecarts de declaration COMPILENT et cassent a l'execution sans aucun message (tableau fige, selection de ligne perdue, boucle infinie).",
+      "when_to_use": "Ecrans specifiques a tableaux A5PMTAB : callbacks DefProcInterro_* / DefProcSaisie_*, invocation par Creer_Parametre + AP_Interroger_Tableaux / AP_Saisir_Tableaux, options HMP, ecrans multi-tableaux et tableaux imbriques. A consulter des qu'un developpement met en jeu un tableau A5PMTAB -- et IMPERATIVEMENT avant d'ecrire ou de modifier la signature d'une callback : A5PMTAB l'appelle a l'execution, et rien a la compilation ne confronte sa declaration a cet appel.",
       "workflow": "reference",
       "verb": "coding",
       "is_orchestrator": false,
@@ -373,9 +422,9 @@
     },
     "coding-diva-advanced": {
       "name": "coding-diva-advanced",
-      "description": "Reference des patterns avances du langage DIVA : HTTP/REST, JSON/XML, integration .NET, surcharge (OverWrite) et portee des declarations Module, module table (mtab), RecordSql avance (Reader, Collate, Paging), tunnels inter-modules et appel de programme (Ping/Pong, ProgramCall, contexte a transmettre avant le Ping), evenements Harmony. Ecriture au journal des anomalies (`*_Log_Ano`, livre de bord). Couvre aussi la syntaxe de base la ou elle piege : faux amis (ElseIf, EndFor, Str$, Round), matrice des 4 boucles et de leurs Exit/Redo, FReturn/PReturn, Beginf/Beginp, Nature=A. A consulter pour generer du code DIVA, pour diagnostiquer un mot-cle qui ne compile pas, ou un programme lance qui demarre sans son contexte metier.",
-      "summary": "Reference des patterns avances du langage DIVA : HTTP/REST, JSON/XML, integration .NET, surcharge (OverWrite), module table (mtab), RecordSql avance (Reader, Collate, Paging), tunnels inter-modules (Ping/Pong), evenements Harmony.",
-      "when_to_use": "Reference des patterns avances du langage DIVA : HTTP/REST, JSON/XML, integration .NET, surcharge (OverWrite), module table (mtab), RecordSql avance (Reader, Collate, Paging), tunnels inter-modules (Ping/Pong), evenements Harmony. Couvre aussi la syntaxe de base la ou elle piege : faux amis (ElseIf, EndFor, Str$, Round), matrice des 4 boucles et de leurs Exit/Redo, FReturn/PReturn, Beginf/Beginp, Nature=A. A consulter pour generer du code DIVA, ou pour diagnostiquer un mot-cle qui ne compile pas.",
+      "description": "Reference des patterns avances du langage DIVA : HTTP/REST, JSON/XML, integration .NET, surcharge (OverWrite), portee de Module, module table (mtab), RecordSql avance (Reader, Collate, Paging, condition qui reste posee, colonne d'une table jointe, explorateur), tunnels et appel de programme (Ping/Pong, ProgramCall, contexte avant le Ping), evenements Harmony. Journal des anomalies (`*_Log_Ano`, livre de bord). Hooks de la saisie et de l'impression d'une piece (ENT_Write_Av...). Couvre aussi la syntaxe de base la ou elle piege : faux amis (ElseIf, EndFor, Str$, Round), les 4 boucles et leurs Exit/Redo, FReturn/PReturn, Beginf/Beginp, Nature=A, Record sans niveau. Et le code d'un Zoom SQL qui compile puis casse a l'execution : cle de masque (`Zoom.MsqEcran`, pas `MZ.MeCle`), selection multiple, rafraichissement de la liste, hooks Zoom*. A consulter pour generer du code DIVA, diagnostiquer un mot-cle qui ne compile pas, un programme lance sans son contexte metier, ou du code de zoom qui casse a l'execution.",
+      "summary": "Reference des patterns avances du langage DIVA : HTTP/REST, JSON/XML, integration .NET, surcharge (OverWrite), module table (mtab), RecordSql avance (Reader, Collate, Paging, condition qui reste posee d'un appel a l'autre, colonne d'une table jointe, colonnes et tri d'un explorateur), tunnels inter-modules (Ping/Pong), evenements Harmony, code d'un Zoom SQL (cle de masque, selection multiple, rafraichissement, hooks).",
+      "when_to_use": "Reference des patterns avances du langage DIVA : HTTP/REST, JSON/XML, integration .NET, surcharge (OverWrite), module table (mtab), RecordSql avance (Reader, Collate, Paging, colonne d'une table jointe, explorateur), tunnels inter-modules (Ping/Pong), evenements Harmony, points d'accroche de la saisie et de l'impression d'une piece (ENT_Write_Av, ENT_Controle_Fin, Piece_Imp_*), journal des anomalies et ou poser une sonde. Couvre aussi la syntaxe de base la ou elle piege : faux amis (ElseIf, EndFor, Str$, Round), matrice des 4 boucles et de leurs Exit/Redo, FReturn/PReturn, Beginf/Beginp, Nature=A, declaration d'un Record (sans niveau) ; et ce qu'il ne faut pas signaler (tolerances du langage). A consulter pour generer du code DIVA, pour diagnostiquer un mot-cle qui ne compile pas, une requete RecordSql qui rend des lignes sans erreur mais pas les bonnes (condition restee posee, `OR` accumule), une colonne d'explorateur restee vide ou un tri d'explorateur qui reduit la liste, ou du code de Zoom SQL qui compile puis casse a l'execution.",
       "workflow": "reference",
       "verb": "coding",
       "is_orchestrator": false,
@@ -390,30 +439,36 @@
         "log-anomalies.md",
         "module-table.md",
         "overwrite-pattern.md",
+        "points-accroche-impression-piece.md",
+        "points-accroche-piece.md",
         "recordsql-advanced.md",
         "syntaxe-de-base.md",
+        "tolerances-du-langage.md",
         "tunnels.md",
-        "zoom-hooks-reference.md"
+        "zoom-hooks-reference.md",
+        "zoom-vs-programme.md"
       ],
       "related_skills": [],
       "prerequisites": []
     },
     "compiling-diva-projects": {
       "name": "compiling-diva-projects",
-      "description": "Compile un projet Divalto avec xwin7.exe (buildall ou build incremental), parse le rapport de compilation, et presente les erreurs avec leur contexte (fichier source, ligne). A utiliser apres avoir cree ou modifie des fichiers source DIVA pour verifier la compilation.",
-      "summary": "Compile un projet Divalto avec xwin7.exe (buildall ou build incremental), parse le rapport de compilation, et presente les erreurs avec leur contexte (fichier source, ligne)",
-      "when_to_use": "A utiliser apres avoir cree ou modifie des fichiers source DIVA pour verifier la compilation.",
+      "description": "Compile un projet Divalto avec xwin7.exe (buildall ou build incremental), parse le rapport de compilation, et presente les erreurs avec leur contexte (fichier source, ligne) ; compile aussi tous les projets d'un repertoire (surcharges et specifiques, l'un apres l'autre) et liste les objets compiles restes sans source. A utiliser apres avoir cree ou modifie des fichiers source DIVA pour verifier la compilation, ou pour recompiler tout un workspace, et quand le collaborateur demande \"compile le projet\", \"compile tous les projets\", \"fais un buildall\", \"recompile tout\", \"lance la compilation\", ou signale \"il y a des erreurs de compilation\".",
+      "summary": "Compile un projet Divalto avec xwin7.exe (buildall ou build incremental), parse le rapport de compilation, et presente les erreurs avec leur contexte (fichier source, ligne) ; compile aussi tous les projets d'un repertoire et liste les objets compiles restes sans source",
+      "when_to_use": "A utiliser apres avoir cree ou modifie des fichiers source DIVA pour verifier la compilation, ou pour recompiler tout un workspace.",
       "workflow": "validate",
       "verb": "compiling",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
         "compile_project.py",
+        "find_orphan_objects.py",
         "generate_harness.py",
         "parse_compilation.py"
       ],
       "references": [
         "compilation-errors.md",
+        "compilation-multi-projets.md",
         "xwin7-syntax.md"
       ],
       "related_skills": [],
@@ -423,15 +478,16 @@
     },
     "configuring-diva-mcp": {
       "name": "configuring-diva-mcp",
-      "description": "Configure les credentials du serveur MCP diva-mcp pour le partenaire integrateur. Le plugin marketplace livre un `.mcp.json` template (URL declaree, pas de headers d'authentification). Ce skill demande interactivement les 3 elements de la cle API (site, env, ApiKey) au partenaire, construit le header `X-Api-Key` au format `<site>-<env>@<apikey>`, et patche le `.mcp.json` du plugin pour persister la config pour toutes les sessions Claude Code futures. A invoquer la premiere fois apres l'installation du plugin, ou en cas de cle expiree / 401 sur les outils `mcp__plugin_divalto-devkit_diva-mcp__*`, ou apres une mise a jour du plugin qui aurait restaure le template d'origine (perte des credentials). Triggers : \"configure diva-mcp\", \"ma cle API diva\", \"diva-mcp 401 / unauthorized\", \"diva-mcp ne marche pas\", \"premier demarrage diva-mcp\", \"renouveler ma cle diva-mcp\".",
+      "description": "Configure les credentials du serveur MCP diva-mcp pour le partenaire integrateur. Le plugin marketplace livre un `.mcp.json` template (URL declaree, sans en-tete d'authentification). Ce skill demande interactivement les 3 elements de la cle API (site, env, ApiKey) au partenaire, construit le header `X-Api-Key` au format `{site}-{env}@{apikey}`, et patche le `.mcp.json` du plugin pour persister la config pour toutes les sessions Claude Code futures. A invoquer la premiere fois apres l'installation du plugin, ou en cas de cle expiree / 401 sur les outils `mcp__plugin_divalto-devkit_diva-mcp__*`, ou apres une mise a jour du plugin qui aurait restaure le template d'origine (perte des credentials). Triggers : \"configure diva-mcp\", \"ma cle API diva\", \"diva-mcp 401 / unauthorized\", \"diva-mcp ne marche pas\", \"premier demarrage diva-mcp\", \"renouveler ma cle diva-mcp\".",
       "summary": "Configure les credentials du serveur MCP diva-mcp pour le partenaire integrateur.",
       "when_to_use": "A invoquer la premiere fois apres l'installation du plugin, ou en cas de cle expiree / 401 sur les outils `mcp__plugin_divalto-devkit_diva-mcp__*`, ou apres une mise a jour du plugin qui aurait restaure le template d'origine (perte des credentials).",
       "workflow": "reference",
       "verb": "configuring",
       "is_orchestrator": false,
-      "checkpoint_count": 4,
+      "checkpoint_count": 5,
       "scripts": [
         "locate_mcp_json.py",
+        "recover_credentials.py",
         "write_credentials.py"
       ],
       "references": [
@@ -441,37 +497,72 @@
       "related_skills": [],
       "prerequisites": []
     },
-    "converting-diva-lectab": {
-      "name": "converting-diva-lectab",
-      "description": ">- Convertit en masse les anciennes fonctions de lecture DIVA (seek_xxx, Lectab) vers la nouvelle API objet metier (Give_xxx, Find_T041, Load_gtfdos) lors d'une migration Divalto. Pour chaque appel seek/Lectab, verifie dans l'objet metier *tmchk<entite>.dhsp du PACK STD DE DESTINATION que la fonction cible existe avant de convertir ; sinon laisse le code intact avec un TODO. A utiliser quand un integrateur Divalto demande de \"migrer/convertir les fonctions de lecture\", \"passer les seek_xxx en Give_xxx\", \"convertir les Lectab\", ou \"automatiser la migration des acces fichiers\" sur un dossier de sources. Traite les .dhsp ET les masques de surcharge .dhsf/.dhsi -- pour ces masques, ne transforme que le bloc [diva] (jamais [diva_base], copie figee du standard). Pour chaque seek_<entite>, decide s'il faut le GARDER (wrapper survivant dans la cible) ou le convertir, d'apres l'arbre des Objets compiles (.dhop) de la version cible. Autonome (ni AutoConvertSrc.exe, ni diva-MCP).",
-      "summary": "Convertit en masse les lectures DIVA seek_xxx/Lectab vers l'API objet metier (Give_/Find_/Load_) lors d'une migration, en validant chaque cible contre l'objet metier du pack Std de destination.",
-      "when_to_use": "A utiliser quand un integrateur demande de migrer/convertir les fonctions de lecture (seek_xxx en Give_xxx, Lectab) sur un dossier de sources .dhsp lors d'une migration Divalto.",
+    "converting-diva-lectures": {
+      "name": "converting-diva-lectures",
+      "description": "A utiliser quand un integrateur veut migrer les lectures historiques d'un specifique DIVA (Lectab, seek_xxx, Rewrite_xxx) vers les objets metier lors d'une montee de version : \"convertir les Lectab\", \"passer les seek en Give_\", \"remplacer les lectures ISAM par les objets metier\", \"passer un specifique aux objets metier\". | Convertit chaque lecture selon son CONTEXTE (numero d'erreur passe ou non, champs lus ensuite, mise a jour en aval, cle blanche, signature cible) en Find_ / Give_ / Get_xxx_Lib / Get_xxx_Record / Seek_<RecordSql> / Load_xxx_Record / UpDate_<RecordSql> / Load_Gtfdos. Prototypes de la version cible lus dans diva-mcp (repli degrade : pack de sources livre). Ecrit en miroir dans un dossier de sortie, ligne d'origine en commentaire, marqueurs ;@OMMIG / ;@OMTODO, rapport de conversion. Ne modifie que le bloc [diva] des masques de surcharge.",
+      "summary": "Migre les lectures historiques d'un specifique (Lectab, seek_xxx, Rewrite_xxx) vers les objets metier lors d'une montee de version, selon le contexte de chaque appel (numero d'erreur, champs lus ensuite, mise a jour en aval, cle blanche, signature cible) ; prototypes des versions source et cible lus dans diva-mcp.",
+      "when_to_use": "A utiliser quand un integrateur veut convertir les Lectab, passer les seek_ en Give_ / Find_ / Load_, remplacer les Rewrite_ par UpDate_<RecordSql>, ou plus generalement passer un specifique aux objets metier lors d'une migration de version.",
       "workflow": "migrate",
       "verb": "converting",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
-        "convert_lectures.py"
+        "catalogue.py",
+        "convert.py",
+        "divaparse.py",
+        "interroger_mcp.py",
+        "regles.py",
+        "scan.py"
       ],
       "references": [
-        "observations-x2-x4.md",
-        "regles.md"
+        "regles.md",
+        "signatures/"
       ],
       "related_skills": [
+        "configuring-diva-mcp",
         "migrating-erp-downgrade",
-        "compiling-diva-projects",
-        "linting-diva-code"
+        "compiling-diva-projects"
       ],
       "prerequisites": [
-        "pack Std de la version cible (argument --std)",
-        "sources .dhsp a convertir (argument --src)"
+        "sources specifiques a convertir (argument --src)",
+        "versions source et cible validees par le collaborateur",
+        "diva-mcp configure (repli degrade : pack de sources livre de la version cible)"
+      ]
+    },
+    "converting-zoom-to-one": {
+      "name": "converting-zoom-to-one",
+      "description": "Adapte les masques de zoom Divalto (.dhsf) a l'affichage ONE lors d'une montee de version (migration vers X.12 / X.13). L'adaptation consiste a poser des DIRECTIVES dans l'attribut `noms` des objets : marqueurs `PRINCIPALE_DIV_ONE` / `Header` et cadres invisibles (`epaisseur=0`) `SFKPOSITIONLEFT/RIGHT`, `SFKALIGN`, `SFKMATRICE` qui pilotent la mise en page. Audite un masque (adapte ou non), calcule un plan de placement, applique les directives en CP1252 + CRLF. A utiliser quand un collaborateur veut \"rendre un zoom compatible ONE\", \"adapter l'affichage ONE d'un zoom\", ou traite la partie \"specificites ONE\" d'une migration de sources. IMPORTANT : l'adaptation ONE n'est PAS d'envelopper les champs dans des `[groupbox]`. Ne couvre pas la creation d'un zoom (voir creating-diva-entity) ni la fusion des surcharges (voir migrating-erp-downgrade).",
+      "summary": "Adapte les masques de zoom (.dhsf) a l'affichage ONE lors d'une montee de version : audite les directives (noms, cadres SFK), calcule un plan de placement, applique les directives en CP1252 + CRLF avec garde-fous.",
+      "when_to_use": "A utiliser pour rendre un zoom compatible ONE, adapter l'affichage ONE d'un zoom, ou traiter la partie specificites ONE d'une migration de sources vers X.12 / X.13.",
+      "workflow": "migrate",
+      "verb": "converting",
+      "is_orchestrator": false,
+      "checkpoint_count": 0,
+      "scripts": [
+        "apply_one_directive.py",
+        "audit_one.py",
+        "plan_one.py"
+      ],
+      "references": [
+        "one-rules.md"
+      ],
+      "related_skills": [
+        "manipulating-dhsf-screens",
+        "migrating-erp-downgrade",
+        "compiling-diva-projects",
+        "writing-diva-files",
+        "creating-diva-entity"
+      ],
+      "prerequisites": [
+        "masques .dhsf des zooms specifiques du projet",
+        "pack standard de la version cible (zooms de reference)"
       ]
     },
     "creating-diva-entity": {
       "name": "creating-diva-entity",
-      "description": "Orchestre la creation de bout en bout d'une entite metier custom dans un domaine STANDARD du referentiel ERP (DAV, Retail, GRM...) ; un domaine maison (prefixe/dico propre au partenaire, ex. <prefixe>_) n'est pas gere (cf. section \"Portee et limites\"). A partir des parametres utilisateur (domaine, entite, table, champ cle, description), enchaine : calcul des noms, generation RecordSql, Module Check, Zoom SQL, bloc d'alias, validation croisee inter-fichiers, dictionnaire, compilation, ISAM et menu. Orchestration LLM avec 14 checkpoints de validation humaine — Claude s'arrete apres chaque etape significative pour expliquer et attendre le feu vert.",
-      "summary": "Orchestre la creation de bout en bout d'une entite metier DIVA en mode collaboratif.",
-      "when_to_use": "Orchestre la creation de bout en bout d'une entite metier DIVA en mode collaboratif. A partir des parametres utilisateur (domaine, entite, table, champ cle, description), enchaine : calcul des noms, generation RecordSql, Module Check, Zoom SQL, bloc d'alias, validation croisee inter-fichiers, dictionnaire, compilation, ISAM et menu. Orchestration LLM avec 11 checkpoints de validation humaine — Claude s'arrete apres chaque etape significative pour expliquer et attendre le feu vert.",
+      "description": "Orchestre la creation de bout en bout d'une entite metier custom dans un domaine STANDARD du referentiel ERP (DAV, Retail, GRM...) ; un domaine maison (prefixe ou dictionnaire propre au partenaire, ex. {prefixe}_) n'est pas gere (cf. section \"Portee et limites\"). Claude s'arrete apres chaque etape significative pour expliquer et attendre le feu vert. A utiliser quand le partenaire veut creer une nouvelle entite metier (table, RecordSql, Module Check, Zoom SQL, masque, menu) dans un domaine standard.",
+      "summary": "Orchestre la creation de bout en bout d'une entite metier custom dans un domaine STANDARD du referentiel ERP (DAV, Retail, GRM...) ; un domaine maison (prefixe/dico propre au partenaire) n'est pas gere.",
+      "when_to_use": "A utiliser quand le partenaire veut creer une nouvelle entite metier (table, RecordSql, Module Check, Zoom SQL, masque, menu) dans un domaine standard ; un domaine maison (prefixe ou dictionnaire propre au partenaire) n'est pas gere.",
       "workflow": "create",
       "verb": "creating",
       "is_orchestrator": true,
@@ -509,13 +600,13 @@
       ],
       "prerequisites": [
         "Jinja2 (templates)",
-        "diva-mcp (Neo4j advisory X.12)",
+        "diva-mcp (graphe advisory de la version du projet)",
         "xwin7.exe (compilateur Divalto)"
       ]
     },
     "discovering-skills": {
       "name": "discovering-skills",
-      "description": "Point d'entree du devkit DIVA. Aide le collaborateur a decouvrir les skills disponibles et leur portee : vue panoramique par workflow (analyse / creation / modification / fichiers / ISAM / validation / test-doc / reference), detail d'un skill precis, recherche par mot-cle, filtrage par workflow ou verbe. A utiliser quand le collaborateur demande \"que peux-tu faire ?\", \"liste des skills\", \"explique-moi <X>\", \"quel skill pour faire Y ?\". Porte aussi la **discipline d'invocation** du devkit DIVA : (1) la documentation des skills (`reference/*.md`) est la source autoritaire pour toute question de convention/regle/nommage/structure -- le filesystem n'est jamais source primaire ; (2) les skills DIVA sont prioritaires sur toute commande improvisee -- si un skill couvre l'operation, l'invoquer plutot que reproduire son resultat via `find` / `grep` / `cat` ; (3) invoquer un skill charge ses instructions a EXECUTER -- Claude lance ensuite les scripts, il ne s'arrete pas a afficher le README.",
+      "description": "Point d'entree du devkit DIVA. Aide le collaborateur a decouvrir les skills disponibles et leur portee : vue panoramique par workflow (analyse / creation / modification / fichiers / ISAM / validation / test-doc / migration / reference), detail d'un skill precis, recherche par mot-cle, filtrage par workflow ou verbe. A utiliser quand le collaborateur demande \"que peux-tu faire ?\", \"liste des skills\", \"explique-moi {X}\", \"quel skill pour faire Y ?\". Porte aussi la **discipline d'invocation** du devkit DIVA : (1) la documentation des skills (`reference/*.md`) est la source autoritaire pour toute question de convention/regle/nommage/structure -- le filesystem n'est jamais source primaire ; (2) les skills DIVA sont prioritaires sur toute commande improvisee -- si un skill couvre l'operation, l'invoquer plutot que reproduire son resultat via `find` / `grep` / `cat` ; (3) invoquer un skill charge ses instructions a EXECUTER -- Claude lance ensuite les scripts, il ne s'arrete pas a afficher le README.",
       "summary": "Aide le collaborateur a decouvrir les skills DIVA disponibles et a comprendre leur portee.",
       "when_to_use": "A utiliser quand le collaborateur demande \"que peux-tu faire ?\", \"liste les skills disponibles\", \"explique-moi le skill X\", \"quel skill pour faire Y ?\", \"montre les skills de creation / validation / analyse\", ou toute formulation equivalente visant a explorer la boite a outils avant de lancer une tache.",
       "workflow": "reference",
@@ -534,18 +625,13 @@
         "documenting-erp",
         "modifying-diva-entity"
       ],
-      "prerequisites": [
-        "DhxIsam64.dll (API ISAM Divalto)",
-        "Jinja2 (templates)",
-        "diva-mcp (Neo4j advisory X.12)",
-        "xwin7.exe (compilateur Divalto)"
-      ]
+      "prerequisites": []
     },
     "documenting-erp": {
       "name": "documenting-erp",
-      "description": "Genere la documentation technique d'un module ou d'une entite de l'ERP Divalto sous forme de contenu structure YAML, independant de la forme du livrable final. Orchestre un pipeline `sources -> extraction -> assemblage -> rendu` : extrait depuis dictionnaires .dhsd, schema SQL et code X.13, enrichit avec un narratif metier, assemble selon un modele a 3 couches de lecture (metier / schema / technique) et rend via les renderers du skill -- Markdown et PDF aujourd'hui, autres formats (Confluence, MkDocs, pandoc, site statique...) via renderers additionnels ajoutes au skill (jamais via scripts ad-hoc externes). A utiliser quand un developpeur doit rediger ou actualiser la documentation technique d'un module ERP (DAV, COMPTA, GS...), produire la matiere avant un livrable Confluence/PDF, ou re-generer la doc pour detecter les derives entre une version ERP anterieure et l'actuelle.",
+      "description": "Genere la documentation technique d'un module ou d'une entite de l'ERP Divalto sous forme de contenu structure YAML, independant de la forme du livrable final. Sources : dictionnaires .dhsd, schema SQL et code du standard (concu et eprouve sur le standard X.13), plus un narratif metier source. Modele a 3 couches de lecture (metier / schema / technique), rendu par les renderers du skill -- Markdown et PDF aujourd'hui, autres formats (Confluence, MkDocs, pandoc, site statique...) par un renderer ajoute au skill (jamais par un script externe). A utiliser quand un developpeur doit rediger ou actualiser la documentation technique d'un module ERP (DAV, COMPTA, GS...), produire la matiere avant un livrable Confluence/PDF, ou re-generer la doc pour detecter les derives entre une version ERP anterieure et l'actuelle.",
       "summary": "Genere la documentation technique d'un module ou d'une entite de l'ERP Divalto sous forme de contenu structure YAML, independant de la forme du livrable final.",
-      "when_to_use": "A utiliser quand un developpeur doit rediger ou actualiser la documentation technique d'un module ERP (DAV, COMPTA, GS..",
+      "when_to_use": "A utiliser quand un developpeur doit rediger ou actualiser la documentation technique d'un module ERP (DAV, COMPTA, GS...), produire la matiere avant un livrable Confluence/PDF, ou re-generer la doc pour detecter les derives entre une version ERP anterieure et l'actuelle.",
       "workflow": "test_doc",
       "verb": "documenting",
       "is_orchestrator": false,
@@ -605,15 +691,16 @@
     },
     "generating-recordsql": {
       "name": "generating-recordsql",
-      "description": "Genere un fichier source RecordSql (.dhsq) complet et valide pour une entite metier DIVA, a partir d'un template Jinja2 et des tokens de nommage. Inclut le filtre multi-dossier obligatoire (Dos = MZ.Dos), les cases WHERE/ORDERBY standard, et la declaration OverWrittenBy. Ecrit le fichier en ISO-8859-1+CRLF. A utiliser pour creer la couche d'acces SQL declarative d'une entite.",
+      "description": "Genere un fichier source RecordSql (.dhsq) complet et valide pour une entite metier DIVA, a partir d'un template Jinja2 et des tokens de nommage. Inclut le filtre multi-dossier obligatoire (Dos = MZ.Dos), les cases WHERE/ORDERBY standard, et la declaration OverWrittenBy. Ecrit le fichier en ISO-8859-1+CRLF. A utiliser pour creer la couche d'acces SQL declarative d'une entite, et en maintenance : ajouter une requete d'agregat (MAX, COUNT) a un .dhsq existant, generer le RecordSql d'une table d'interface ou de journal lue sans filtre dossier, filtrer une plage de dates qui garde les dates vides. Le validateur signale avant compilation un Case declare avec des parentheses vides et un lien USING dont le record public manque. Avant d'ecrire ou de surcharger un RecordSql, ou de le renommer : trouver lesquels lisent une table, qui les consomme (ecrans, code), leur surcharge et leur definition fusionnee (locate_rsql.py, lecture seule des sources livrees).",
       "summary": "Genere un fichier source RecordSql (.dhsq) complet et valide pour une entite metier DIVA, a partir d'un template Jinja2 et des tokens de nommage.",
-      "when_to_use": "A utiliser pour creer la couche d'acces SQL declarative d'une entite.",
+      "when_to_use": "A utiliser pour creer la couche d'acces SQL declarative d'une entite, et en maintenance : ajouter une requete d'agregat a un .dhsq existant, RecordSql d'une table lue sans filtre dossier, plage de dates qui garde les dates vides. Aussi avant d'ecrire, de surcharger ou de renommer un RecordSql : lesquels lisent une table, qui les consomme, leur surcharge.",
       "workflow": "create",
       "verb": "generating",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
         "generate_rsql.py",
+        "locate_rsql.py",
         "validate_rsql.py"
       ],
       "references": [
@@ -635,8 +722,8 @@
     },
     "generating-zoom-sql": {
       "name": "generating-zoom-sql",
-      "description": "Genere un fichier Zoom SQL (.dhsp) complet avec les 27 procedures obligatoires du cycle de vie ecran CRUD (creation, modification, suppression, consultation). Inclut les appels framework (Select, PreInsert, PostInsert, etc.), la construction de conditions de selection, la gestion des reservations, et les hooks de personnalisation. Ecrit en ISO-8859-1+CRLF. A utiliser pour creer l'interface utilisateur d'une entite metier (troisieme fichier du pattern 3 fichiers).",
-      "summary": "Genere un fichier Zoom SQL (.dhsp) complet avec les 27 procedures obligatoires du cycle de vie ecran CRUD (creation, modification, suppression, consultation).",
+      "description": "Genere un fichier Zoom SQL (.dhsp) complet avec les 27 procedures du cycle de vie ecran CRUD (creation, modification, suppression, consultation). Inclut les appels framework (Select, PreInsert, PostInsert, etc.), la construction de conditions de selection, la gestion des reservations, et les hooks de personnalisation. Ecrit en ISO-8859-1+CRLF. A utiliser pour creer l'interface utilisateur d'une entite metier (troisieme fichier du pattern 3 fichiers).",
+      "summary": "Genere un fichier Zoom SQL (.dhsp) complet avec les 27 procedures du cycle de vie ecran CRUD (creation, modification, suppression, consultation).",
       "when_to_use": "A utiliser pour creer l'interface utilisateur d'une entite metier (troisieme fichier du pattern 3 fichiers).",
       "workflow": "create",
       "verb": "generating",
@@ -663,14 +750,15 @@
     },
     "linting-diva-code": {
       "name": "linting-diva-code",
-      "description": "Analyse les fichiers source DIVA (.dhsp, .dhsq, .dhsd, .dhsf, .dhsi, .dhse, .dhpt, .dhps, .sql) et produit un rapport d'erreurs classees par severite, en verifiant la conformite aux 85 anti-patterns connus (dont regles dictionnaire D04/D10/D11, masque E12-E19 incluant normes graphiques), aux regles de syntaxe DIVA, et aux 11 controles qualite CI (shift-left des moulinettes nightly). A utiliser pour controler la qualite du code avant compilation ou apres generation.",
-      "summary": "Analyse les fichiers source DIVA (.dhsp, .dhsq, .dhsd, .dhsf, .dhsi, .dhse, .dhpt, .dhps, .sql) et produit un rapport d'erreurs classees par severite, en verifiant la conformite aux ~100 anti-patterns connus (dont regles dictionnaire D04/D10/D11, masque E12-E19 incluant normes graphiques), aux regles de syntaxe DIVA, et aux 11 controles qualite CI (shift-left des moulinettes nightly)",
-      "when_to_use": "A utiliser pour controler la qualite du code avant compilation ou apres generation.",
+      "description": "Analyse les fichiers source DIVA (.dhsp, .dhsq, .dhsd, .dhsf, .dhsi, .dhse, .dhpt, .dhps, .sql) -- un fichier, ou tout un repertoire (audit du specifique d'un client : synthese par regle et par fichier, compagnons de surcharge ecartes, constats herites du standard retires) -- et produit un rapport de constats a verifier classes par severite, au regard de 95 regles, dont 11 controles qualite CI (shift-left des moulinettes nightly) : anti-patterns connus (dont regles dictionnaire D04/D10/D11, masque E12-E23 incluant normes graphiques) et regles de syntaxe DIVA. Liste aussi les candidats d'un audit d'optimisation (modules en double, lectures SQL dans une boucle), a qualifier avant de les restituer. A utiliser pour controler la qualite du code avant compilation ou apres generation, et pour auditer un pack client.",
+      "summary": "Analyse un fichier source DIVA ou tout un repertoire (audit d'un pack client) et produit un rapport de constats a verifier classes par severite (95 regles, dont 11 controles CI : anti-patterns, syntaxe DIVA) ; liste aussi les candidats d'un audit d'optimisation (doublons, lectures SQL dans une boucle)",
+      "when_to_use": "A utiliser pour controler la qualite du code avant compilation ou apres generation, et pour auditer le specifique d'un client (qualite, ou optimisation : doublons et lectures en boucle).",
       "workflow": "validate",
       "verb": "linting",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
+        "audit_candidats.py",
         "dhsf_info.py",
         "lint_diva.py"
       ],
@@ -687,18 +775,20 @@
     },
     "managing-diva-dictionaries": {
       "name": "managing-diva-dictionaries",
-      "description": "Ajoute une table complete dans un dictionnaire Divalto (.dhsd) en generant les 5 zones obligatoires : [CHAMP] (declaration des champs), [TABLE] (structure avec positions calculees), [BASE] (fichier physique), [INDEX] (index avec positions cumulees), et [INDEXL] (mapping). Inclut le socle audit canonique (Ce1, Dos, UserCr, UserMo, UserCrDh, UserMoDh, Filler, U-field), le calcul automatique des positions sans trou, la taxonomie de suffixes typés (Dt->D8, Dh->DH, Fl->1,0...) via suggest_nature.py, et la validation de coherence DICT01-DICT16. Preserve l'encodage ISO-8859-1+CRLF. A utiliser pour declarer une nouvelle table metier dans le dictionnaire avant de generer le code, ou pour modifier la Nature d'un champ existant avec recalcul automatique des positions (tables + index) lors d'un alignement de version / migration (modify_field_nature.py). Compare deux versions d'un .dhsd (Service Pack, montee de version) : quelles tables ont change de Taille=, donc quel specifique recompiler.",
+      "description": "Ajoute une table complete dans un dictionnaire Divalto (.dhsd) en generant les 5 zones obligatoires : [CHAMP] (declaration des champs), [TABLE] (structure avec positions calculees), [BASE] (fichier physique), [INDEX] (index avec positions cumulees), et [INDEXL] (mapping). Inclut le socle audit canonique (Ce1, Dos, UserCr, UserMo, UserCrDh, UserMoDh, Filler, U-field), le calcul automatique des positions sans trou, la taxonomie de suffixes typés via suggest_nature.py, et la validation de coherence DICT01-DICT17. Preserve l'encodage ISO-8859-1+CRLF. A utiliser pour declarer une nouvelle table metier dans le dictionnaire avant de generer le code, pour ajouter un index a une table existante (add_index.py), ou pour modifier la Nature d'un champ existant avec recalcul des positions (tables + index) lors d'une migration (modify_field_nature.py). Compare deux versions d'un .dhsd : quelles tables ont change de Taille=, donc quel specifique recompiler. Inventorie une surcharge ([TABLEU] etendues, leurs champs).",
       "summary": "Ajoute une table complete dans un dictionnaire Divalto (.dhsd) en generant les 5 zones obligatoires : [CHAMP] (declaration des champs), [TABLE] (structure avec positions calculees), [BASE] (fichier physique), [INDEX] (index avec positions cumulees), et [INDEXL] (mapping).",
-      "when_to_use": "A utiliser pour declarer une nouvelle table metier dans le dictionnaire avant de generer le code. A utiliser aussi apres reception d'une nouvelle version ou d'un Service Pack, pour savoir quelles tables ont change de taille et quel specifique recompiler.",
+      "when_to_use": "A utiliser pour declarer une nouvelle table metier dans le dictionnaire avant de generer le code, ou pour ajouter un index (de performance) a une table existante. A utiliser aussi apres reception d'une nouvelle version ou d'un Service Pack, pour savoir quelles tables ont change de taille et quel specifique recompiler, et avant d'etendre une table standard, pour savoir ce que la surcharge etend deja.",
       "workflow": "files",
       "verb": "managing",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
+        "add_index.py",
         "compare_dhsd_versions.py",
         "generate_dhsd_block.py",
         "generate_surcharge_field.py",
         "insert_dhsd_blocks.py",
+        "inventorier_surcharge.py",
         "modify_field_nature.py",
         "nature_to_size.py",
         "suggest_nature.py",
@@ -722,8 +812,8 @@
     },
     "managing-diva-error-messages": {
       "name": "managing-diva-error-messages",
-      "description": "A utiliser pour lire, comparer ou gerer les messages d'erreur applicatifs DIVA (fichiers XXferr : gtferr/ccferr... standard, ou <prefixe>ferr specifique partenaire), ou quand un controle GererErreurCheck(NNN) necessite un message dedie | Lit codes et libelles via reading-isam-files (ISAM, pas de regex sur octets bruts) ; compare deux fichiers pour detecter codes ajoutes/retires/custom (arbitrage downgrade) ; documente la gestion sure (ajout via la mecanique standard IHM, jamais d'ecriture binaire ; verification --check). Norme : un XXferr standard ne se modifie jamais (lecture seule) ; le specifique partenaire est modifiable. Emplacement localise via understanding-integrator-workspace.",
-      "summary": "Lit, compare ou gere les messages d'erreur applicatifs DIVA (fichiers XXferr : gtferr/ccferr... standard, ou <prefixe>ferr specifique partenaire).",
+      "description": "A utiliser pour lire, comparer ou gerer les messages d'erreur applicatifs DIVA (fichiers XXferr : gtferr/ccferr... standard, ou {prefixe}ferr specifique partenaire), ou quand un controle GererErreurCheck(NNN) necessite un message dedie | Lit codes et libelles par la DLL ISAM (pas de regex sur les octets de l'index) ; compare deux fichiers pour detecter codes ajoutes/retires/custom (arbitrage downgrade) ; documente la gestion sure (ajout via la mecanique standard IHM, jamais d'ecriture binaire ; verification --check). Norme : un XXferr standard ne se modifie jamais (lecture seule) ; le specifique partenaire est modifiable. Emplacement localise via understanding-integrator-workspace.",
+      "summary": "Lit, compare ou gere les messages d'erreur applicatifs DIVA (fichiers XXferr : gtferr/ccferr... standard, ou {prefixe}ferr specifique partenaire).",
       "when_to_use": "A utiliser pour lire, comparer ou gerer les messages d'erreur applicatifs (XXferr), ou quand un controle GererErreurCheck(NNN) necessite un message dedie.",
       "workflow": "isam",
       "verb": "managing",
@@ -773,33 +863,43 @@
     },
     "manipulating-dhsf-screens": {
       "name": "manipulating-dhsf-screens",
-      "description": "Parse, genere, modifie et surcharge les masques ecran Divalto (.dhsf). Parse un .dhsf en arbre structurel JSON, genere un .dhsf depuis un template (zoom SQL, ecran CRUD, simple), effectue des modifications incrementales (ajout champ, colonne, page) et scaffolde des surcharges masque (xxx_sqlu.dhsf). A utiliser quand il faut creer, modifier ou surcharger un masque ecran DIVA (zoom SQL, ecran de saisie, affichage d'une entite).",
+      "description": "Parse, genere, modifie et surcharge les masques ecran Divalto (.dhsf). Parse un .dhsf en arbre structurel JSON, genere un .dhsf depuis un template (zoom SQL, ecran CRUD, simple), modifie un masque existant (ajout champ, colonne, page au bon numero, declaration d'une instance dans [enregistrements], noms= sur des objets pour XmeSetAttribut, adaptation d'un masque a une autre table), dit comment corriger le code [diva] d'un masque, scaffolde des surcharges masque (xxx_sqlu.dhsf) et controle leurs compagnons _base pour une montee de version (standard d'origine intact, et ou en est la mise a niveau de chaque couple). A utiliser quand il faut creer, modifier, adapter ou surcharger un masque ecran DIVA (zoom SQL, ecran de saisie, affichage d'une entite), ou corriger une erreur de compilation de masque (page non definie, enregistrement inconnu).",
       "summary": "Parse, genere et modifie les masques ecran Divalto (.dhsf).",
-      "when_to_use": "A utiliser quand il faut creer ou modifier un masque ecran DIVA (zoom SQL, ecran de saisie, affichage d'une entite).",
+      "when_to_use": "A utiliser quand il faut creer, modifier ou surcharger un masque ecran DIVA (zoom SQL, ecran de saisie, affichage d'une entite) : ajouter une page au bon numero, declarer une instance dans [enregistrements], nommer des objets pour XmeSetAttribut, adapter un masque recopie a une autre table, corriger le code [diva] sans toucher au standard ; ou controler les compagnons _base d'une surcharge pour une montee de version, et savoir ou en est la mise a niveau des masques.",
       "workflow": "files",
       "verb": "manipulating",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
+        "audit_champs_obligatoires.py",
+        "audit_filtres_sans_colonne.py",
+        "check_compagnons_surcharge.py",
         "dhsf_add_fk.py",
         "dhsf_modify.py",
         "dhsf_parser.py",
         "dhsf_template.py",
+        "find_free_arret.py",
         "is_dhsf_filename.py",
         "surcharge_mask.py"
       ],
       "references": [
+        "bouton-toolbar-arret.md",
         "composant-bitmap-constante.md",
         "composant-bitmap-variable.md",
+        "composant-bouton-graphique.md",
         "composant-cadre.md",
+        "composant-case-a-cocher.md",
         "composant-champ.md",
         "composant-grille-wpf.md",
         "composant-groupbox.md",
+        "composant-groupe-radio.md",
+        "composant-multi-choix.md",
         "composant-obj-texte.md",
         "composant-rich-edit.md",
         "dhsf-overwrite-pattern.md",
         "dhsf-structure.md",
         "diva-case-sensitivity.md",
+        "edition-masque-existant.md",
         "mesures-corpus.json",
         "normes-graphiques.md",
         "surcharge-feuilles-style.md",
@@ -815,19 +915,65 @@
         "xwin7.exe (compilateur Divalto)"
       ]
     },
+    "manipulating-dhsi-screens": {
+      "name": "manipulating-dhsi-screens",
+      "description": "A utiliser des qu'il s'agit d'un masque d'impression Divalto (.dhsi) -- une edition (facture, bordereau, bon) : lire sa structure (blocs et leur agencement, tableau d'impression, colonnes, texte riche, objets nommes) ou la grammaire d'un objet imprimable (texte, champ, cadre, multichoix, case a cocher, image, code-barres), ajouter un texte ou un champ dans un bloc, changer un attribut d'un objet (largeur d'un texte riche, rattachement a une colonne), nommer le traitement d'un bloc (diva_avant, diva_apres), declarer une instance dans [enregistrements], composer un champ imprime, comparer deux versions d'un masque ou une surcharge et son compagnon _base au standard, savoir quel programme imprime ce masque, comprendre l'execution d'un imprime (debordement, chainage) ou l'API XmiSetAttribut, inventorier les masques d'un pack, lire ou comparer deux editions .dhvw (DivaltoViewer) | Parse, compare (constats en delta), modifie avec validation et annulation ; le code [diva] reste au skill writing-diva-files.",
+      "summary": "Lit, compare et modifie les masques d'impression Divalto (.dhsi) : blocs, tableaux et colonnes, texte riche, grammaire des objets imprimables, XmiSetAttribut ; dit quel programme charge un masque et comment s'execute un imprime ; inventorie les masques d'un pack ; lit ou compare deux editions imprimees .dhvw (DivaltoViewer).",
+      "when_to_use": "A utiliser des qu'il s'agit d'un masque d'impression (.dhsi, imprime, edition) : lire sa structure, lire ou verifier la grammaire d'un objet imprimable (texte, champ, cadre, multichoix, case a cocher, image, code-barres), ajouter un texte ou un champ dans un bloc, changer la largeur d'un texte riche ou le rattachement d'un objet a une colonne, nommer le traitement d'un bloc, declarer une instance dans [enregistrements], composer un champ imprime a partir de plusieurs donnees, comparer deux versions d'un masque ou une surcharge a son standard, savoir quel programme imprime ce masque, comprendre un comportement d'impression (points de traitement des blocs, debordement, texte riche repete) ou l'API XmiSetAttribut, inventorier les masques d'un pack, lire une edition imprimee .dhvw (DivaltoViewer) ou comparer deux editions du meme document.",
+      "workflow": "files",
+      "verb": "manipulating",
+      "is_orchestrator": false,
+      "checkpoint_count": 0,
+      "scripts": [
+        "compare_dhsi.py",
+        "compare_dhvw.py",
+        "dhsi_inventory.py",
+        "dhsi_modify.py",
+        "dhsi_obj_analysis.py",
+        "dhsi_parser.py",
+        "qui_charge_masque.py"
+      ],
+      "references": [
+        "api-xmi.md",
+        "comparer-modifier.md",
+        "composant-bitmap-constante.md",
+        "composant-bitmap-variable.md",
+        "composant-cadre.md",
+        "composant-case-a-cocher.md",
+        "composant-champ.md",
+        "composant-code-barre.md",
+        "composant-multi-choix.md",
+        "composant-obj-texte.md",
+        "composant-rich-edit.md",
+        "composer-champ.md",
+        "editions-dhvw.md",
+        "execution-imprime.md",
+        "mesures-corpus.json",
+        "qui-charge-masque.md",
+        "structure-dhsi.md"
+      ],
+      "related_skills": [
+        "compiling-diva-projects",
+        "manipulating-dhsf-screens",
+        "reading-fstyle",
+        "writing-diva-files"
+      ],
+      "prerequisites": []
+    },
     "migrating-erp-downgrade": {
       "name": "migrating-erp-downgrade",
-      "description": "A utiliser lors de la migration du specifique d'un client d'une version ERP Divalto a une autre (rebase sur un nouveau Service Pack / version X.N), ou pour arbitrer ce qu'un downgrade conserve, rebase ou abandonne | Guide la migration de pack : ordre de compilation (bases standard d'abord, surcharges overWrite ensuite -- recompiler un standard apres sa surcharge efface les procedures fusionnees), contournement deux passes quand des dependances inter-projets ne sont pas declarees dans les .dhps, arbitrage des sources downgrade (un SP ne livre qu'un sous-ensemble des sources : croiser diff textuel, existence de l'objet compile et couplage au dictionnaire downgrade -- jamais 'supprimable' sur la seule absence de source standard), verification post-migration de l'integrite des surcharges. Complete les references downgrade de managing-diva-dictionaries et la compilation de managing-diva-projects / compiling-diva-projects.",
-      "summary": "Guide la migration du specifique d'un client entre versions ERP Divalto et l'arbitrage d'un downgrade (ordre de compilation, arbitrage des sources, integrite des surcharges overWrite).",
+      "description": "A utiliser lors de la migration du specifique d'un client d'une version ERP Divalto a une autre (rebase sur un nouveau Service Pack / version X.N), ou pour arbitrer ce qu'un downgrade conserve, rebase ou abandonne | Guide la migration de pack : paire surcharge / standard des sources .dhsp (deux sources et deux objets distincts, lies par OverWrite / OverWrittenBy, assembles en memoire a l'execution -- le partenaire ne recompile que son specifique), contournement deux passes quand des dependances inter-projets ne sont pas declarees dans les .dhps, arbitrage des sources downgrade (un SP ne livre qu'un sous-ensemble des sources : croiser diff textuel, existence de l'objet compile et couplage au dictionnaire downgrade -- jamais 'supprimable' sur la seule absence de source standard), controle de fin de migration (liste des sources sans objet compile). Complete les references downgrade de managing-diva-dictionaries et la compilation de managing-diva-projects / compiling-diva-projects.",
+      "summary": "Guide la migration du specifique d'un client entre versions ERP Divalto et l'arbitrage d'un downgrade (paire surcharge / standard, dependances non declarees, arbitrage des sources, controle de fin de migration).",
       "when_to_use": "A utiliser lors de la migration du specifique d'un client d'une version ERP Divalto a une autre (rebase sur un nouveau Service Pack / version X.N), ou pour arbitrer ce qu'un downgrade conserve, rebase ou abandonne.",
       "workflow": "migrate",
       "verb": "migrating",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
-        "check_overwrite_order.py"
+        "check_sources_objets.py"
       ],
       "references": [
+        "controle-sources-objets.md",
         "downgrade-source-arbitration.md",
         "migration-build-order.md",
         "montee-version-surcharge.md"
@@ -839,12 +985,12 @@
       ],
       "prerequisites": [
         "xwin7.exe (compilateur Divalto)",
-        "acces aux objets compiles du projet (objets/) pour le verificateur overWrite"
+        "acces en lecture aux repertoires des sources et des objets du projet (controle de fin de migration)"
       ]
     },
     "modifying-diva-entity": {
       "name": "modifying-diva-entity",
-      "description": "Modifie une entite metier DIVA existante : ajout de champ(s), modification de Nature/type, suppression de champ. Met a jour le dictionnaire (.dhsd) avec recalcul automatique des positions, le masque ecran (.dhsf), recompile et synchronise SQL. Orchestration LLM avec 4 checkpoints de validation humaine. A utiliser quand le developpeur veut faire evoluer une table existante (ajouter, modifier ou supprimer un champ) avec propagation dictionnaire -> masque -> SQL.",
+      "description": "Modifie une entite metier DIVA existante : ajout de champ(s), modification de Nature/type, suppression de champ. Met a jour le dictionnaire (.dhsd) avec recalcul automatique des positions, le masque ecran (.dhsf), recompile et synchronise SQL. Orchestration LLM avec 4 checkpoints de validation humaine. A utiliser quand le developpeur veut faire evoluer une table existante (ajouter, modifier ou supprimer un champ) avec propagation du dictionnaire au masque et a SQL.",
       "summary": "Modifie une entite metier DIVA existante : ajout de champ(s), modification de Nature/type, suppression de champ.",
       "when_to_use": "A utiliser quand le developpeur veut faire evoluer une table existante (ajouter, modifier ou supprimer un champ) avec propagation dictionnaire -> masque -> SQL.",
       "workflow": "modify",
@@ -908,9 +1054,47 @@
       "related_skills": [],
       "prerequisites": []
     },
+    "preparing-a5pmmaj-install": {
+      "name": "preparing-a5pmmaj-install",
+      "description": "A utiliser quand un integrateur prepare le repertoire d'installation A5PMMAJ d'une migration de base Divalto (ex. X.5 -> X.13) : \"repertoire d'installation\", \"installationSql.txt\", \"cheminement de migration\", \"preparer les repertoires de version\", \"fusiondico\", \"surcharges de dictionnaire compatibles avec la cible\", \"cannibalisation de dictionnaire\", \"dictionnaire specifique a aligner\". | Extrait l'archive du pack cible, calcule le cheminement depuis installationSql.txt, controle chaque surcharge *u.dhsd contre le standard de chaque version via xwin7 fusiondico, donne la matrice et les ruptures, guide la correction (objets repris par le standard, chevauchement apres agrandissement de GrRef en X.7), place les surcharges et leurs variantes par version, puis finit chaque dossier : taille memoire, cannibalisations, alignement des dictionnaires specifiques. Fait verifier et corriger les scripts SQL du pack par checking-sql-migration-overloads. Ne lance pas A5PMMAJ_SQL (voir running-a5pmmaj-migration).",
+      "summary": "Prepare le repertoire d'installation A5PMMAJ d'une migration de base : cheminement depuis installationSql.txt, controle des surcharges de dictionnaire contre le standard de chaque version (xwin7 fusiondico), matrice et ruptures, placement par version, cannibalisations et alignement des dictionnaires specifiques ; verification et correction des scripts SQL du pack par checking-sql-migration-overloads.",
+      "when_to_use": "A utiliser quand un integrateur prepare le repertoire d'installation A5PMMAJ d'une migration de base Divalto : cheminement de migration, dossiers de version, compatibilite des surcharges de dictionnaire avec chaque version, cannibalisations, dictionnaires specifiques a aligner.",
+      "workflow": "migrate",
+      "verb": "preparing",
+      "is_orchestrator": false,
+      "checkpoint_count": 0,
+      "scripts": [
+        "align_spe_dictionary.py",
+        "check_overloads_matrix.py",
+        "check_std_memory.py",
+        "compare_spe_fields.py",
+        "extract_install.py",
+        "find_cannibalisations.py",
+        "migration_path.py",
+        "patch_file.py",
+        "place_overloads.py",
+        "xwin_fusiondico.py"
+      ],
+      "references": [
+        "correction-surcharge.md",
+        "dictionnaires-specifiques.md",
+        "installationsql-format.md",
+        "xwin7-fusiondico.md"
+      ],
+      "related_skills": [
+        "checking-sql-migration-overloads",
+        "managing-diva-dictionaries",
+        "writing-diva-files"
+      ],
+      "prerequisites": [
+        "xwin7.exe et un projet .dhpt avec un profil (controle fusiondico)",
+        "archive du repertoire d'installation de la version finale (installationSql.txt)",
+        "surcharges de dictionnaire du projet (fichiers/*u.dhsd)"
+      ]
+    },
     "pushing-retex-to-github": {
       "name": "pushing-retex-to-github",
-      "description": "Pousse automatiquement les entrees R-NNN d'un fichier RETEX-skills.md vers un depot GitHub sous forme d'issues. Parse les entrees, deduit les labels (categorie + severite), formate le corps de l'issue, et utilise `gh issue create` (GitHub CLI). Idempotent via un cache local de tracking (.retex-pushed.json) : ne recree pas une issue deja poussee, commente l'issue existante si le contenu de l'entree a change. Mode degrade si `gh` n'est pas installe ou non authentifie : log sans bloquer. A utiliser pour synchroniser son journal RETEX local avec un canal centralise (ex : repo divalto/divalto-ia-devkit). Le skill est invoque (a) automatiquement par le hook `push_retex_to_github.py` apres chaque edition de RETEX-skills.md, ou (b) manuellement pour pousser explicitement / re-synchroniser / faire un backfill.",
+      "description": "Pousse automatiquement les entrees R-NNN d'un fichier RETEX-skills.md vers un depot GitHub sous forme d'issues. Parse les entrees, deduit les labels (categorie + severite), formate le corps de l'issue, et utilise `gh issue create` (GitHub CLI). Idempotent via un cache local de tracking (.retex-pushed.json) : ne recree pas une issue deja poussee, met a jour l'issue ouverte si le contenu de l'entree a change. Mode degrade si `gh` n'est pas installe ou non authentifie : log sans bloquer. A utiliser pour synchroniser son journal RETEX local avec un canal centralise (ex : repo divalto/divalto-ia-devkit). Le skill est invoque (a) automatiquement par le hook `push_retex_to_github.py` apres chaque edition de RETEX-skills.md, ou (b) manuellement pour pousser explicitement / re-synchroniser / faire un backfill.",
       "summary": "Pousse automatiquement les entrees R-NNN d'un fichier RETEX-skills.md vers un depot GitHub sous forme d'issues.",
       "when_to_use": "A utiliser pour synchroniser son journal RETEX local avec un canal centralise (ex : repo divalto/divalto-ia-devkit).",
       "workflow": "reference",
@@ -932,18 +1116,21 @@
     },
     "querying-client-sql": {
       "name": "querying-client-sql",
-      "description": "A utiliser des que Claude doit ecrire, debugger ou faire executer une requete SQL sur la base d'un CLIENT Divalto (interroger une table, comprendre un resultat vide, verifier un schema) | Donne les conventions d'ecriture SQL cote client -- tables et colonnes en MAJUSCULES (= nom du dictionnaire, distinct du NomOdbc local), collation binaire sensible a la casse et aux accents, schema dbo, decouverte des noms/casse reels via INFORMATION_SCHEMA -- plus un helper deterministe check_table_scope (lit T000/TABTYP) pour savoir si une table de parametrage est commune a tous les dossiers (dossier 999) ou propre a un dossier. La resolution de la connexion reste du ressort de understanding-integrator-workspace.",
-      "summary": "Conventions d'ecriture SQL cote base client Divalto + helper check_table_scope (portee commune/999 vs par-dossier via T000/TABTYP).",
-      "when_to_use": "A utiliser des que Claude doit ecrire, debugger ou faire executer une requete SQL sur la base d'un client Divalto (la resolution de connexion reste a understanding-integrator-workspace).",
+      "description": "A utiliser des que Claude doit ecrire, debugger ou faire executer une requete SQL sur la base d'un CLIENT Divalto (interroger une table, comprendre un resultat vide, verifier un schema), y ecrire des donnees (jeu de test, correction -- INSERT, UPDATE, DELETE), ou relire le livre de bord (table M8 -- relis le livre de bord, les traces de mon test, ce que mon Log_Ano a ecrit) | Donne les conventions SQL cote client -- MAJUSCULES (= nom du dictionnaire, pas le NomOdbc ; le champ User a pour colonne USERX), collation binaire, schema dbo, decouverte via INFORMATION_SCHEMA -- le gabarit d'ecriture (QUOTED_IDENTIFIER, dont l'oubli fait echouer un UPDATE lance par sqlcmd avec le message 1934 ; base confirmee ; annulation d'abord ; retour arriere pour INSERT et UPDATE), le script lire_livre_de_bord (lecture seule, tous niveaux, filtre par prefixe et date) et le helper check_table_scope (T000/TABTYP, table commune au dossier 999 ou propre a un dossier). La connexion se resout par understanding-integrator-workspace.",
+      "summary": "Conventions d'ecriture SQL cote base client Divalto, gabarit d'ecriture de donnees (jeu de test, correction) + helper check_table_scope (portee commune/999 vs par-dossier via T000/TABTYP) + lecture du livre de bord (table M8, lire_livre_de_bord.py, lecture seule).",
+      "when_to_use": "A utiliser des que Claude doit ecrire, debugger ou faire executer une requete SQL sur la base d'un client Divalto, y ecrire des donnees, ou relire le livre de bord (les traces d'un test) (la resolution de connexion reste a understanding-integrator-workspace).",
       "workflow": "reference",
       "verb": "querying",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
-        "check_table_scope.py"
+        "check_table_scope.py",
+        "lire_livre_de_bord.py"
       ],
       "references": [
-        "sql-client-conventions.md"
+        "livre-de-bord.md",
+        "sql-client-conventions.md",
+        "sql-client-ecriture.md"
       ],
       "related_skills": [
         "understanding-integrator-workspace",
@@ -957,8 +1144,8 @@
     },
     "querying-diva-graph": {
       "name": "querying-diva-graph",
-      "description": "Interroge le graphe Neo4j diva-mcp (snapshot X.12 advisory) pour explorer le standard ERP Divalto. Produit une liste priorisee de candidats (programs, fonctions, tables, entites, relations) a partir d'un request.json issu du parser de demande. Toutes les sorties portent le disclaimer \"snapshot X.12\" et sont destinees a etre verifiees dans les sources X.13 par le skill searching-erp-sources. A utiliser a partir d'un `request.json` pour obtenir une liste priorisee de candidats avant verification dans les sources. Gere la degradation gracieuse si diva-mcp est indisponible (rapport avec candidates vides et `neo4j_status: unavailable`).",
-      "summary": "Interroge le graphe Neo4j diva-mcp (snapshot X.12 advisory) pour explorer le standard ERP Divalto.",
+      "description": "Interroge le graphe diva-mcp de la version du projet (advisory) pour explorer le standard ERP Divalto. Produit une liste priorisee de candidats (programs, fonctions, tables, entites, relations) a partir d'un request.json issu du parser de demande. Toutes les sorties portent un disclaimer qui nomme la version interrogee et sont destinees a etre verifiees dans le specifique et le standard du workspace par le skill searching-erp-sources. A utiliser a partir d'un `request.json` pour obtenir une liste priorisee de candidats avant verification dans les sources. Gere la degradation gracieuse si diva-mcp est indisponible (rapport avec candidates vides et `neo4j_status: unavailable`) ou ne repond qu'en partie (`partial`, ce qui a repondu est garde), et dit comment lire un echec d'outil avant d'en conclure une panne.",
+      "summary": "Interroge le graphe diva-mcp de la version du projet (advisory) pour explorer le standard ERP Divalto.",
       "when_to_use": "A utiliser a partir d'un `request.json` pour obtenir une liste priorisee de candidats avant verification dans les sources.",
       "workflow": "analyze",
       "verb": "querying",
@@ -976,13 +1163,13 @@
         "searching-erp-sources"
       ],
       "prerequisites": [
-        "diva-mcp (Neo4j advisory X.12)"
+        "diva-mcp (graphe advisory de la version du projet)"
       ]
     },
     "reading-fstyle": {
       "name": "reading-fstyle",
-      "description": "Lit les feuilles de style ISAM Divalto (`fstyle.dhfi` et 3 variantes WPF / impression / web dans `C:\\divalto\\sys\\`). Liste les styles disponibles, detaille un style, resout les references i18n des libelles `tbl*` (ex: TBLART -> `#tblart`). Gere les 7 Types semantiques : 1 police, 2 couleur RGB, 3 reference i18n, 5 style global STD, 6 cadre, 7 style compose, 9 contexte. A utiliser pour consulter la definition graphique d'un style nomme consomme par les multichoix Type=4 (`LstStyleWpf` / `LstStyleImp` / `LstPolice` de gtfdmc.dhfi), pour identifier un cadre/police, ou pour resoudre un libelle `tbl*` decouvert dans les multichoix.",
-      "summary": "Lit les feuilles de style ISAM Divalto (`fstyle.dhfi` et 3 variantes WPF / impression / web dans `C:\\divalto\\sys\\`).",
+      "description": "Lit les feuilles de style ISAM Divalto (`fstyle.dhfi` et 3 variantes WPF / impression / web du repertoire systeme Divalto, `sys\\`). Liste les styles disponibles, detaille un style, resout les references i18n des libelles `tbl*` (ex: TBLART vers `#tblart`). Gere les 7 Types semantiques : 1 police, 2 couleur RGB, 3 reference i18n, 5 style global STD, 6 cadre, 7 style compose, 9 contexte. A utiliser pour consulter la definition graphique d'un style nomme consomme par les multichoix Type=4 (`LstStyleWpf` / `LstStyleImp` / `LstPolice` de gtfdmc.dhfi), pour identifier un cadre/police, ou pour resoudre un libelle `tbl*` decouvert dans les multichoix.",
+      "summary": "Lit les feuilles de style ISAM Divalto (`fstyle.dhfi` et 3 variantes WPF / impression / web du repertoire systeme Divalto, `sys\\`).",
       "when_to_use": "A utiliser pour consulter la definition graphique d'un style nomme consomme par les multichoix Type=4 (`LstStyleWpf` / `LstStyleImp` / `LstPolice` de gtfdmc.dhfi), pour identifier un cadre/police, ou pour resoudre un libelle `tbl*` decouvert dans les multichoix.",
       "workflow": "isam",
       "verb": "reading",
@@ -1030,9 +1217,9 @@
     },
     "reading-multichoix": {
       "name": "reading-multichoix",
-      "description": "Lit les dictionnaires de multichoix Divalto (fichiers `XXfdmc.dhfi` d'un module ERP : `gtfdmc`, `ccfdmc`, ...). Liste les multichoix disponibles, detaille les entrees d'un multichoix donne, et (a venir) resout les lookups Type=3 en lisant la table cible. Gere les 3 Types rencontres (1 liste fixe, 3 lookup dynamique, 4 identifiant externe). A utiliser pour consulter la definition d'une liste de choix avant de binder un champ de dictionnaire metier via `Choix=<XXfdmc>.dhfi` + `NomChoix=<NC>`. Rappelle aussi la norme (ne jamais modifier un `XXfdmc` standard ; gerer son propre `XXfdmc`) et comment localiser/comparer un `XXfdmc`.",
-      "summary": "Lit le dictionnaire des multichoix Divalto (fichier `gtfdmc.dhfi` d'un module ERP).",
-      "when_to_use": "A utiliser pour consulter la definition d'une liste de choix avant de binder un champ de dictionnaire metier via `Choix=gtfdmc.dhfi` + `NomChoix=<NC>`.",
+      "description": "Lit les dictionnaires de multichoix Divalto (fichiers `XXfdmc.dhfi` d'un module ERP : `gtfdmc`, `ccfdmc`, ...). Liste les multichoix disponibles et detaille les entrees d'un multichoix donne. Gere les 3 Types rencontres (1 liste fixe, 3 lookup dynamique, 4 identifiant externe). A utiliser pour consulter la definition d'une liste de choix avant de binder un champ de dictionnaire metier via `Choix={XXfdmc}.dhfi` + `NomChoix={NC}`. Rappelle aussi la norme (ne jamais modifier un `XXfdmc` standard ; gerer son propre `XXfdmc`) et comment localiser/comparer un `XXfdmc`.",
+      "summary": "Lit les dictionnaires de multichoix Divalto (fichiers `XXfdmc.dhfi` d'un module ERP : `gtfdmc`, `ccfdmc`, ...).",
+      "when_to_use": "A utiliser pour consulter la definition d'une liste de choix avant de binder un champ de dictionnaire metier via `Choix={XXfdmc}.dhfi` + `NomChoix={NC}`.",
       "workflow": "isam",
       "verb": "reading",
       "is_orchestrator": false,
@@ -1071,8 +1258,8 @@
     },
     "reviewing-erp-doc": {
       "name": "reviewing-erp-doc",
-      "description": "Relit la documentation technique produite par documenting-erp et la challenge contre les sources X.13 et le referentiel DIVA. Detecte 4 categories d'erreurs d'interpretation LLM -- E1 (affirmation narrative non sourcee), E2 (desalignement entre narratif et source citee), E3 (omission structurelle champ/index/FK), E4 (contradiction avec le referentiel DIVA). Produit un rapport classe par severite (erreur/warning/info) en lecture seule stricte sur le livrable et sur le referentiel. Seconde voix independante du producteur. A utiliser apres une execution de documenting-erp pour challenger le livrable avant publication.",
-      "summary": "Relit la documentation technique produite par documenting-erp et la challenge contre les sources X.13 et le referentiel DIVA.",
+      "description": "Relit la documentation technique produite par documenting-erp et la challenge contre les sources du standard (concu sur le standard X.13) et le referentiel DIVA. Detecte 4 categories d'erreurs d'interpretation LLM -- E1 (affirmation narrative non sourcee), E2 (desalignement entre narratif et source citee), E3 (omission structurelle champ/index), E4 (contradiction avec le referentiel DIVA). Produit un rapport classe par severite (erreur/warning/info) en lecture seule stricte sur le livrable et sur le referentiel. Seconde voix independante du producteur. A utiliser apres une execution de documenting-erp pour challenger le livrable avant publication.",
+      "summary": "Relit la documentation technique produite par documenting-erp et la challenge contre les sources du standard (concu sur le standard X.13) et le referentiel DIVA.",
       "when_to_use": "A utiliser apres une execution de documenting-erp pour challenger le livrable avant publication.",
       "workflow": "test_doc",
       "verb": "reviewing",
@@ -1096,19 +1283,67 @@
       "related_skills": [
         "documenting-erp"
       ],
-      "prerequisites": []
+      "prerequisites": [
+        "PyYAML (ingest_deliverable.py)",
+        "Jinja2 (build_review.py)"
+      ]
+    },
+    "running-a5pmmaj-migration": {
+      "name": "running-a5pmmaj-migration",
+      "description": "A utiliser quand un integrateur veut lancer la migration de la base Divalto avec A5PMMAJ_SQL (ex. X.5 -> X.13) une fois le repertoire d'installation prepare : \"lancer A5PMMAJ\", \"migrer la base avec a5pmmaj_sql\", \"preparer le repertoire de migration\", \"verifier le poste avant la migration\", \"suivre la migration\", \"relancer apres une erreur de synchro\", \"remettre le FHSQL de depart\", MIGRATION_BASE, \"Erreur code 3 lors de la synchronisation\", \"Vous devez migrer vers une version superieure\". | Constitue le repertoire de migration (FHSQL de depart, scripts_std, implicites, empreinte de la base), controle le poste par commande (recuperation, DSN, xlib.txt, CONNECT, REST, reseau), lance A5PMMAJ_SQL en mode non interactif (pack cible 223 et non x.13), suit le journal, fait le bilan, sauvegarde la base migree, remet le FHSQL de depart apres un echec de synchro et guide la post-migration. Ne prepare pas le repertoire d'installation (voir preparing-a5pmmaj-install).",
+      "summary": "Lance la migration de la base avec A5PMMAJ_SQL en mode non interactif : repertoire de migration et etat de depart, controles du poste, suivi du journal, bilan, sauvegarde de la base migree, remise du FHSQL de depart apres un echec de synchro, post-migration.",
+      "when_to_use": "A utiliser quand un integrateur veut lancer, suivre ou relancer la migration de la base Divalto avec A5PMMAJ_SQL, une fois le repertoire d'installation prepare, ou traiter la post-migration.",
+      "workflow": "migrate",
+      "verb": "preparing",
+      "is_orchestrator": false,
+      "checkpoint_count": 0,
+      "scripts": [
+        "activate_implicites.py",
+        "backup_migrated.py",
+        "check_workstation.py",
+        "compare_fhsql.py",
+        "post_cleanup.py",
+        "post_units_check.py",
+        "read_isam.py",
+        "reset_fhsql.py",
+        "run_a5pmmaj.py",
+        "setup_migration_dir.py",
+        "sqlhelper.py",
+        "watch_a5pmmaj.py"
+      ],
+      "references": [
+        "journal-a5pmmaj.md",
+        "mode-non-interactif.md",
+        "post-migration.md",
+        "poste-et-xpsql.md",
+        "remise-etat-depart.md",
+        "repertoire-migration.md",
+        "structures/"
+      ],
+      "related_skills": [
+        "checking-sql-migration-overloads",
+        "preparing-a5pmmaj-install",
+        "querying-client-sql"
+      ],
+      "prerequisites": [
+        "repertoire d'installation prepare (preparing-a5pmmaj-install)",
+        "Harmony sur le poste (Xwpf.exe, DhxIsam64.dll), PowerShell 5.1",
+        "base SQL Server accessible en authentification Windows et sa sauvegarde de depart"
+      ]
     },
     "searching-erp-sources": {
       "name": "searching-erp-sources",
-      "description": "Verifie l'existence des candidats Neo4j (candidates_x12.json) dans le code source X.13 standard ({CHEMIN_ERP_STANDARD}) et extrait le contexte precis (fichier:ligne, procedure englobante, snippet 10-30 lignes). Source de verite : promouvoit les candidats [X.12] en [CONFIRME X.13], [DISPARU X.13] ou ajoute des decouvertes [NOUVEAU X.13]. Applique des bornes strictes (--max-matches, --max-files, --timeout) pour gerer la volumetrie ERP (~7000 fichiers). A utiliser apres querying-diva-graph (mode hybride) ou en mode direct si diva-mcp indispo.",
-      "summary": "Verifie l'existence des candidats Neo4j (candidates_x12.json) dans le code source X.13 standard ({CHEMIN_ERP_STANDARD}) et extrait le contexte precis (fichier:ligne, procedure englobante, snippet 10-30 lignes).",
-      "when_to_use": "A utiliser apres querying-diva-graph (mode hybride) ou en mode direct si diva-mcp indispo.",
+      "description": "Verifie l'existence des candidats Neo4j (candidates_x12.json) dans le code du workspace, son specifique et son standard lus comme un tout ({CHEMIN_SPECIFIQUE}, {CHEMIN_ERP_STANDARD}) et extrait le contexte precis (fichier:ligne, procedure englobante, snippet 10-30 lignes). Source de verite : promouvoit les candidats en [CONFIRME], [DISPARU] ou ajoute des decouvertes [NOUVEAU], chacune avec son origine (specifique ou standard). Bornes strictes (--max-matches, --max-files, --timeout) sur les 8 075 sources du pack X.13. A utiliser apres querying-diva-graph (mode hybride), en mode direct si diva-mcp indispo, et avant de conclure qu'un symbole n'existe pas, n'est jamais emis ou jamais appele. Lit aussi l'interface d'un module livre compile sans source (module protege, .dhsp absent) dans son objet .dhop -- structures publiques et prototypes, parametres exacts, commentaires du developpeur compris -- quand le graphe ne rend rien, et nomme l'objet .dhop qui declare une fonction.",
+      "summary": "Verifie l'existence des candidats Neo4j (candidates_x12.json) dans le code du workspace, specifique et standard lus comme un tout ({CHEMIN_SPECIFIQUE}, {CHEMIN_ERP_STANDARD}), et extrait le contexte precis (fichier:ligne, procedure englobante, snippet 10-30 lignes).",
+      "when_to_use": "A utiliser apres querying-diva-graph (mode hybride), en mode direct si diva-mcp indispo, et avant de conclure qu'un symbole n'existe pas, n'est jamais emis ou jamais appele. Aussi pour les parametres exacts d'une fonction d'un module livre compile sans source, lus dans son objet .dhop, et pour trouver l'objet .dhop qui declare une fonction.",
       "workflow": "analyze",
       "verb": "searching",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
         "extract_context.py",
+        "extract_dhop_protos.py",
+        "find_callers.py",
         "verify_x13.py"
       ],
       "references": [
@@ -1117,24 +1352,26 @@
       ],
       "related_skills": [],
       "prerequisites": [
-        "diva-mcp (Neo4j advisory X.12)"
+        "diva-mcp facultatif (mode hybride ; le mode direct et extract_dhop_protos.py s'en passent)"
       ]
     },
     "syncing-diva-sql": {
       "name": "syncing-diva-sql",
-      "description": "Synchronise la base SQL Server a partir des dictionnaires compiles via xwin7 synchroauto. Parse le rapport de synchronisation et presente les erreurs. A utiliser apres une compilation buildall reussie (0 erreur) pour mettre a jour la base SQL.",
-      "summary": "Synchronise la base SQL Server a partir des dictionnaires compiles via xwin7 synchroauto.",
-      "when_to_use": "A utiliser apres une compilation buildall reussie (0 erreur) pour mettre a jour la base SQL.",
+      "description": "Synchronise la base SQL Server a partir des dictionnaires compiles via xwin7 synchroauto. Verifie les preconditions AVANT d'annoncer qu'une synchro est faisable en ligne de commande, parse le rapport et le log d'audit, qualifie le delta de schema APRES application (un DROP COLUMN exige alors une revue nommee, avant d'enchainer quoi que ce soit), et prouve EN BASE que la synchro a porte ce qu'on attendait (colonnes, index, perte de colonnes) ; confronte la base a ses dictionnaires et a leurs surcharges, table par table ou toutes d'un coup (colonnes non declarees, champs sans colonne). A utiliser apres une compilation buildall reussie (0 erreur) pour mettre a jour la base SQL, quand le collaborateur demande \"synchronise la base\", \"fais la synchro SQL\" ou \"lance synchroauto\", et quand il demande si la base est coherente avec ses dictionnaires ou ses surcharges.",
+      "summary": "Synchronise la base SQL Server a partir des dictionnaires compiles, liste avant de lancer les colonnes qu'aucun dictionnaire ne declare, verifie l'effet EN BASE apres coup, exige une revue nommee du delta avant d'enchainer, et confronte la base a ses dictionnaires et a leurs surcharges (table par table ou toutes).",
+      "when_to_use": "A utiliser apres une compilation buildall reussie (0 erreur) pour mettre a jour la base SQL, verifier les preconditions avant de lancer, et prouver apres coup que la synchro a porte sur la base voulue ; et pour savoir si la base est coherente avec ses dictionnaires ou leurs surcharges.",
       "workflow": "validate",
       "verb": "syncing",
       "is_orchestrator": false,
-      "checkpoint_count": 1,
+      "checkpoint_count": 3,
       "scripts": [
-        "parse_synchro.py"
+        "parse_synchro.py",
+        "verify_synchro.py"
       ],
       "references": [
         "synchro-prerequisites.md",
-        "synchro-report.md"
+        "synchro-report.md",
+        "verify-in-base.md"
       ],
       "related_skills": [],
       "prerequisites": [
@@ -1144,14 +1381,17 @@
     },
     "testing-erp": {
       "name": "testing-erp",
-      "description": "Interagit avec l'ERP Divalto via navigateur (Playwright MCP) pour verifier le resultat de modifications : connexion, navigation dans le menu, ouverture de zoom, consultation du zoom des zooms, verification post-compilation. A utiliser apres une compilation/synchro SQL pour tester le resultat dans l'ERP, ou de maniere autonome pour naviguer et consulter l'ERP.",
-      "summary": "Interagit avec l'ERP Divalto via navigateur (Playwright MCP) pour verifier le resultat de modifications : connexion, navigation dans le menu, ouverture de zoom, consultation du zoom des zooms, verification post-compilation",
+      "description": "Teste dans l'ERP Divalto le resultat de modifications. Client web : pilote le navigateur (Playwright MCP, installe par l'utilisateur) apres un pre-controle du service web -- connexion, navigation dans le menu, ouverture de zoom, consultation du zoom des zooms, verification post-compilation. Client natif : guide le test que fait le collaborateur. Dit ce qui n'a pas pu etre teste. A utiliser apres une compilation/synchro SQL pour tester le resultat dans l'ERP, ou de maniere autonome pour naviguer et consulter l'ERP.",
+      "summary": "Teste dans l'ERP Divalto le resultat de modifications. Client web : navigateur (Playwright MCP, installe par l'utilisateur) apres un pre-controle du service web -- connexion, navigation dans le menu, ouverture de zoom, consultation du zoom des zooms, verification post-compilation, attente d'un fichier produit par l'ERP (existence et deverrouillage). Client natif : test guide du collaborateur. Dit ce qui n'a pas pu etre teste",
       "when_to_use": "A utiliser apres une compilation/synchro SQL pour tester le resultat dans l'ERP, ou de maniere autonome pour naviguer et consulter l'ERP.",
       "workflow": "test_doc",
       "verb": "testing",
       "is_orchestrator": false,
       "checkpoint_count": 3,
-      "scripts": [],
+      "scripts": [
+        "attendre_fichiers.py",
+        "verifier_service_web.py"
+      ],
       "references": [
         "apropos-dialog.md",
         "menu-config-fields.md",
@@ -1164,25 +1404,27 @@
         "syncing-diva-sql"
       ],
       "prerequisites": [
-        "Playwright MCP (navigateur)"
+        "Playwright MCP (navigateur, client web ; installe par l'utilisateur)"
       ]
     },
     "understanding-integrator-workspace": {
       "name": "understanding-integrator-workspace",
-      "description": "Quand utiliser : en debut de toute session sur un workspace integrateur Divalto (typiquement sous l'alias harmony /specifs/<workspace>/), avant toute lecture, copie ou generation de fichier. Particulierement critique sur un poste d'integrateur ou cohabitent systematiquement plusieurs versions de l'ERP, plusieurs bases de donnees clients et plusieurs projets d'integration -- ce sont precisement les contextes ou une copie ou lecture aveugle commence sur de mauvaises bases.",
-      "summary": "Protocole de session pour un workspace integrateur : identifie le fichier implicite, resout les chemins harmony, lit les profils du .dhpt et classifie standard/specifique.",
-      "when_to_use": "En debut de toute session sur un workspace integrateur Divalto, avant toute lecture, copie ou generation de fichier qui depend de la distinction standard/specifique.",
+      "description": "Quand utiliser : en debut de toute session sur un workspace integrateur Divalto (alias harmony /specifs/{workspace}/), avant toute lecture, copie ou generation de fichier, et des qu'un autre skill a besoin du standard, du specifique, de la version ERP ou de la connexion SQL du workspace : ce skill les fournit (contrat de session). Critique sur un poste ou cohabitent plusieurs versions de l'ERP, plusieurs bases clients et plusieurs projets. Quoi faire : identifier le fichier implicite (search path), resoudre les chemins harmony via divaltopath.cfg ou fconfig, lire les profils des .dhpt, retrouver la connexion SQL (porte Harmony ODBC et porte ADO.NET, serveur\\instance compris), classifier les chemins standard / specifique avec validation du collaborateur, auditer la coherence projet / implicite (cheminbases, correctif le plus recent). Evite erreurs de version, copies aveugles de compagnons et bases mal identifiees. Registre Windows : liste blanche stricte (R-5, R-10), aucune exploration.",
+      "summary": "Protocole de session pour un workspace integrateur : identifie le fichier implicite, resout les chemins harmony, lit les profils du .dhpt, classifie standard/specifique et publie le contrat de session (standard, specifique, version ERP, connexion SQL) que lisent les autres skills.",
+      "when_to_use": "En debut de toute session sur un workspace integrateur Divalto, avant toute lecture, copie ou generation de fichier qui depend de la distinction standard/specifique, et des qu'un autre skill a besoin du standard, du specifique, de la version ERP ou de la connexion SQL du workspace.",
       "workflow": "reference",
       "verb": "understanding",
       "is_orchestrator": false,
       "checkpoint_count": 0,
       "scripts": [
         "check_workspace_coherence.py",
+        "chercher_references_serveur.py",
         "find_canonical_file.py",
         "parse_implicit.py"
       ],
       "references": [
         "classification.md",
+        "contrat-session.md",
         "harmony-paths.md",
         "implicit-file.md",
         "poste-memory-template.md",
@@ -1197,8 +1439,8 @@
     },
     "writing-diva-files": {
       "name": "writing-diva-files",
-      "description": "Ecrit et modifie les fichiers texte Divalto (.dhsp, .dhsq, .dhsd, .dhsf, .dhpt, .dhps) en garantissant l'encodage ISO-8859-1 et les fins de ligne CRLF. Detecte et corrige les fichiers corrompus (UTF-8, LF). A utiliser des qu'un fichier Divalto doit etre cree ou modifie.",
-      "summary": "Ecrit et modifie les fichiers texte Divalto (.dhsp, .dhsq, .dhsd, .dhsf, .dhpt, .dhps) en garantissant l'encodage ISO-8859-1 et les fins de ligne CRLF.",
+      "description": "Ecrit et modifie les fichiers texte Divalto (.dhsp, .dhsq, .dhsd, .dhsf, .dhsi, .dhpt, .dhps) en garantissant l'encodage ISO-8859-1 et les fins de ligne CRLF. Detecte et corrige les fichiers corrompus (UTF-8, LF). A utiliser des qu'un fichier Divalto doit etre cree ou modifie.",
+      "summary": "Ecrit et modifie les fichiers texte Divalto (.dhsp, .dhsq, .dhsd, .dhsf, .dhsi, .dhpt, .dhps) en garantissant l'encodage ISO-8859-1 et les fins de ligne CRLF.",
       "when_to_use": "A utiliser des qu'un fichier Divalto doit etre cree ou modifie.",
       "workflow": "files",
       "verb": "writing",
@@ -1207,6 +1449,8 @@
       "scripts": [
         "add_zoom_constant.py",
         "convert_file.py",
+        "extract_lines.py",
+        "move_file.py",
         "patch_file.py",
         "verify_encoding.py",
         "write_file.py"
@@ -1220,9 +1464,9 @@
     },
     "writing-isam-files": {
       "name": "writing-isam-files",
-      "description": "Ecrit, modifie et supprime des enregistrements dans les fichiers binaires ISAM Divalto (.dhfi) via DhxIsam64.dll (ctypes). Supporte insert (unitaire + batch), update (trewritelong) et delete (tdeletelong). A utiliser pour toute ecriture dans les fichiers indexes proprietaires Divalto.",
+      "description": "Ecrit, modifie et supprime des enregistrements dans les fichiers binaires ISAM Divalto (.dhfi) via DhxIsam64.dll (ctypes). Supporte insert (unitaire + batch), update partiel (seuls les champs fournis qui changent) et delete, et l'ajout ou le retrait (par son rang) d'un choix de multi-choix (XXfdmc), date comme par l'outil natif. A utiliser pour toute ecriture dans les fichiers indexes proprietaires Divalto.",
       "summary": "Ecrit, modifie et supprime des enregistrements dans les fichiers binaires ISAM Divalto (.dhfi) via DhxIsam64.dll (ctypes).",
-      "when_to_use": "A utiliser pour toute ecriture dans les fichiers indexes proprietaires Divalto.",
+      "when_to_use": "A utiliser pour toute ecriture dans les fichiers indexes proprietaires Divalto, dont la modification d'un enregistrement (update partiel) et l'ajout ou le retrait d'un choix de multi-choix.",
       "workflow": "isam",
       "verb": "writing",
       "is_orchestrator": false,
@@ -1237,6 +1481,7 @@
         "cible-overlay.md",
         "isam-api.md",
         "json-formats.md",
+        "multichoix.md",
         "xmenuf-echange-zones.md"
       ],
       "related_skills": [
@@ -1244,8 +1489,6 @@
       ],
       "prerequisites": [
         "DhxIsam64.dll (API ISAM Divalto)",
-        "Playwright MCP (navigateur)",
-        "SQL Server (base Divalto)",
         "xwin7.exe (compilateur Divalto)"
       ]
     }

@@ -8,7 +8,7 @@ la lettre `u` declenchait une **`error`** conseillant de passer l'en-tete en
 `xwin-s-projet 2.0`.
 
 Or le suffixe `u` est une **convention de nommage**, pas un marqueur. Mesure sur un
-workspace reel : `addon mercure ieu.dhpt` (ie-**u**) porte l'en-tete `xwin-projet`,
+workspace reel : `addon zz ieu.dhpt` (ie-**u**) porte l'en-tete `xwin-projet`,
 qui est **parfaitement correct**. Suivre le conseil du script transformait un projet
 standard en surcharge declaree -- un conseil activement nuisible.
 
@@ -16,7 +16,7 @@ Le constat subsiste (une divergence nom/en-tete vaut d'etre signalee) mais en
 `warning`, et sans plus rien prescrire.
 
 Lancer :
-    py .claude/skills/understanding-integrator-workspace/tests/run_all.py
+    py understanding-integrator-workspace/tests/run_all.py
 """
 import io
 import json
@@ -73,7 +73,7 @@ def main():
     try:
         # Cas mesure sur workspace reel : nom finissant par 'u' pour raison lexicale,
         # en-tete standard CORRECT.
-        racine, impl = workspace(tmp, "addon mercure ieu.dhpt", "xwin-projet        2.0")
+        racine, impl = workspace(tmp, "addon zz ieu.dhpt", "xwin-projet        2.0")
         js, _ = audit(racine, impl)
         cn = constats(js, "convention-naming")
         check("nom en 'u' + en-tete standard : le constat existe toujours",

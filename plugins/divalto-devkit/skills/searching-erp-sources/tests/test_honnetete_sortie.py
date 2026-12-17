@@ -19,10 +19,11 @@ Aucun poste Divalto requis : les cas fabriquent une arborescence de sources en
 ISO-8859-1 + CRLF dans un repertoire temporaire.
 
 Lancer :
-    py .claude/skills/searching-erp-sources/tests/run_all.py
+    py searching-erp-sources/tests/run_all.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,8 +40,9 @@ def ecrire(path, contenu):
         fh.write(contenu.replace("\r\n", "\n").replace("\n", "\r\n").encode("iso-8859-1"))
 
 
-def lance(tmp, keywords, erp_root, scope="auto", version=None, max_files="500"):
-    """Lance verify_x13.py et retourne le JSON produit."""
+def lance(tmp, keywords, erp_root, scope="auto", version=None, max_files="500", erreurs=None):
+    """Lance verify_x13.py et retourne le JSON produit (`erreurs`, une liste : y recoit la sortie
+    d'erreur)."""
     req = {"type": "ticket", "domaine_pressenti": "GT_",
            "keywords_techniques": list(keywords), "keywords_metier": []}
     cand = {"neo4j_status": "unavailable", "programs": [], "functions": []}
@@ -56,6 +58,8 @@ def lance(tmp, keywords, erp_root, scope="auto", version=None, max_files="500"):
     if version:
         cmd += ["--version", version]
     r = subprocess.run(cmd, capture_output=True)
+    if erreurs is not None:
+        erreurs.append(r.stderr.decode("utf-8", "replace"))
     out = r.stdout.decode("utf-8", "replace")
     i = out.find("{")
     return json.loads(out[i:]) if i >= 0 else {}
@@ -73,15 +77,15 @@ def main():
             fails.append(label)
 
     try:
-        # --- Decor 1 : arborescence PLATE (specifique partenaire, pas de sous-dossiers) ---
+        # --- Decor 1 : arborescence PLATE (specifique partenaire ou pack des sources livre, pas de sous-dossiers) ---
         plat = os.path.join(tmp, "specifique")
-        ecrire(os.path.join(plat, "alg_tarif.dhsp"),
+        ecrire(os.path.join(plat, "spe_tarif.dhsp"),
                "SetModuleInfo('$Id$')\nProcedure P\nBeginP\n"
                "    x = MABSENT_Truc\n    Kunde_Lire()\nEndP\n")
         ecrire(os.path.join(plat, "gtut150u.dhsp"),
                "Procedure Q\nBeginP\n    y = TABLEAU_Machin\nEndP\n")
 
-        # --- Decor 2 : arborescence du STANDARD (sous-dossiers de domaine) ---
+        # --- Decor 2 : arborescence PAR MODULE (sous-dossiers de domaine, ceux de MODULE_DIRS) ---
         std = os.path.join(tmp, "standard")
         ecrire(os.path.join(std, "Achat-Vente", "source", "Dav", "gttt100.dhsp"),
                "Procedure R\nBeginP\n    Kunde_Lire()\nEndP\n")
@@ -135,7 +139,7 @@ def main():
 
         js = lance(tmp, ["Kunde_Lire"], std, "auto")
         cad = js.get("scope", {}).get("cadrage", {})
-        check("[#329] arborescence du standard, mode auto : PAS de repli",
+        check("[#329] arborescence par module, mode auto : PAS de repli",
               cad.get("repli_sur_erp_root") is False, "cadrage=%s" % cad)
 
         # L'aide CLI annonce `auto|all|<prefix>`, mais un PREFIXE de module n'est pas
@@ -155,6 +159,14 @@ def main():
               cad.get("repli_sur_erp_root") is True
               and "prefixe de module" in (cad.get("raison_repli") or ""),
               "cadrage=%s" % cad)
+
+        # Le pack des sources livre est a plat (mesure sur X.13 p223a : 8 040 de ses 8 075 sources a
+        # la racine) : la raison ne range pas une racine plate dans le seul specifique partenaire.
+        for mode in ("auto", "GT_"):
+            js = lance(tmp, ["Kunde_Lire"], plat, mode)
+            raison = js.get("scope", {}).get("cadrage", {}).get("raison_repli") or ""
+            check("[pack plat] repli en %s : la raison nomme le pack des sources livre" % mode,
+                  "pack des sources livre" in raison, "raison=%r" % raison)
 
         # ============ version : declaree, jamais affirmee ============
         js = lance(tmp, ["Kunde_Lire"], plat, "all", version="X.12")
@@ -182,6 +194,35 @@ def main():
         check("[compteurs] `files_examined` reste un compteur de FICHIERS distinct",
               isinstance(s.get("files_examined"), int),
               "files_examined=%r" % s.get("files_examined"))
+
+        # La commande prescrite par la page couvre le pack livre, a plat (8 075 sources sur X.13
+        # p223a) : prescrite a 20, elle n'en lisait que les 20 premiers pour chaque recherche.
+        page = open(os.path.join(HERE, "..", "SKILL.md"), encoding="utf-8").read()
+        blocs = page.split("```")[1::2]
+        bornes = [int(n) for b in blocs for n in re.findall(r"--max-files\s+(\d+)", b)]
+        check("[bornes] la commande de SKILL.md lit tout le pack : --max-files >= 8075",
+              bornes and min(bornes) >= 8075, "--max-files prescrits : %r" % bornes)
+
+        # ============ compteurs : ce qui a ete lu, et l'echantillon ============
+        # `files_examined` ne comptait que les programmes candidats trouves : en recherche
+        # directe (graphe absent), il valait 0 a cote de `budget_fichiers_atteint: ["standard"]`,
+        # alors que la recherche avait lu `--max-files` sources. Decor plat : 2 sources.
+        check("[compteurs] budget non atteint : les 2 sources lus sont comptes, par origine",
+              s.get("files_examined") == 2 and s.get("fichiers_lus") == {"standard": 2}
+              and not s.get("budget_fichiers_atteint"),
+              "files_examined=%r fichiers_lus=%r budget=%r" % (
+                  s.get("files_examined"), s.get("fichiers_lus"), s.get("budget_fichiers_atteint")))
+        err = []
+        js = lance(tmp, ["Kunde_Lire"], plat, "all", max_files="1", erreurs=err)
+        s = js.get("scope", {})
+        check("[compteurs] budget atteint : `files_examined` dit le fichier lu (1), pas 0",
+              s.get("files_examined") == 1 and s.get("fichiers_lus") == {"standard": 1}
+              and s.get("budget_fichiers_atteint") == ["standard"],
+              "files_examined=%r fichiers_lus=%r budget=%r" % (
+                  s.get("files_examined"), s.get("fichiers_lus"), s.get("budget_fichiers_atteint")))
+        check("[compteurs] budget atteint : la sortie d'erreur dit que ce n'est qu'un echantillon",
+              "echantillon" in err[0] and "standard : 1 source(s) lu(s)" in err[0],
+              "stderr=%r" % err[0][-300:])
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

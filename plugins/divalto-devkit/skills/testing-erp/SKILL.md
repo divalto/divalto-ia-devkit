@@ -1,9 +1,11 @@
 ---
 name: testing-erp
 description: >
-  Interagit avec l'ERP Divalto via navigateur (Playwright MCP) pour verifier
-  le resultat de modifications : connexion, navigation dans le menu, ouverture
-  de zoom, consultation du zoom des zooms, verification post-compilation.
+  Teste dans l'ERP Divalto le resultat de modifications. Client web : pilote le
+  navigateur (Playwright MCP, installe par l'utilisateur) apres un pre-controle du
+  service web -- connexion, navigation dans le menu, ouverture de zoom, consultation
+  du zoom des zooms, verification post-compilation. Client natif : guide le test que
+  fait le collaborateur. Dit ce qui n'a pas pu etre teste.
   A utiliser apres une compilation/synchro SQL pour tester le resultat dans l'ERP,
   ou de maniere autonome pour naviguer et consulter l'ERP.
 ---
@@ -22,17 +24,79 @@ description: >
 8. Zoom des zooms (N4)
 9. Configuration du menu (N5)
 10. Gestion de la session (N7)
-11. References
+11. Fichier produit par l'ERP : attendre qu'il soit libere (N8)
+12. References
 
 ---
 
 ## 1. Prerequis
 
-- **Playwright MCP** configure dans `.mcp.json` et charge au demarrage de la session
-- ERP Divalto en cours d'execution sur `http://localhost:8080/LCWeb`
 - Pour N6 (verification post-compilation) : compilation 0 erreur et synchro SQL terminee
+- Client web : les outils Playwright presents et le service web qui repond (ci-dessous)
 
-Si les outils `browser_*` ne sont pas disponibles, redemarrer la session Claude Code.
+### Avant tout : dans quel client le collaborateur teste-t-il ?
+
+Quand la demande est de **tester** une modification sans dire ou, **le demander** avant toute
+action : client web (Claude pilote le navigateur) ou client natif (l'application Divalto
+installee sur le poste). Ne pas le deviner : une session web peut etre ouverte alors que le
+collaborateur teste dans le client natif (#675). Une demande qui charge Claude de se connecter
+ou de naviguer dans l'ERP vaut client web.
+
+- **Client web** : les deux controles ci-dessous, puis la connexion (section 3).
+- **Client natif** : Claude ne le pilote pas, et n'ouvre **aucun** navigateur. Il remet au
+  collaborateur ce qu'il faut ouvrir et verifier (CP2, CP3), puis consigne ce que le
+  collaborateur observe. Les ecrans decrits ici sont ceux du client web ; qu'ils soient
+  identiques dans le client natif n'est pas verifie. **Apres une recompilation : fermer et
+  relancer le client natif** avant de tester -- c'est le plus sur, il peut garder des objets
+  en memoire.
+
+### Client web : les outils Playwright
+
+Preconise : **Playwright MCP**, que l'utilisateur installe lui-meme -- le plugin ne le livre
+pas. Ce skill emploie huit outils : `browser_navigate`, `browser_snapshot`, `browser_click`,
+`browser_type`, `browser_tabs`, `browser_press_key`, `browser_take_screenshot`,
+`browser_close`. Verifier qu'ils sont **tous** dans la liste des outils de la session, outils
+differes compris (nom seul, schema a charger), reconnus a la **fin** de leur nom : le prefixe
+varie d'une installation a l'autre. Un autre outil dont le nom commence par `browser_` ne
+compte pas -- une extension de navigateur peut exposer `browser_batch` sans aucun des huit.
+
+**S'il en manque : le signaler** au collaborateur -- outils Playwright absents, test dans le
+client web impossible dans cette session, Playwright MCP a installer de son cote -- et
+s'arreter la.
+
+### Client web : le service repond-il ?
+
+Avant d'ouvrir le navigateur, une requete GET, sans identifiant ni proxy :
+
+```
+py testing-erp/scripts/verifier_service_web.py [--url <url du client leger Web>]
+```
+
+- Exit 0 (`repond`) : derouler la connexion (section 3).
+- Exit 1 : **ne pas ouvrir le navigateur.** Presenter `verdict`, `cause` et `geste`. Seule
+  exception : `authentification`, ci-dessous.
+  - `injoignable` ou `introuvable` sur l'adresse par defaut (`url_par_defaut: true`) : le
+    port 8080 et l'application `LCWeb` sont les valeurs que propose l'installateur, un poste
+    peut en avoir d'autres -- **demander l'URL** au collaborateur et relancer avec `--url`.
+  - `authentification` : le serveur exige une authentification HTTP avant la page de
+    connexion de l'ERP. Or la connexion normale passe par cette page, ou le collaborateur
+    saisit son compte Windows (section 3) --
+    demander au collaborateur ce que son navigateur affiche a cette adresse ; s'il y voit la
+    page de connexion de l'ERP, derouler la connexion. Non verifie : que le navigateur pilote
+    negocie cette authentification comme le sien.
+  - Les autres cas (`application_iis`, `redirection`, `certificat`, `refuse`,
+    `erreur_serveur`, ou l'URL du collaborateur qui ne repond pas) relevent du
+    **deploiement** du client leger Web, hors perimetre (voir « Ce qui n'est PAS du ressort
+    de ce skill », section 3).
+
+### Ce qui ne remplace pas le test
+
+Sans test dans l'ERP, le programme **n'est pas verifie**. Ni la compilation sans erreur, ni
+le lint, ni une requete sur la base ne le remplacent : une requete sur la base verifie qu'une
+synchro s'est bien passee (skill `syncing-diva-sql`), pas un programme. Quand le test n'a pas
+pu se faire -- outils absents, service web en erreur, pas de retour du collaborateur dans le
+client natif -- le dire au compte rendu : **programme non teste**, la recette revient au
+collaborateur.
 
 ---
 
@@ -52,12 +116,12 @@ Si les outils `browser_*` ne sont pas disponibles, redemarrer la session Claude 
 
 ### Workflow
 
-1. `browser_navigate` vers `http://localhost:8080/LCWeb`
+1. `browser_navigate` vers `http://localhost:8080/LCWeb` (ou l'URL que le pre-controle a validee, section 1)
 2. `browser_snapshot` -- verifier la presence de la page de login (champs Identifiant, Mot de passe, Profil)
 3. **Si le formulaire n'apparait pas** (shell infinity charge, mais ni Identifiant ni Mot de passe) :
-   naviguer **explicitement** sur `http://localhost:8080/LCWeb/login/login.aspx`, puis refaire un
-   `browser_snapshot`. Voir « Le formulaire n'apparait pas » ci-dessous.
-4. **Demander a l'utilisateur** de saisir ses identifiants et de choisir le profil (ex: X13)
+   naviguer **explicitement** sur `http://localhost:8080/LCWeb/login/login.aspx` (ou
+   `<URL validee>/login/login.aspx`), puis refaire un `browser_snapshot`. Voir « Le formulaire n'apparait pas » ci-dessous.
+4. **Demander a l'utilisateur** de saisir ses identifiants -- ceux de son compte Windows : la connexion ERP s'appuie dessus -- et de choisir le profil (ex: X13)
 5. Attendre la confirmation de l'utilisateur
 6. `browser_snapshot` -- rafraichir les refs (invalidees apres la saisie utilisateur)
 7. `browser_click` sur le bouton "Se connecter"
@@ -65,32 +129,35 @@ Si les outils `browser_*` ne sont pas disponibles, redemarrer la session Claude 
 
 ### Le formulaire n'apparait pas
 
-Vecu sur une premiere mise en service : le shell ASP.NET s'affiche, **le moteur Diva ne demarre
-pas**, et le journal repete `Erreur fonction LogonUser sur le compte . | GetLastError=87`.
+Le formulaire de login est la page `/LCWeb/login/login.aspx`, et `/LCWeb` y **redirige** de
+lui-meme : mesure sur une installation qui repond, `GET /LCWeb` rend une redirection (302) vers
+`/LCWeb/login/login.aspx?ReturnUrl=%2fLCWeb`, page qui porte les champs Identifiant et mot de
+passe. L'URL de depart reste donc `/LCWeb` ; si le
+formulaire manque malgre tout, y naviguer explicitement (etape 3) est un **repli**.
 
-**C'est la page de login qui alimente le `LogonUser`** -- pas un fichier de configuration.
-Naviguer explicitement sur `/LCWeb/login/login.aspx` a suffi a obtenir le vrai formulaire, et
-`xrtdiva.exe` a demarre sous le bon compte Windows des la saisie faite.
+**C'est ce formulaire qui fournit le compte Windows au moteur.** En client leger Web, `xrtdiva`
+est lance par le service `DhsDivaAgent`, qui fait une authentification Windows avec le code
+utilisateur et le mot de passe saisis (documentation Harmony, page « Identification en mode
+client leger Web »).
 
-> **Ne PAS partir sur `utilisateurHtml5.txt`.** Ce fichier (`C:\Divalto\sys\`) appartient aux
-> pages generiques ; **le portail infinity l'ignore**. Le remede a ete cherche de ce cote pendant
-> trois sessions avant que la page de login ne resolve le probleme. Le creer ne sert a rien ici,
-> et il contiendrait un mot de passe en clair.
-
-**Non verifie** : on ne sait pas si `/LCWeb` **redirige** de lui-meme vers `login.aspx` sur une
-installation saine. L'observation ci-dessus vient d'une install en cours de mise en service.
-D'ou la forme retenue -- un **repli** quand le formulaire manque, et non un changement d'URL de
-depart.
+> **Ne PAS creer `utilisateurHtml5.txt` pour le portail.** La meme page decrit ce fichier
+> (`/divalto/sys/`), qui stocke ces identifiants, mot de passe compris, en clair, et ajoute :
+> « Ce fonctionnement n'est valable que pour les programmes lances depuis XWIN ».
 
 **Ce qui n'est PAS du ressort de ce skill** : si la page ne repond pas du tout, ou renvoie une
 erreur de configuration serveur (`MachineToApplication`), c'est le **deploiement** qui est en
 cause -- repertoire virtuel non converti en application IIS, pool arrete, compte de service.
 Ces gestes demandent une elevation et se font cote serveur, pas depuis une session Claude.
+La documentation Harmony les decrit (page « Installation automatisee du serveur de clients
+legers Web ») : l'installateur `xLcwebInstall.dhop` (menu Harmony, « Parametrage : Installation
+serveur client leger Web »), lance avec les droits d'administrateur, cree l'application IIS et
+fixe le port et le nom d'application.
 
 ### Validation page d'accueil
 
 Apres connexion reussie :
-- Titre : `Divalto infinity - Papyrus (vX.12)`
+- Titre : `Divalto infinity - {Dossier} (vX.13)` en X.13 -- `{Dossier}` est le nom du dossier ouvert
+  (`Papyrus` sur le dossier de demonstration) ; la version affichee suit celle de l'ERP
 - Menu lateral gauche visible (section "Favoris")
 - Barre d'outils en haut droite (Autres actions, Aide, Zoom, Imprimante)
 
@@ -146,7 +213,7 @@ Apres ouverture depuis le menu (N2), le zoom s'affiche dans un nouvel onglet.
 
 ### Identification
 
-- **Titre de page** : `{Entite} - Papyrus (vX.12) - {Mode} - {Ref} {Designation}`
+- **Titre de page** : `{Entite} - {Dossier} (vX.13) - {Mode} - {Ref} {Designation}` (deduit du titre de la page d'accueil X.13, non verifie)
   - Mode : Consultation, Modification, Creation
 - `browser_snapshot` pour lire la structure
 
@@ -174,7 +241,7 @@ Pour les patterns de lecture detailles : voir [reference/zoom-patterns.md](refer
 
 - Compilation terminee avec 0 erreur (skill `compiling-diva-projects`)
 - Synchro SQL terminee (skill `syncing-diva-sql`)
-- Si l'ERP etait ouvert avant la recompilation : le fermer (`browser_close`) et se reconnecter (les objets compiles sont charges au demarrage de session)
+- Si l'ERP etait ouvert avant la recompilation : le fermer (`browser_close`) et se reconnecter (les objets compiles sont charges au demarrage de session) ; dans le client natif, le collaborateur le ferme et le relance (section 1)
 
 ### Workflow
 
@@ -188,7 +255,7 @@ Si l'ERP est ouvert et pas de recompilation entre-temps : reutiliser la session.
 
 Option A -- **Via le menu** (N2) : naviguer dans l'arborescence jusqu'a l'entree du zoom. Verifier que l'entree est presente a l'emplacement prevu (module > sous-menu).
 
-Option B -- **Via le zoom des zooms** (N4, section 7) : rechercher par numero de zoom. Utile si l'entree menu n'est pas encore creee.
+Option B -- **Via le zoom des zooms** (N4, section 8) : rechercher par numero de zoom. Utile si l'entree menu n'est pas encore creee.
 
 **Etape 3 -- Verifier le zoom**
 
@@ -206,7 +273,7 @@ Si un element ne correspond pas aux attentes, prendre un `browser_take_screensho
 
 **Etape 4 -- Verification menu (optionnel)**
 
-Verifier que l'entree est presente dans le menu au bon emplacement. Clic droit > "Modifier via F4" pour confirmer le numero de zoom et le regroupement (voir section 8, N5).
+Verifier que l'entree est presente dans le menu au bon emplacement. Clic droit > "Modifier via F4" pour confirmer le numero de zoom et le regroupement (voir section 9, N5).
 
 > **CHECKPOINT CP2 -- Verification post-compilation**
 > Presenter au collaborateur :
@@ -334,7 +401,71 @@ Procedure : `browser_close` ferme tous les onglets. A la prochaine operation, re
 
 ---
 
-## 11. References
+## 11. Fichier produit par l'ERP : attendre qu'il soit libere (N8)
+
+**Quand** : un controle porte sur un fichier que l'ERP **produit** -- export CSV, fichier
+d'echange -- pendant ou juste apres le traitement qui l'ecrit.
+
+**Le piege (#913).** Un programme DIVA peut ouvrir le fichier qu'il ecrit en acces
+exclusif (`WinCreateFile(..., GENERIC_WRITE, 0, ...)` : le `0` est le mode de partage).
+Tant qu'il ne l'a pas ferme, aucun autre processus ne peut le lire : `PermissionError:
+[Errno 13] Permission denied`. Il n'y a donc **pas de controle anticipe** possible sur un
+fichier en cours d'ecriture. Et **compter les fichiers ne suffit pas** : le dernier existe
+deja alors qu'il est encore verrouille.
+
+**Le second piege : un fichier deja la n'est pas le bon.** Le dossier de sortie garde
+ceux du traitement precedent, sous les memes noms. Sans instant de reference, un fichier
+laisse par un traitement precedent est declare pret aussitot -- l'attente rend la main en
+0 seconde, sur les anciennes donnees. `--depuis` donne cet instant : un fichier ne compte
+que s'il a ete ecrit apres.
+
+**La procedure** : avant toute lecture, attendre sur **existence et deverrouillage** de
+chaque fichier attendu -- pas sur l'un des deux -- en donnant l'instant a partir duquel
+le fichier doit avoir ete ecrit.
+
+```
+py testing-erp/scripts/attendre_fichiers.py --dossier <dossier_de_sortie> \
+    --motif "<motif, ex. liste_*.csv>" --nombre <N> \
+    --depuis maintenant [--delai 900] [--intervalle 2]
+py testing-erp/scripts/attendre_fichiers.py --fichier <chemin> [--fichier <chemin> ...] \
+    --depuis "AAAA-MM-JJTHH:MM"
+```
+
+- Pret = le fichier existe, une ouverture en lecture suivie de la lecture d'un octet
+  reussit, **et** il a ete ecrit apres l'instant donne. Un fichier vide mais libere est
+  pret (`octets: 0`) : le verrou est le signal, pas la taille.
+- `--depuis maintenant` = l'instant du lancement : a lancer **avant** de declencher le
+  traitement dans l'ERP (en tache de fond), sinon donner l'horodatage du declenchement.
+- Exit 0 : tous prets. Exit 1 : delai depasse, avec la liste des `manquants`, des
+  `verrouilles` et des `perimes` (presents, mais ecrits avant l'instant de reference ;
+  en mode `--dossier` ils ne bloquent pas, ils ne comptent simplement pas dans `trouves`).
+  Pour un traitement long (plusieurs minutes), lancer l'attente en tache de fond et ne
+  lire les fichiers qu'apres son exit 0.
+- Sans `--depuis`, rien n'est faux, mais rien n'est promis non plus : la sortie porte
+  `fraicheur.exigee: false` et le dit.
+- Le dire dans la procedure de test remise au collaborateur : un fichier produit par
+  l'ERP se verifie **apres** sa liberation, jamais en cours d'ecriture.
+
+**Mesure et limites.**
+- **Mesure** : la semantique Windows du mode de partage 0 -- un fichier ouvert ainsi
+  existe, et un autre processus echoue a l'ouvrir avec `Errno 13`. Reproduit hors ligne
+  par `CreateFileW` dans `tests/test_attente_fichiers.py` (cas 1), qui rejoue aussi le
+  verrou relache pendant l'attente, et le fichier d'un traitement precedent (cas 8 a 11).
+- **Non verifie** : que tout programme DIVA qui ecrit un fichier l'ouvre ainsi.
+  Et un programme qui
+  fermerait puis rouvrirait son fichier en cours de traitement (non observe) paraitrait
+  libre entre deux ecritures : l'attente rendrait la main trop tot, `--depuis` n'y change
+  rien (le fichier est alors frais **et** libre).
+- **Limite de l'horodatage** : la date d'un fichier vient de l'**horloge** de la machine
+  qui l'a ecrit. Sur un partage reseau desynchronise du poste qui attend, un fichier neuf
+  peut paraitre ancien (attente inutile jusqu'au delai) ou l'inverse. Ecart non mesure :
+  en cas de doute, vider le dossier de sortie avant de lancer le traitement.
+- **Le mode dossier n'interdit pas le surplus** : `--nombre N` attend **au moins** N
+  fichiers frais ; `trouves` dit combien ont ete comptes.
+
+---
+
+## 12. References
 
 ### Fichiers de reference du skill
 - [reference/menu-structure.md](reference/menu-structure.md) -- graphe de regroupements, Zoom/Programme/Page, modules

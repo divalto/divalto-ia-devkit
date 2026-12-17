@@ -18,8 +18,8 @@ Comment chaque detecteur confronte le livrable de documentation aux sources de v
 | Categorie | Source confrontee | Mode de confrontation |
 |-----------|-------------------|------------------------|
 | E1 | Livrable lui-meme (auto-verification) | Regex sur les YAML d'entite |
-| E2 | Sources X.13 autour des citations | Extraction contexte 20 lignes + jugement LLM |
-| E3 | Dictionnaires `.dhsd`, masques `.dhsf`, schema SQL | Re-parsing complet + diff structurel |
+| E2 | Sources du standard autour des citations | Extraction contexte 20 lignes + jugement LLM |
+| E3 | Dictionnaires `.dhsd` (champs et index de la table) | Re-parsing + diff des noms |
 | E4 | Taxonomie des suffixes + table des prefixes de domaine, **livrees** | 2 heuristiques regex (voir referentiel-e4.md) |
 
 Principe commun : **chaque detection doit etre ancree**. Un item remonte porte systematiquement :
@@ -49,10 +49,10 @@ Pour chaque entite :
 ### Regex de citation
 
 ```
-([A-Za-z0-9_./\\-]+\.(dhsp|dhsq|dhsd|dhsf|dhop|sql|dll|py|js)):(\d+)
+([A-Za-z0-9_./\\-]+\.(dhsp|dhsq|dhsd|dhsf|dhop|sql|dll|md|py|js)):(\d+)
 ```
 
-Note : les citations vers `docs/*.md` sont aussi acceptees (via extension `.md`), meme si moins frequentes dans un livrable de documentation.
+Note : les citations vers un fichier `.md` sont aussi acceptees, meme si moins frequentes dans un livrable de documentation.
 
 ### Limites
 
@@ -72,7 +72,7 @@ Note : les citations vers `docs/*.md` sont aussi acceptees (via extension `.md`)
 
 Etape A (deterministe, `prepare_misalign_batch.py`) :
 1. Pour chaque affirmation sourcee (champ avec au moins une citation `fichier:ligne` valide) :
-   1. Resoudre le chemin absolu vers `{CHEMIN_ERP_STANDARD}/<relatif>.<ext>`
+   1. Resoudre le chemin absolu de `<relatif>.<ext>` : premiere copie trouvee dans les lignes de `{CHEMIN_ERP_STANDARD}` (R-13 de `understanding-integrator-workspace`)
    2. Si le fichier n'existe pas : marquer l'entree comme `context_error: "source_not_found"`, continuer (l'item sera reporte en E2 avec severite `info` -- pas une erreur E1 puisque le format etait correct)
    3. Sinon extraire les 20 lignes centrees sur la ligne citee
 2. Produire un batch JSON : une entree par paire {narratif, citation, context_source}.
@@ -106,31 +106,49 @@ Pour chaque entite (batch groupe par entite) :
 
 - IR du livrable
 - Chemin `{CHEMIN_ERP_STANDARD}`
-- Chemin `{CHEMIN_SCHEMA_SQL}`
 
 ### Algorithme
 
-Pour chaque entite :
-1. **Champs** : re-parser le dictionnaire `.dhsd` de l'entite via `_dhsd_parser.py`. Extraire la liste des champs `{nom, nature, position, taille}`. Diff avec `entity.technical.fields[]`.
-2. **Indexes** : meme `.dhsd`, section `[INDEX]`. Extraire `{nom, champs}`. Diff avec `entity.technical.indexes[]`.
-3. **Masques** : `_dhsf_parser.py` sur les `.dhsf` references dans l'entite. Extraire zooms `f8`, onglets. Diff avec `entity.schema.zooms[]` (si present dans le schema).
-4. **Relations FK** : lecture du schema SQL JSON. Extraire les FK pour la table primaire de l'entite. Diff avec `relation/*.yaml` dont `source == entity`.
+Pour chaque entite, le dictionnaire `.dhsd` est celui que declare `technical.dictionary_source`, sinon `Gtt<code>.dhsd` ou `<code>dd.dhsd` sous `{CHEMIN_ERP_STANDARD}` ; la table est `schema.primary_table`, cherchee sans tenir compte de la casse.
+1. **Champs** : re-parser le dictionnaire `.dhsd` de l'entite via `_dhsd_parser.py`. Extraire la liste des champs `{nom, position}` du `[CHAMPS]` de la table. Diff des noms avec `entity.technical.fields[]`.
+   - Une fenetre `TableInsere=<table>,<position>,...` insere les champs d'une autre table : ils sont lus dans la table inseree (meme dictionnaire, casse ignoree, ses propres fenetres comprises) et confrontes comme les autres. Leur `excerpt_source` cite le chemin tel que la fenetre l'ecrit : pour `TmpBf`, dont la fenetre s'ecrit `TableInsere=bf`, une colonne `PINO` absente donne `TableInsere=bf -> [CHAMPS] Nom=FullPino... (colonne PiNo)`. Mesure sur les 27 dictionnaires du standard X.13 : 635 fenetres dans 634 tables, toutes resolues dans leur dictionnaire, 39 064 noms de champs ajoutes. Sur `TmpBf` a `TmpBl`, tables a fenetre presentes en base, les noms communs avec les colonnes SQL passent de 36 a 339.
+   - Une fenetre dont la table est absente du dictionnaire, ou qui reboucle, remonte en `info` : ses champs ne sont pas confrontes.
+   - Les membres d'une `[UNION]` de table ne sont pas confrontes (voir Limites). Le parseur les rend a leur position absolue (debut de l'union + position relative - 1 ; au standard X.13, les membres des 10 unions sont tous en position relative 1).
+   - Une table sans `[CHAMPS]` (3 au standard X.13) ne declare aucun champ : le relecteur ne lui prete pas ceux de la table suivante.
+2. **Indexes** : meme `.dhsd`. Un `[INDEX]` ne nomme pas sa table ; le lien est la table `[INDEXL]`, une ligne `Nom=<fichier>,<table>,<index>,0` par index. Extraire les noms d'index de la table. Diff avec `entity.technical.indexes[]`. Mesure sur le standard X.13 : 2 996 lignes `[INDEXL]`, toutes a 4 valeurs ; 1 353 tables ont au moins un index.
+
+Les zooms (`.dhsf`) et les relations FK ne sont pas confrontes.
 
 Pour chaque element present en source mais pas en livrable :
-- Chercher une justification dans `meta.a_verifier` (matching sur le nom de l'element)
+- Chercher une justification dans `meta.a_verifier` (le texte d'un item cite le nom de l'element en mot entier, casse ignoree)
 - Si trouve : ignorer (le producteur a reconnu l'incertitude)
 - Sinon : remonter en E3 erreur
 
 ### Regles de matching
 
-- Comparaison insensible a la casse sur les noms de champ
-- Tolerance sur les prefixes : `CLI.DateDernierAchat` en source matche `DateDernierAchat` en livrable (le prefixe d'entite est implicite cote livrable)
-- Les champs du socle audit canonique (`Ce1`, `Dos`, `UserCr`, `UserMo`, `UserCrDh`, `UserMoDh`, `Filler`, `U-field`) ne sont pas reportes si absents : ils sont typiquement resumes dans `technical.audit_fields` plutot qu'enumeres dans `technical.fields`. Si `audit_fields: true` dans le livrable, on considere ces champs couverts.
+- Comparaison insensible a la casse sur les noms de table, de champ et d'index : un livrable de `documenting-erp` porte les noms SQL, en majuscules (`TMPBF`, `NOTEOLD`, `INDEX_A`), le dictionnaire les noms Divalto (`TmpBf`, `NoteOld`, `Index_A`). Au standard X.13, 982 des 1 247 tables du dictionnaire presentes en base ne s'ecrivent pas en majuscules.
+- Un champ est confronte sous les noms de colonne que la base lui donne ; il est couvert si le livrable porte son nom ou toutes ses colonnes. Regle mesuree sur le standard X.13 contre sa base :
+  - un regroupement `[CHAMPR]` dont le 4e indicateur de `Flags=` vaut `o` devient les colonnes de ses membres (`FullPino` -> `PrefPiNo`, `PiNo`) ; a `n`, il reste une colonne (`ExoDDt`, `UserCrDh`) ;
+  - un tableau devient une colonne par element, suffixee `_0001`..., `_00010001` pour deux dimensions (`Dim`, `Nature=8,3*3` -> `Dim_0001` a `Dim_0003`) ; un regroupement eclate le porte sur ses membres (`CoeMtTb` -> `CoeMt_0001`...) ;
+  - une `[UNION]` dans un regroupement ne donne que son premier membre (`Rib` oui, `BBAN` non).
+- La zone `U<table>` et le bourrage `Filler` ne sont jamais reportes : aucune colonne de la base ne porte ces noms.
+- Les champs du socle audit canonique (`Ce`, `Ce1` a `Ce9`, `CeA` a `CeC`, `Dos`, `UserCr`, `UserMo`, `UserCrDh`, `UserMoDh`, `UserCrDt`, `UserMoDt`, `UserTrace`) ne sont pas reportes si absents, des que le livrable remplit `technical.audit_fields` : ils y sont resumes plutot qu'enumeres dans `technical.fields`.
+- Une omission est justifiee par un item `meta.a_verifier` qui cite le nom en mot entier : « processes » ne justifie pas `Process`.
+
+### Mesure contre la base
+
+Livrable miroir de la base X.13 de reference (colonnes et index SQL, `audit_fields` calcule comme `documenting-erp`), sur les 1 246 couples (dictionnaire, table) presents en base (`a5dd:Calendrier` ecarte : la table `CALENDRIER` de la base est un homonyme sans colonne commune) :
+- 1 238 couples sortent sans aucune omission de champ ;
+- 32 551 des 32 602 colonnes hors socle audit sont signalees si on les retire du livrable.
 
 ### Limites
 
-- **Faux positifs possibles** sur les champs heritages ou les champs `Filler` ajoutes ad hoc. Couvert par la regle d'exclusion des champs audit canoniques.
-- **Surcharge par OverWrittenBy** : si un module surcharge une structure, le parseur de base voit les deux declarations. Regle : la plus recente (derniere declaration avec `OverWrittenBy`) prime. Cas rare sur `.dhsd`, plus frequent sur `.dhsq`/`.dhsp`.
+Ce qu'E3 ne voit pas, ou voit a tort, mesure sur la meme base :
+- **Membres d'une `[UNION]` de table** : non confrontes. La base n'en garde pas toujours une colonne (`PPtCatDet` : `Categorie` oui, `ContratTyp` non). Une colonne qui en vient n'est pas signalee si elle manque.
+- **Colonnes que le dictionnaire ne declare pas** (colonnes ajoutees en base) : jamais signalees, E3 part du dictionnaire.
+- **Champs du dictionnaire absents de la base** : signales sur un livrable tire de la base. Mesure : 8 couples (`mofdd:Tva` et 7 tables de `pvfdd`).
+- **Index** : 114 index declares dans `[INDEXL]` (34 tables) n'ont pas d'index de ce nom en base (`CLI` : `Index_A` et `Index_D`). Un livrable tire de la base les omet et E3 les signale.
+- **Table homonyme** : une table de la base peut porter le nom d'une table du dictionnaire sans etre la meme. `a5dd:Calendrier` et la table `CALENDRIER` de la base (calendrier decisionnel) n'ont aucune colonne commune : une entite `CALENDRIER` tiree de la base recoit 55 fausses omissions.
 
 ---
 

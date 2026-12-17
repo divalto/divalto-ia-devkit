@@ -114,11 +114,13 @@ Un scheduler est **actif** ssi les **quatre** conditions sont remplies :
 - `DayWeek` non vide — jours de semaine, **0-based, 0 = dimanche … 6 = samedi**, `;`-joint (ex tous les jours : `"0;1;2;3;4;5;6"`)
 - `DayMonth` non vide — jours du mois `"01".."31"`, `;`-joint
 - `Month` non vide — mois `"01".."12"`, `;`-joint
-- **une heure** : soit `FixedSchedules` (liste `HH:mm` `;`-jointe), soit un intervalle valide (`StartInterval` + `EndInterval` + `IntervalDuration` > 0).
+- **une heure valide** (`HH:mm` au pas de 5 minutes, voir plus bas) : soit `FixedSchedules` (liste `HH:mm` `;`-jointe), soit un intervalle valide (`StartInterval` + `EndInterval` + `IntervalDuration` > 0).
 
 Si l'une des trois listes de dates est vide → **inactif**, même avec une heure. Un scheduler qui ne doit pas encore tourner : laisse une liste vide.
 
-Contraintes de saisie : `FixedSchedules` **ne peut pas contenir `00:00`** (rejeté à l'enregistrement) ; `IntervalDuration` doit être **≥ 5** minutes quand il est posé. Pour un top de minuit, préfère un intervalle ou une heure ≠ `00:00`. *(Des définitions héritées peuvent encore contenir `00:00` ; ne le reproduis pas sur une création.)*
+Contraintes de saisie : `FixedSchedules` **ne peut pas contenir `00:00`** (rejeté à l'enregistrement) ; `IntervalDuration`, quand il est posé, doit valoir **une des valeurs 5, 10, … 50 ou 60** (la liste du Studio 4S, sans 55) : le Studio 4S remet toute autre valeur à 5 quand on y applique le planificateur. *(Des définitions héritées peuvent encore contenir `00:00` ; ne le reproduis pas sur une création.)*
+
+Les heures (`FixedSchedules`, `StartInterval`, `EndInterval`) sont des `HH:mm` **au pas de 5 minutes** (`08:05`, pas `08:07`) ; pour « minuit », propose `00:05`.
 
 > **`Autostart` ≠ activation.** `Autostart` est le *déclencheur d'exécution* runtime, pas la planification. Le laisser à `false` par défaut ; l'activation dépend uniquement des 4 conditions ci-dessus.
 

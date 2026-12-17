@@ -1,5 +1,5 @@
 {
-    "Fichier": "{CHEMIN_FICHIERS}/g3f.dhfi",
+    "Fichier": "<arborescence specifique ({CHEMIN_SPECIFIQUE})>/g3fu.dhfi",
     "Structure": "structure_xmenuf_m2.json",
     "Donnees": {
         "Ce": "2",
@@ -8,8 +8,8 @@
         "Lib": "Claude test entry -- insert",
         "TypeChain": "3",
         "Enchain": "09000",
-        "ChoixActif": "1",
-        "ChoixVisible": "1",
+        "ChoixActif": "2",
+        "ChoixVisible": "2",
         "ProduitNo": "0",
         "EnrNo": "999901"
     }

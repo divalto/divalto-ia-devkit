@@ -165,7 +165,7 @@ Permet d'empiler des cadres pleins de tailles differentes (effet visuel "carte")
 
 ## Pilotage dynamique
 
-~58% des cadres ont un `noms=` declare (plus eleve que groupbox a 16%). Usages typiques :
+~65 % des cadres ont un `noms=` declare (1 687 sur 2 579 au standard X.13 ; groupbox : 6 %). Usages typiques :
 
 - **Placeholder invisible** : cadre `epaisseur=0 + couleurfond=TRANS + noms="..."` pour marquer une zone ciblable runtime (ex: `sfkpositionleft`)
 - **Separateur conditionnel** : cadre `couleurcadre=TRAIT_SIMPLE (blanc) + noms="..."` qui change de couleur visible au runtime selon le contexte metier (ex: `etbc3`)

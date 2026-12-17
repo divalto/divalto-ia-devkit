@@ -1,0 +1,26 @@
+;*
+;*	{{ Description }}
+;*
+<RecordSql Name={{ Nom }} Comment="{{ Description }}">
+{%- if dossier %}
+Public Record A5DD.dhsd		MZ
+{%- endif %}
+<SELECT>
+	{{ expression }} as {{ Alias }}{{ type_decl }}
+<FROM Insert=No Update=No Delete=No>
+	{{ TableSQL }}
+<WHERE>
+{%- if dossier %}
+	{{ TableSQL }}.Dos = MZ.Dos
+{%- else %}
+	; Pas de MZ.Dos : {{ raison }}
+{%- endif %}
+{%- if borne %}
+
+	Case Inf_{{ Champ }}({{ borne }} borne)
+		{{ TableSQL }}.{{ Champ }} <= borne
+{%- endif %}
+{%- if groupby %}
+<GroupBy>
+	{{ TableSQL }}.{{ groupby }}
+{%- endif %}

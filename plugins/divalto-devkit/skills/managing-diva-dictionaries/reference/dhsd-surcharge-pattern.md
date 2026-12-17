@@ -23,8 +23,8 @@ La surcharge `.dhsd` permet d'**ajouter des champs custom** sur une table du sta
 
 Cas typiques :
 
-- Ajouter un flag metier sur une table (ex: `miRajoutFl` sur `ART`)
-- Ajouter une date ou un libelle custom (ex: `miRajoutDt` + `miRajoutLib` sur `ART`)
+- Ajouter un flag metier sur une table (ex: `ZzRajoutFl` sur `ART`)
+- Ajouter une date ou un libelle custom (ex: `ZzRajoutDt` + `ZzRajoutLib` sur `ART`)
 - Etendre plusieurs tables en parallele dans une meme surcharge
 
 > Note : la surcharge `.dhsd` est **un maillon** de la chaine d'ajout d'un champ custom utilisable dans un masque. Voir le workflow complet ci-dessous (chaine `.dhsd` -> SQL -> `.dhsq` -> `.dhsf`).
@@ -129,21 +129,21 @@ Nom=gtfdd.dhsd,gtfdd.dhsd,1    ; IDENTIQUE au standard, pas le nom de la surchar
 
 [CHAMP]
 Version=1,20260512143000,USER,20260512143000,USER
-Nom=miRajoutFl,Flag de rajout,1
+Nom=ZzRajoutFl,Flag de rajout,1
 Gel=1                            ; convention surcharge (vs Gel=3 standard)
 Nature=1,0
 Flags=n,1,n,n,n,n,n,n,n          ; 9 flags, 1er=n (vs 1er=o standard)
 
 [CHAMP]
 Version=1,20260512143000,USER,20260512143000,USER
-Nom=miRajoutDt,Date de rajout,1
+Nom=ZzRajoutDt,Date de rajout,1
 Gel=1
 Nature=D8
 Flags=n,1,n,n,n,n,n,n,n
 
 [CHAMP]
 Version=1,20260512143000,USER,20260512143000,USER
-Nom=miRajoutLib,Libelle de rajout,1
+Nom=ZzRajoutLib,Libelle de rajout,1
 Gel=1
 Nature=20
 Flags=n,1,n,n,n,n,n,n,n
@@ -153,13 +153,13 @@ Flags=n,1,n,n,n,n,n,n,n
 [CHAMPR]
 nom=UArt                         ; ancrage sur le container UArt de la table ART standard
 [CHAMPL]
-Nom=miRajoutFl,1,0,0,N,1         ; offset 1 dans UArt
-Nom=miRajoutDt,2,0,0,N,1         ; offset 2 = 1 + taille(miRajoutFl=1,0 -> 1 octet)
-Nom=miRajoutLib,10,0,0,N,1       ; offset 10 = 2 + taille(miRajoutDt=D8 -> 8 octets)
+Nom=ZzRajoutFl,1,0,0,N,1         ; offset 1 dans UArt
+Nom=ZzRajoutDt,2,0,0,N,1         ; offset 2 = 1 + taille(ZzRajoutFl=1,0 -> 1 octet)
+Nom=ZzRajoutLib,10,0,0,N,1       ; offset 10 = 2 + taille(ZzRajoutDt=D8 -> 8 octets)
 [/CHAMPL]
 nom=UCli                         ; ancrage sur le container UCli de la table CLI (meme bloc CHAMPR)
 [CHAMPL]
-Nom=miRajoutFl,1,0,0,N,1
+Nom=ZzRajoutFl,1,0,0,N,1
 [/CHAMPL]
 [/CHAMPR]
 
@@ -215,12 +215,12 @@ Un bloc `[CHAMP]` par champ ajoute. Conventions surcharge :
 [CHAMPR]
 nom=UArt
 [CHAMPL]
-Nom=miRajoutFl,1,0,0,N,1
+Nom=ZzRajoutFl,1,0,0,N,1
 ...
 [/CHAMPL]
 nom=UCli                         <-- pas de [CHAMPR] reouvert
 [CHAMPL]
-Nom=miRajoutFl,1,0,0,N,1
+Nom=ZzRajoutFl,1,0,0,N,1
 [/CHAMPL]
 [/CHAMPR]
 ```
@@ -236,7 +236,7 @@ Un meme `nom=<composite>` declare dans `[CHAMPR]` peut etre **reference depuis p
 ```ini
 ; Declaration globale d'un champ composite
 [CHAMP]
-Nom=miNiv1,Niveau hierarchique 1,1
+Nom=ZzNiv1,Niveau hierarchique 1,1
 Gel=1
 Nature=20
 Flags=n,1,n,n,n,n,n,n,n
@@ -245,16 +245,16 @@ Flags=n,1,n,n,n,n,n,n,n
 [CHAMPR]
 nom=UArt
 [CHAMPL]
-Nom=miNiv1,31,0,0,N,1
+Nom=ZzNiv1,31,0,0,N,1
 [/CHAMPL]
 nom=UCli
 [CHAMPL]
-Nom=miNiv1,36,0,0,N,1
+Nom=ZzNiv1,36,0,0,N,1
 [/CHAMPL]
 [/CHAMPR]
 ```
 
-Resultat SQL : les tables `ART` et `CLI` recoivent toutes deux la colonne `MINIV1` au sein de leur U-container respectif.
+Resultat SQL : les tables `ART` et `CLI` recoivent toutes deux la colonne `ZZNIV1` au sein de leur U-container respectif.
 
 ---
 
@@ -273,6 +273,19 @@ DateM=<ts_origine_du_standard>,<FILETIME_courant>
 - Second `DateM=` (timestamp FILETIME) -- date courante (modif de la surcharge)
 
 **Ne JAMAIS inventer** un libelle ou un timestamp `DateM` : un `Nom=ART,Article extension,1` divergeant peut casser le merge surcharge/standard de facon non deterministe (anti-pattern DICT14).
+
+### Piege de lecture : `[TABLE]` et `[TABLEU]` ne disent pas la meme chose
+
+| Section | Sens | Ou sont ses champs |
+|---------|------|--------------------|
+| `[TABLE]` | table **propre** au dictionnaire (table de travail, entite specifique) | son `[CHAMPS]` |
+| `[TABLEU]` | table **standard** surchargee | le `[CHAMPL]` de sa zone `U<Table>`, dans `[CHAMPR]` -- pas de `[CHAMPS]` |
+
+Un dictionnaire de surcharge porte souvent les deux. Inventorier ses tables par une recherche
+sur `[TABLE]` ne rend que les tables propres et **masque toutes les `[TABLEU]`** : on conclut a
+tort qu'une table standard n'est pas etendue (#906), et l'on risque de recreer une extension qui
+existe deja. Compter les deux formes, et lire le `[CHAMPL]` de la zone `U<Table>` pour les champs
+ajoutes -- c'est ce que fait `scripts/inventorier_surcharge.py --path <dict>u.dhsd`.
 
 ---
 
@@ -311,13 +324,15 @@ Exemple valide (3 champs sur `UArt`, container Nature=1500) :
 
 | # | Champ | Nature | Taille | Offset | Calcul |
 |---|-------|--------|--------|--------|--------|
-| 1 | miRajoutFl | `1,0` | 1 | **1** | debut UArt |
-| 2 | miRajoutDt | `D8` | 8 | **2** | 1 + 1 |
-| 3 | miRajoutLib | `20` | 20 | **10** | 2 + 8 |
+| 1 | ZzRajoutFl | `1,0` | 1 | **1** | debut UArt |
+| 2 | ZzRajoutDt | `D8` | 8 | **2** | 1 + 1 |
+| 3 | ZzRajoutLib | `20` | 20 | **10** | 2 + 8 |
 
 > **Piege le plus dangereux de la surcharge dictionnaire** : interpretation "ordre d'ajout" (1, 2, 3) au lieu d'offsets cumules (1, 2, 10). xwin7 **n'effectue aucune verification de chevauchement** ; un mauvais offset est accepte au compile et au synchroauto, les colonnes en base se chevauchent silencieusement, les donnees runtime sont corrompues. Bug invisible jusqu'a l'execution, parfois bien apres mise en production.
 
 > Voir [nature-types.md](nature-types.md) pour la taille en octets des Natures observees. Si la Nature n'est pas documentee (couverture ~40 %), inspecter le standard pour trouver un autre champ de meme Nature et confirmer la taille -- ne pas deviner.
+
+> `generate_surcharge_field.py --append-to` lit la Nature de chaque champ deja ancre dans les `[CHAMP]` de la surcharge, puis dans ceux du standard. Un champ ancre dont la taille reste inconnue (aucune declaration, Nature non reconnue, offset illisible) **arrete le script** (exit 2, rien ecrit) : il comptait 0 octet, et le champ ajoute etait pose par-dessus lui.
 
 ### Contrainte de capacite du container
 
@@ -341,6 +356,10 @@ Quand un champ existe deja dans le `.dhsd` standard avec `[CHAMP] Nom=<X>,Nature
 | **B** | Creer un nouveau champ prefixe (`<prefixe><X>`, ex. `spe<X>`) avec Nature librement choisie | OK |
 | **C** | Redeclarer le `[CHAMP]` standard avec Nature/Gel/Flags differents | **INTERDIT** |
 
+> Option B : si le champ neuf recoit la valeur du champ standard et qu'il est plus court, la
+> recopie la change sans message (tronquee, ou **0** au-dela de la partie entiere). La regle
+> S13 de `linting-diva-code` le signale a l'affectation.
+
 L'option C est interdite car :
 
 - Soit xwin7 rejette la redeclaration (compilation echoue)
@@ -351,7 +370,7 @@ Exemple :
 
 - Standard : `[CHAMP] Nom=Ref,Reference,1 Nature=25 NomOdbc=Reference`
 - Demande : ajouter un Ref de Nature=8 sur la table CLI
-- Reponse correcte : refuser l'option C, proposer A (reutiliser Nature=25) ou B (creer `miRef` Nature=8 avec prefixe)
+- Reponse correcte : refuser l'option C, proposer A (reutiliser Nature=25) ou B (creer `ZzRef` Nature=8 avec prefixe)
 
 Anti-pattern DICT16. Le validator peut detecter en mode cross-reference avec `--dhsd-standard <path>`.
 
@@ -362,7 +381,7 @@ Anti-pattern DICT16. Le validator peut detecter en mode cross-reference avec `--
 Surcharge `.dhsd` -> ajout d'un champ custom utilisable dans un masque. Sequence canonique :
 
 1. **Surcharger le dictionnaire `.dhsd`** -- ajouter le champ dans un U-container reserve (present document)
-2. **Synchroniser SQL** (`buildall` + `synchroauto`) -- creer la colonne SQL via `synchroauto` ; verifier `C:\divalto\DivaltoLog\DhOdbcConfigSqlScript.sql` ou via le skill `syncing-diva-sql`
+2. **Synchroniser SQL** (`buildall` + `synchroauto`) -- creer la colonne SQL via `synchroauto` ; verifier avec le skill `syncing-diva-sql` : le delta se lit dans le journal `C:\divalto\DivaltoLog\DhOdbcConfigSql.log` (le script `DhOdbcConfigSqlScript.sql` ne porte ni la base visee ni les erreurs SQL), puis se prouve en base
 3. **Surcharger le RecordSql `.dhsq`** -- recompiler le RecordSql pour exposer la nouvelle colonne (voir `generating-recordsql/reference/dhsq-overwrite-pattern.md` -- delta strict)
 4. **Surcharger le masque `.dhsf`** -- ajouter le composant qui reference le champ via `donnee=record,champ,instance` (voir `manipulating-dhsf-screens`)
 
@@ -377,7 +396,13 @@ SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'ART';
 -- attendu : nb_colonnes_standard + nb_champs_ajoutes
 ```
 
-Si le compte n'augmente pas, le merge surcharge/standard a echoue silencieusement -- verifier les metadonnees `[BASEU]`/`[TABLEU]` (anti-pattern DICT14) ou l'existence du U-container cible (anti-pattern DICT15).
+Si le compte n'augmente pas, ecarter les causes dans cet ordre. Leur frequence respective n'est pas mesuree ; la premiere est mise en tete parce qu'elle **ne se voit pas dans le rapport**, qui reste a `[TOTAL_ERRORS]0` :
+
+1. **La synchro a porte sur une autre base.** Le `.dhpt` ne porte aucune base : c'est l'environnement Harmony actif qui la designe, et `[TOTAL_ERRORS]0` ne dit pas laquelle. Lire `DATABASE=` en tete du journal `DhOdbcConfigSql.log` et le comparer a la base visee (skill `syncing-diva-sql`).
+2. **Le fichier n'a pas ete synchronise du tout.** Seuls les fichiers dont la fiche parametre (utilitaire XPSQL) est valide et dont le numero de version est renseigne le sont -- documentation Divalto (Xlan SQL, « Synchronisation du schema de la base », page « Description ») : « La synchronisation concerne tous les fichiers dont la fiche paramètre est « valide » et dont le numéro de version est renseigné. » Les autres ne sont pas synchronises.
+3. **Le merge surcharge/standard a echoue silencieusement** -- verifier les metadonnees `[BASEU]`/`[TABLEU]` (anti-pattern DICT14) ou l'existence du U-container cible (anti-pattern DICT15).
+
+> **Et si c'est la colonne, pas le compte, que vous ne trouvez pas** : la colonne SQL porte le nom du **champ**, pas son `NomOdbc`. Chercher le nom de champ avant de conclure. (Ce piege n'explique pas un `COUNT(*)` inchange -- il explique un `SELECT` qui ne trouve rien.)
 
 ---
 
@@ -389,4 +414,4 @@ Si le compte n'augmente pas, le merge surcharge/standard a echoue silencieusemen
 | DICT15 | error | Ajout `[CHAMPR] nom=<X>` sans container `U<NomTable>` correspondant dans le standard -- table non surchargeable |
 | DICT16 | error | Redeclaration d'un `[CHAMP]` global du standard avec Nature/Gel/Flags differents -- option C interdite |
 
-Voir [dhsd-anti-patterns.md](dhsd-anti-patterns.md) pour le detail des regles DICT01-DICT16.
+Voir [dhsd-anti-patterns.md](dhsd-anti-patterns.md) pour le detail des regles DICT01-DICT17.

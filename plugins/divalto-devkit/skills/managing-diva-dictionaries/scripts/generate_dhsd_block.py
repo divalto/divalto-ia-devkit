@@ -2,7 +2,7 @@
 """Genere les 5 blocs INI a inserer dans un dictionnaire .dhsd pour ajouter une table.
 
 Usage:
-    py .claude/skills/managing-diva-dictionaries/scripts/generate_dhsd_block.py \
+    py managing-diva-dictionaries/scripts/generate_dhsd_block.py \
         --table MonEntite \
         --description "Description de la table" \
         --ce-value A \
@@ -63,16 +63,18 @@ Exit codes: 0 = succes, 1 = erreur utilisateur, 2 = erreur interne
 """
 
 import argparse
-import hashlib
 import json
 import os
 import re
+import string
 import sys
 import time
 
 # Ajouter le repertoire parent pour importer nature_to_size
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nature_to_size import nature_to_size
+from _ecriture_sure import ecrire_texte
+from generate_surcharge_field import now_filetime_hex_le  # noqa: E402
 
 
 # Champs standard toujours presents (dans l'ordre)
@@ -94,9 +96,11 @@ def generate_timestamp():
     return time.strftime("%Y%m%d%H%M%S")
 
 
-def generate_hash():
-    """Genere un hash hexadecimal aleatoire pour DateM."""
-    return hashlib.md5(os.urandom(16)).hexdigest()[:16]
+def generate_datem():
+    """Valeur d'un DateM / DateMIndex : l'heure courante en FILETIME Windows, 16 chiffres
+    hexadecimaux MAJUSCULES, comme au standard X.13 (2 988 DateM d'index sur 2 988). Elle
+    etait tiree au hasard, en minuscules."""
+    return now_filetime_hex_le()
 
 
 def pad_name(name, width=20):
@@ -216,8 +220,8 @@ def generate_table_block(table_name, description, ce_value, positioned_fields, t
                          creator):
     """Genere le bloc [TABLE] complet."""
     version = generate_version_line(creator)
-    date_m = generate_hash()
-    date_m2 = generate_hash()
+    date_m = generate_datem()
+    date_m2 = generate_datem()
 
     lines = [
         "[TABLE]",
@@ -250,8 +254,8 @@ def generate_base_block(base_name, table_name, base_prefix, creator):
     `[TABLES]`. C'est le role de `insert_dhsd_blocks.py --attach-to-base`.
     """
     version = generate_version_line(creator)
-    date_m = generate_hash()
-    date_m_idx = generate_hash()
+    date_m = generate_datem()
+    date_m_idx = generate_datem()
     fichier_name = base_name.upper()
 
     return (
@@ -269,45 +273,56 @@ def generate_base_block(base_name, table_name, base_prefix, creator):
 
 
 CE_VALUE_RE = re.compile(r"^[A-Z0-9]$")
-INDEX_LETTER_RE = re.compile(r"^[A-Z0-9]$")
+# La lettre cle : « de A-Z et de a-z », et A differe de a (doc de l'editeur de dictionnaire,
+# page Index). Au standard X.13 : 2 553 majuscules, 253 minuscules, aucun chiffre.
+INDEX_LETTER_RE = re.compile(r"^[A-Za-z]$")
 
 
 def validate_ce_value(ce_value, discriminator="Ce1"):
-    """Regle DICT12 -- valide ce_value selon le discriminator.
+    """Regle DICT12 -- le generateur n'ecrit que `CE=Ce1,<1 caractere>`.
 
-    Avec discriminator=Ce1 (defaut, Nature=1 char), ce_value doit etre
-    1 caractere alphanumerique majuscule (A-Z, 0-9). Un multi-chiffres
-    type "200" passe le script mais fait echouer la compilation DIVA
-    avec "La lettre cle doit etre un seul caractere".
+    Il pose toujours le champ `Ce1` (Nature=1) en tete de table, et le nomme dans la ligne
+    `CE=` et dans la ligne `CLE=` de chaque index. Un autre discriminant demande (`CeBin`...)
+    n'etait pas ecrit : il sautait le controle et le bloc sortait en `CE=Ce1,200`, exit 0.
+    Il est donc refuse ; `discriminator` absent ou null vaut Ce1.
+
+    Avec Ce1, ce_value doit etre 1 caractere alphanumerique majuscule (A-Z, 0-9). Un
+    multi-chiffres type "200" fait echouer la compilation DIVA avec
+    "La lettre cle doit etre un seul caractere".
     """
     if not isinstance(ce_value, str):
         raise ValueError(
             f"ce_value doit etre une chaine, recu : {type(ce_value).__name__}"
         )
-    if discriminator == "Ce1":
-        if not CE_VALUE_RE.match(ce_value):
-            raise ValueError(
-                f"ce_value invalide : '{ce_value}'. Avec discriminator Ce1, "
-                f"la valeur doit etre 1 caractere alphanumerique majuscule "
-                f"(A-Z, 0-9). Pour numerique multi-chiffres, utiliser "
-                f"discriminator=CeBin (non implemente)."
-            )
+    if discriminator is None:
+        discriminator = "Ce1"
+    if not isinstance(discriminator, str) or discriminator.strip().lower() != "ce1":
+        raise ValueError(
+            f"discriminator '{discriminator}' non genere : ce script n'ecrit que le "
+            f"discriminant Ce1 (CE=Ce1,<1 caractere>). Un autre discriminant se declare "
+            f"dans l'editeur de dictionnaire."
+        )
+    if not CE_VALUE_RE.match(ce_value):
+        raise ValueError(
+            f"ce_value invalide : '{ce_value}'. Avec le discriminant Ce1 (1 octet), "
+            f"la valeur doit etre 1 caractere alphanumerique majuscule (A-Z, 0-9)."
+        )
 
 
 def derive_index_letter(idx_name, used_letters):
-    """Derive une lettre cle (1 char A-Z ou 0-9) pour un index.
+    """Derive une lettre cle (1 caractere A-Z ou a-z, casse gardee) pour un index.
 
     Strategie :
-    1. Si Index_<X> ou X est 1 char alphanumerique : reutiliser X (uppercase)
+    1. Si Index_<X> ou X est 1 lettre : reutiliser X, dans sa casse (A differe de a)
     2. Sinon (Index_Pay, Index_Code...) : prendre la 1re lettre du suffixe
-    3. Si conflit : allouer la 1re lettre libre A-Z
+    3. Si conflit : allouer la 1re lettre libre A-Z, puis a-z (le standard le fait)
 
-    Levant ValueError si A-Z deja toutes prises.
+    Levant ValueError si A-Z et a-z sont deja toutes prises.
     """
     suffix = idx_name.replace("Index_", "", 1) if idx_name.startswith("Index_") else idx_name
-    # Cas 1 : suffixe deja une lettre/chiffre unique
-    if len(suffix) == 1 and suffix.isalnum():
-        candidate = suffix.upper()
+    # Cas 1 : suffixe deja une lettre unique
+    if len(suffix) == 1 and INDEX_LETTER_RE.match(suffix):
+        candidate = suffix
         if candidate not in used_letters:
             return candidate
     # Cas 2 : 1re lettre du suffixe
@@ -316,12 +331,12 @@ def derive_index_letter(idx_name, used_letters):
         if candidate not in used_letters:
             return candidate
     # Cas 3 : fallback alloc libre
-    for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+    for c in string.ascii_uppercase + string.ascii_lowercase:
         if c not in used_letters:
             return c
     raise ValueError(
         f"Impossible de deriver une lettre cle pour '{idx_name}' : "
-        f"A-Z toutes utilisees ({sorted(used_letters)})."
+        f"A-Z et a-z toutes utilisees ({sorted(used_letters)})."
     )
 
 
@@ -335,13 +350,13 @@ def generate_index_blocks(indexes, base_name, ce_value, positioned_fields, creat
 
     used_letters = set()
     for idx in indexes:
-        date_m = generate_hash()
+        date_m = generate_datem()
         letter = derive_index_letter(idx["name"], used_letters)
-        # Regle DICT13 : la lettre cle doit etre 1 caractere alphanumerique
+        # Regle DICT13 : la lettre cle doit etre 1 lettre, A-Z ou a-z
         if not INDEX_LETTER_RE.match(letter):
             raise ValueError(
                 f"Lettre cle invalide pour index '{idx['name']}' : '{letter}' "
-                f"(doit matcher [A-Z0-9])"
+                f"(doit matcher [A-Za-z])"
             )
         used_letters.add(letter)
         unique = "o" if idx.get("unique", False) else "n"
@@ -472,9 +487,8 @@ def generate_all(params):
             "indexl_lines": len(indexl_lines),
             "taille_table": taille,
             "creator": creator,
-            # `u_field: null` = absence DELIBEREE (aucun container demande). Le
-            # validateur s'appuie dessus pour classer DICT03 en warning plutot qu'en
-            # error : une absence choisie n'est pas une perte accidentelle.
+            # `u_field: null` = absence DELIBEREE (aucun container demande) : une table
+            # propre a l'integrateur sans zone U est valide.
             "u_field": None if u_name is None else {"name": u_name, "size": u_field_size},
             "audit_fields": not no_audit,
         },
@@ -566,8 +580,10 @@ def main():
 
     # Sortie
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as f:
-            json.dump(result, f, indent=2, ensure_ascii=False)
+        # Meme regle que les ecritures de .dhsd : on serialise et on encode AVANT d'ouvrir,
+        # puis on remplace atomiquement. Un `--output` qui pointe sur un fichier existant
+        # ne doit pas pouvoir etre tronque par une erreur survenue en cours d'ecriture.
+        ecrire_texte(args.output, json.dumps(result, indent=2, ensure_ascii=False), "utf-8")
         print(f"Blocs generes dans {args.output}", file=sys.stderr)
     else:
         json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
@@ -575,4 +591,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

@@ -1,6 +1,6 @@
 # Pattern FK / controle d'existence -- Fragment de reference
 
-> Pattern FK / zoom : le digest livré avec ce skill -- le strict minimum pour l'appliquer. Le mapping des cibles et la taxonomie des suffixes y sont résumés, pas exhaustifs.
+> Pattern FK / zoom : le digest livré avec ce skill -- le strict minimum pour l'appliquer. Le mapping des cibles y est résumé, pas exhaustif ; la taxonomie des suffixes est celle du skill `managing-diva-dictionaries` (section 4).
 
 ## Sommaire
 
@@ -33,7 +33,7 @@ Une foreign key "par zoom standard" se declare via 3 couches solidaires :
 
 | Couche | Fichier | Contenu |
 |--------|---------|---------|
-| **Module Check** | `.dhsp` (objet metier) | `Module "Gttmchk<cible>.dhop"` + `Check_<SRC>_Field_<CHAMP>` + `Check_<SRC>_Field_<CHAMP>_Lib` |
+| **Module Check** | `.dhsp` (objet metier) | `Module` de controle de la cible (section 3) + `Check_<SRC>_Field_<CHAMP>` + `Check_<SRC>_Field_<CHAMP>_Lib` |
 | **Masque structurel** | `.dhsf` section `[champ]` | `[param_saisie] table_associee=oui` + `[touches] f8=<numero_zoom>` + `[traitements] diva_apres="Champ_<CHAMP>_<id>_Ap"` + `[boutons] "zoom"` |
 | **Masque callback** | `.dhsf` section `[diva]` | procedure `Champ_<CHAMP>_<id>_Ap` qui appelle `Check_<SRC>_Field_<CHAMP>_Lib` |
 
@@ -46,39 +46,38 @@ Un champ source pointe vers une cle unique dans une table cible. 1 455 cas sur 2
 Format CLI : `--fk <CHAMP>:<TARGET>[:<ZOOM>]`.
 Ex : `--fk RacPays:T013:9053` (champ RacPays -> table pays T013 via zoom 9053).
 
-Cardinalites **non supportees en V1** (chantiers futurs) :
+Cardinalites **non supportees** par le script :
 - **Composee** : N champs -> 1 cle composee. 318 cas X.13.
 - **Filtre borne** : 2 champs d/f -> meme cible (plage). 982 paires X.13.
 - **Polymorphique** : 1 champ -> N cibles via `Zoom_Call(C_ZOOM_*)` dynamique. 610 cas X.13.
 
 ## 3. Mapping cible -> module (les cibles les plus courantes)
 
-349 cibles FK distinctes en X.13. Les plus courantes :
+345 cibles distinctes appelees par `Find_<X>` dans les procedures `Check_*_Field_*` du pack X.13 p223a (mesure du 2026-11-01), dont 158 ont un module `gttmchk<x>`. Les plus courantes :
 
 | Cible | Module Check | Domaine |
 |-------|--------------|---------|
 | `T013` | `Gttmchkt013.dhop` | Pays |
 | `T007` | `Gttmchkt007.dhop` | Devises |
 | `T017` | `Gttmchkt017.dhop` | Depots |
-| `T014` | `Gttmchkt014.dhop` | Zones geographiques |
-| `T027` | `Gttmchkt027.dhop` | Conditions de reglement |
+| `T014` | `Gttmchkt014.dhop` | Libelle code tarif |
+| `T027` | `Gttmchkt027.dhop` | Grille transporteur |
 
-Pattern general : `Gttmchk<cible-en-minuscules>.dhop` (~280 / 349 cibles suivent ce pattern).
+`Gttmchk<cible-en-minuscules>.dhop` est le nom le plus frequent, pas une regle. Mesure sur le pack X.13 p223a (2026-11-01) : 1 264 modules de controle `<ff>tmchk<x>.dhsp`, en 17 familles (`gt`, `a5`, `pp`, `cc`, `ga`, `wm`, `rc`...) ; 1 195 cibles y ont leur `Find_<X>` publique, dont 412 dans un `gttmchk<x>` -- les autres dans `cctmchk<cible>.dhop` (comptabilite), `pvtmchkpar.dhop` (caisse), `rctmchk<x>`, etc. Le module d'une cible se lit donc dans les sources : c'est le fichier `<ff>tmchk<cible>.dhsp` (`<ff>` : deux caracteres) qui definit `Find_<CIBLE>` en public.
 
-Les fonctions exposees par le module cible : `Find_<CIBLE>(cle)`, `Find_<CIBLE>_Lib(cle)`, `Check_<CIBLE>_Exists(cle)`. Le mapping complet des 349 cibles n'est pas livre ; les plus courantes sont en section 3.
+Les fonctions du module cible qu'appelle le pattern : `Find_<CIBLE>` (dans `Check_<SRC>_Field_<CHAMP>`) et `Get_<CIBLE>_Lib` (dans `Check_<SRC>_Field_<CHAMP>_Lib`). Toutes les cibles n'ont pas de fonction de libelle (`T027` et `T057` n'en ont pas) : la verifier dans le source du module. Le mapping complet de ces cibles n'est pas livre ; les plus courantes sont en section 3.
+
+Les generateurs (`scripts/dhsp_add_fk.py`, et `--fk` de `generating-objet-metier`) le signalent : sans fonction de libelle, la procedure `_Lib` laisse le libelle a blanc ; sans `Find_<CIBLE>`, la procedure `Check_` rend 0 sans controler l'existence. Un `Find_<CIBLE>` qui attend plus d'un parametre (`C5`, `T057`, ...) est genere avec la seule cle, et signale : a completer avant compilation.
+
+Les deux generateurs lisent le module dans les dossiers `--search-dir` (obligatoire avec `--fk`, repetable : les sources du standard du client, plus celles du specifique si la cible est une entite du partenaire) -- la fonction de libelle et les parametres de `Find_<CIBLE>` aussi ; l'appel ne passe `context=true` que si la signature lue de `Find_<CIBLE>` porte un parametre `context` (18 des 1 195 `Find_<X>` publiques du pack X.13 p223a n'en ont pas). Un meme nom de module dans deux dossiers : seule la copie du premier dossier est lue -- donner les dossiers dans l'ordre de l'implicite. Entre deux modules de noms differents, celui qui definit `Find_<CIBLE>` l'emporte. Si aucun module ne porte la cible dans les dossiers lus (`C6`, `C7`, `C9` au pack X.13 p223a, ou une faute de frappe) : ni `Module` ni appel -- un `Module` absent arrete la compilation --, `Check_` rend 0, libelle a blanc, et un avertissement nomme la cible et les dossiers lus.
 
 ## 4. Taxonomie des suffixes predicteurs
 
-40+ suffixes de champ sont predictifs a >= 90 % du type de cible FK. Les plus fiables :
-
-| Suffixe champ | Cible pressentie | Fiabilite X.13 | Zoom |
-|---------------|------------------|----------------|------|
-| `Pay` / `Pays` | T013 (Pays) | 98 % | 9053 |
-| `Dev` | T007 (Devises) | 96 % | 9047 |
-| `Depo` | T017 (Depots) | 95 % | 9057 |
-| `Cpt` | T027 (Conditions de reglement) | 94 % | 9067 |
-| `TiCod` | Tiers (partage gtfdd) | 92 % | 9000 |
-| `Art` | Article | 91 % | 9000 |
+Le suffixe d'un champ annonce souvent sa cible FK (`RacPays` -> T013, zoom 9053). La table qui fait
+reference est celle du skill `managing-diva-dictionaries` : `scripts/suggest_nature.py --name <champ>`
+rend la cible, le zoom quand le standard n'en a qu'un pour elle, le module de controle et la fiabilite
+mesuree ; sa page `reference/taxonomie-suffixes.md` en donne un extrait. Ces valeurs ne sont pas
+recopiees ici.
 
 Usage : lors de la detection automatique FK (ex: etape CP1bis de `creating-diva-entity`), scanner les suffixes des champs metier pressentis et proposer au developpeur les FK candidates. **Toujours valider** avec le developpeur -- la fiabilite n'est pas 100 %.
 
@@ -105,9 +104,9 @@ EndP
 | Anti-pattern | Cible | Automatise ? |
 |--------------|-------|--------------|
 | **Z14** | Champ avec suffixe FK predicteur mais aucune procedure `Check_<SRC>_Field_<Champ>` | Partiellement (suffixes catalogues) |
-| **Z15** | Procedure `Check_<SRC>_Field_<Champ>` sans import `Module "Gttmchk<cible>.dhop"` (orpheline) | Oui (regex + cross-file) |
+| **Z15** | Procedure `Check_<SRC>_Field_<Champ>` qui appelle un `Find_<CIBLE>` qu'aucun module declare ne definit : l'appel ne compile pas (Mot inconnu). Muet si `Find_<CIBLE>` est definie dans le fichier ou dans un fichier qu'il inclut ; si un module declare se nomme `<ff>tmchk<cible>` et que sa source est introuvable (il est cru sur son nom ; si sa source est lue, elle doit definir la fonction) ; ou si la source d'un module declare (lue par `--search-dir`) definit `Find_<CIBLE>` en public. Source d'un autre module ou fichier inclus introuvable : `non_verifie`. `Find_C6` (aucun module ne le definit) : constat | Oui (regex + cross-file) |
 
-Le skill `linting-diva-code` implemente ces regles (FK-05). Voir la description des anti-patterns dans son `reference/rules-architecture.md`.
+Le skill `linting-diva-code` implemente ces regles (FK-05).
 
 ## Pattern B -- Controle d'existence en surcharge de masque
 
@@ -158,7 +157,7 @@ et les renvois `FK-0n` du plugin designent ces cinq roles :
 
 | Code | Skill / script | Ce qu'il fait des couches |
 |------|----------------|---------------------------|
-| **FK-01** | `generating-objet-metier --fk` | genere la couche 1 a la creation : import `Module "Gttmchk<cible>.dhop"` + procedures `Check_<SRC>_Field_<CHAMP>(+_Lib)` |
+| **FK-01** | `generating-objet-metier --fk` | genere la couche 1 a la creation : import du `Module` de controle de la cible (lu dans les sources, section 3) + procedures `Check_<SRC>_Field_<CHAMP>(+_Lib)` |
 | **FK-02** | `manipulating-dhsf-screens/scripts/dhsf_add_fk.py` | ecrit les couches 2 et 3 (masque structurel + callback `[diva]`) |
 | **FK-03** | `creating-diva-entity` | orchestre les deux precedents : validation des FK detectees, puis `--fk` aux etapes 3 et 5ter |
 | **FK-04** | `binding-zoom-to-field` (**ce skill**) | ajoute les 3 couches a une entite **deja existante** ; `scripts/dhsp_add_fk.py` pour la couche 1 |

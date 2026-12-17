@@ -11,6 +11,9 @@ DIVA n'a pas de multi-threading. La communication entre modules passe par les **
 | `PingReceiveAndDelete('nom', &var)` | Reception (one-shot) | Lire et supprimer |
 | `Pong('nom', donnee)` | Retour vers programme appelant | Donnees de retour |
 | `PongReceive('nom', &variable)` | Reception retour | Lire donnees Pong |
+| `PongReceiveAndDelete('nom', &var)` | Reception retour (one-shot) | Lire et supprimer |
+
+Le libelle `'nom'` ne tient pas compte de la casse : `Ping("GT612", GT612)` de `gttq612.dhsp` est lu par `PingReceive("gt612", gt612)` de `gttq613.dhsp`. Chercher qui emet ou qui lit un libelle se fait donc sans la casse, et une recherche vide se valide sur un temoin : `searching-erp-sources`, "Ce qu'une recherche dans les sources ne prouve pas" (#640).
 
 ### Pattern d'initialisation zoom via PingReceive
 
@@ -23,6 +26,44 @@ EndIf
 ```
 
 Les zooms recoivent leurs parametres d'initialisation via `PingReceive`. Si la reception echoue, le zoom se ferme (`ZOOM.Ok = 'N'`).
+
+### Cle composee d'un nom et d'un numero : `ToString`
+
+Pour echanger une liste, on numerote le nom de l'echange. **La cle se construit sur une
+chaine normalisee par `ToString`**, des deux cotes :
+
+```
+; Emetteur
+Pong('LIGNE_NBRE', nb)
+For i = 1 To nb
+    Pong('LIGNE_' & ToString(i), wLigne)
+Next
+
+; Recepteur -- sa variable d'indice peut etre declaree autrement
+If PongReceiveAndDelete('LIGNE_NBRE', nb) = 0
+    For j = 1 To nb
+        PongReceiveAndDelete('LIGNE_' & ToString(j), wLigne)
+    Next
+EndIf
+```
+
+C'est la forme du standard X.13 : sur les **352** noms de `Ping` / `Pong` composes par `&`,
+**280** passent par une conversion (`ToString`, `Str` ou `Format` ; les exemples lus sont tous
+des `ToString`). Les **72** autres l'ecrivent sans conversion (69 en brut, 3 par `NoSpaces`) et
+fonctionnent : dans les paires lues, l'emetteur et le recepteur declarent la meme largeur.
+
+| Ecriture de la cle | Ce que dit la documentation Divalto | Consequence |
+|---|---|---|
+| `'LIGNE_' & ToString(i)` | `ToString` cadre un numerique « au plus pres (suppression des espaces a gauche et des decimales non significatives) » | la cle ne depend pas de la declaration de `i` |
+| `'LIGNE_' & i` | `&` concatene « sans tenir compte de leur contenu » | la cle depend de la **largeur declaree** de `i` : un `4,0` et un `10,0` ne produisent pas la meme cle. Dans les paires lues au standard, emetteur et recepteur declarent la meme largeur |
+| `'LIGNE_' & NoSpaces(i)` | `NoSpaces` retire les espaces « a gauche et a droite » ; ce n'est pas une conversion | les **decimales declarees restent** (`12,00` d'un cote, `12` de l'autre) ; sur un `L`, un `X`, un `B` ou un calcul, ce sont des octets bruts (#556) |
+| `'LIGNE_' & Str(i)` | sur un numerique (taille,decimales), `Str` n'effectue « aucun traitement » | pas une normalisation |
+
+**Le piege ne fait aucun bruit** : une cle qui differe d'un caractere ne leve ni erreur ni
+message. La reception rend un code non nul, et la donnee est perdue si ce code n'est pas
+teste. Il n'apparait qu'au jour ou l'on modifie la variable d'un seul des deux cotes (#552).
+La meme regle, pour une trace ou un libelle : [syntaxe-de-base.md](syntaxe-de-base.md),
+« Un type L se convertit AVANT d'entrer dans une chaine ».
 
 ---
 

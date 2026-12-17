@@ -69,6 +69,6 @@
     }
   ],
   "execution": {
-    "command": "py .claude/skills/building-preaction-report/scripts/build_report.py --request r.json --candidates c.json --evidence e.json --output-dir output"
+    "command": "py building-preaction-report/scripts/build_report.py --request r.json --candidates c.json --evidence e.json --output-dir output"
   }
 }

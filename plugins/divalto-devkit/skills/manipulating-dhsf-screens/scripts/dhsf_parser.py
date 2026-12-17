@@ -21,6 +21,24 @@ import re
 import sys
 
 # ---------------------------------------------------------------------------
+# Masque d'impression (.dhsi) : hors de ce skill
+# ---------------------------------------------------------------------------
+
+def est_masque_impression(path) -> bool:
+    """Un masque d'impression `.dhsi` (compagnon `_base.dhsi` compris). Ses objets vivent dans des
+    `[bloc]`, pas sous une `[page]` : ce parseur n'en voyait aucun, et la validation rendait
+    `valid: true` sur un masque qu'elle n'avait pas lu."""
+    return os.path.splitext(str(path))[1].lower() == ".dhsi"
+
+
+def refus_masque_impression(path) -> str:
+    """Le message qui refuse un masque d'impression, dans tous les scripts du skill (ASCII)."""
+    return ("%s est un masque d'impression (.dhsi) : ce skill traite les masques ecran (.dhsf) et ne le "
+            "lit pas. Utiliser le skill manipulating-dhsi-screens. Rien lu, rien ecrit."
+            % os.path.basename(str(path)))
+
+
+# ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 
@@ -74,19 +92,29 @@ SEC_PAT = re.compile(r"^\[(/?\w+)\]")
 # Attribute pattern: key=value (value may be quoted)
 ATTR_PAT = re.compile(r"^(\w+)\s*=\s*(.*)")
 
+# Une declaration `Module` / `Include` d'un bloc [diva] : mot-cle en casse libre, nom entre guillemets
+# doubles, simples ou sans guillemets, suivi ou non d'un commentaire (forme lue par linting-diva-code).
+# Le nom est rendu sans ses guillemets ni l'espace que le standard laisse parfois avant le guillemet fermant.
+DECLARATION = re.compile(r"""^(Module|Include)\b\s*["']?\s*([^"'\s;]+)""", re.IGNORECASE)
+
 
 # ---------------------------------------------------------------------------
 # Utility helpers
 # ---------------------------------------------------------------------------
 
 def _indent(line: str) -> int:
-    """Return the number of leading spaces on *line* (tab counts as 1)."""
+    """Return the indentation of *line*: a space counts 1, a tab moves to the next multiple of 8.
+
+    Une tabulation comptee pour une espace fermait l'objet : au standard X.13, 146 lignes
+    `<tabulation> options="..."` (16 masques, toutes sous le `[presentation]` d'une colonne de
+    tableau) etaient lues a l'indentation 2, celle d'un `[champ_tableau]` -- la colonne se
+    fermait et sa liaison `donnee=` passait au `[tableau]` parent."""
     count = 0
     for ch in line:
         if ch == " ":
             count += 1
         elif ch == "\t":
-            count += 1
+            count = (count // 8 + 1) * 8
         else:
             break
     return count
@@ -242,7 +270,11 @@ def parse_masque(scanner: LineScanner) -> dict:
     """Parse [masque] section attributes."""
     line_start = scanner.lineno()
     scanner.advance()  # skip [masque]
-    attrs = collect_attrs(scanner, 1)
+    # Indentation 0 toleree (#781) : le standard indente ces proprietes d'une espace, mais
+    # surcharge_mask.py les ecrivait en colonne 0 -- avec un minimum a 1, la section etait
+    # lue VIDE (dernier_id=0) et l'allocation retombait dans la plage du standard. La
+    # section s'arrete a la section suivante, pas a l'indentation.
+    attrs = collect_attrs(scanner, 0)
     # Normalize known fields
     result = {
         "line_start": line_start,
@@ -254,6 +286,11 @@ def parse_masque(scanner: LineScanner) -> dict:
         "type_masque": _parse_int(attrs.get("type_masque", "0")),
         "dernier_id": _parse_int(attrs.get("dernier_id", "0")),
         "dernier_id_page": _parse_int(attrs.get("dernier_id_page", "0")),
+        # Proprietes d'une surcharge (cf. reference/dhsf-overwrite-pattern.md) : vides
+        # sur un masque standard.
+        "surcharge": attrs.get("surcharge", ""),
+        "date_modif_base": attrs.get("date_modif_base", ""),
+        "niveau_surcharge": _parse_int(attrs.get("niveau_surcharge", "0")),
     }
     result["is_zoom"] = result["type_masque"] == 2
     return result
@@ -430,6 +467,23 @@ def parse_boutons_list(scanner: LineScanner, min_indent: int) -> list:
     return boutons
 
 
+def parse_commentaires(scanner: LineScanner) -> str:
+    """Parse [commentaires] : du texte libre, ecrit en colonne 0, jusqu'a la section suivante.
+
+    Lu comme des attributs, ce texte fermait l'objet a sa premiere ligne non vide (colonne 0) :
+    au standard X.13, les 29 [commentaires] ont leur texte en colonne 0, et le [tableau] de
+    `rcezebc0d8_sql.dhsf` perdait ainsi la liaison de son [description]."""
+    scanner.advance()  # skip [commentaires]
+    texte = []
+    while not scanner.exhausted:
+        line = scanner.peek()
+        if SEC_PAT.match(line.strip()):
+            break
+        texte.append(line.rstrip("\r\n"))
+        scanner.advance()
+    return "\n".join(texte).strip("\n")
+
+
 def parse_element(scanner: LineScanner, element_type: str, elem_indent: int) -> dict:
     """Parse a single element (obj_texte, champ, tableau, etc.).
 
@@ -477,7 +531,12 @@ def parse_element(scanner: LineScanner, element_type: str, elem_indent: int) -> 
 
         sec = scanner.section_at()
         if sec:
-            if sec == "presentation":
+            if sec == "presentation" and ind > sub_indent:
+                # Le [presentation] d'une sous-structure, pas celui de l'objet : celui d'une [cellule]
+                # de grille_wpf (994 au standard X.13, les seuls plus profonds qu'un cran sous leur
+                # objet). Lu, il ecrasait l'id, la position et la taille de la grille.
+                parse_sub_section(scanner, attr_indent)
+            elif sec == "presentation":
                 pres = parse_sub_section(scanner, attr_indent)
                 elem["sub_sections"]["presentation"] = pres
                 elem["id"] = _parse_int(pres.get("id", "0"))
@@ -493,6 +552,8 @@ def parse_element(scanner: LineScanner, element_type: str, elem_indent: int) -> 
                 elem["info_bulle"] = parse_info_bulle(scanner, ind)
             elif sec == "boutons":
                 elem["boutons"] = parse_boutons_list(scanner, ind + 1)
+            elif sec == "commentaires":
+                elem["commentaires"] = parse_commentaires(scanner)
             elif sec in WIDGET_TYPES:
                 # Child element (e.g. champ_tableau inside tableau)
                 child = parse_element(scanner, sec, ind)
@@ -713,7 +774,10 @@ def _parse_resource_item(scanner: LineScanner, item_indent: int) -> dict:
         sec = scanner.section_at()
         if sec == "param_bouton":
             scanner.advance()
-            item["param_bouton"] = collect_attrs(scanner, ind + 2)
+            # Ses attributs sont un cran sous lui : `ind + 1`. Au standard X.13, les 110 429
+            # [param_bouton] de toolbar et de menu ont leurs attributs a un espace de leur en-tete ;
+            # lus a `ind + 2`, ils etaient tous ranges sur l'[item] et `param_bouton` sortait vide.
+            item["param_bouton"] = collect_attrs(scanner, ind + 1)
         elif sec == "info_bulle":
             item["info_bulle"] = parse_info_bulle(scanner, ind)
         elif sec:
@@ -758,27 +822,30 @@ def parse_diva_block(scanner: LineScanner) -> dict:
 
         code_lines.append(line.rstrip("\r\n"))
 
-        # Extract declarations
-        if re.match(r"^Public\s+Record\s+", stripped):
+        # Extract declarations. Les mots-cles en casse libre : "Tous les caracteres en minuscule sont
+        # traduits en caracteres majuscules par le compilateur" (Manuel de reference Diva, page Alphabet) ;
+        # dans les [diva] du standard X.13, 22 % des `Module`, 35 % des `Include` et 24 % des
+        # `Public Record` sont ecrits autrement.
+        decl = DECLARATION.match(stripped)
+        if re.match(r"^Public\s+Record\s+", stripped, re.IGNORECASE):
             records.append(stripped)
-        elif re.match(r"^Public\s+RecordSql\s+", stripped):
+        elif re.match(r"^Public\s+RecordSql\s+", stripped, re.IGNORECASE):
             recordsql.append(stripped)
-        elif re.match(r"^Public\s+Procedure\b", stripped):
-            m = re.match(r"^Public\s+Procedure\s+(\w+)", stripped)
+        # Une procedure de surcharge se declare SANS `Public` (le compilateur refuse `Public` sur
+        # une procedure du standard reecrite dans [diva]), une procedure neuve `Private` : les
+        # deux etaient invisibles, et le resume annoncait 0 procedure pour une surcharge.
+        elif re.match(r"^(?:(?:Public|Private)\s+)?Procedure\b", stripped, re.IGNORECASE):
+            m = re.match(r"^(?:(?:Public|Private)\s+)?Procedure\s+(\w+)", stripped, re.IGNORECASE)
             if m:
                 procedures.append(m.group(1))
-        elif re.match(r"^Public\s+Function\b", stripped):
-            m = re.match(r"^Public\s+Function\s+(\w+)", stripped)
+        elif re.match(r"^(?:(?:Public|Private)\s+)?Function\b", stripped, re.IGNORECASE):
+            # `Function <type> <nom>` (les 166 fonctions des masques du standard X.13) : le nom est
+            # le second mot -- le premier, rendu jusqu'ici, est le type de retour.
+            m = re.match(r"^(?:(?:Public|Private)\s+)?Function\s+\w+\s+(\w+)", stripped, re.IGNORECASE)
             if m:
                 functions.append(m.group(1))
-        elif re.match(r"^Include\s+", stripped):
-            m = re.match(r'^Include\s+"([^"]+)"', stripped)
-            if m:
-                includes.append(m.group(1))
-        elif re.match(r"^Module\s+", stripped):
-            m = re.match(r"^Module\s+(\S+)", stripped)
-            if m:
-                modules.append(m.group(1))
+        elif decl:
+            (includes if decl.group(1).lower() == "include" else modules).append(decl.group(2))
 
         scanner.advance()
 
@@ -934,8 +1001,8 @@ def compute_metrics(tree: dict) -> dict:
         "toolbars_count": len(tree.get("ressources", {}).get("toolbars", [])),
         "menus_count": len(tree.get("ressources", {}).get("menus", [])),
         # #173 : compter les ITEMS, pas seulement leurs conteneurs. Un bouton custom
-        # perdu dans un toolbar conserve laisse toolbars_count inchange -- c'est exactement
-        # ce qui s'est produit. Ce compteur est le seul qui le voie.
+        # perdu dans un toolbar conserve laisse toolbars_count inchange : ce compteur est le
+        # seul qui le voie.
         "ressources_items_count": sum(
             len(obj.get("items", []))
             for cle in ("toolbars", "menus")
@@ -1023,6 +1090,10 @@ def main():
         print(f"Error: file not found: {args.path}", file=sys.stderr)
         sys.exit(1)
 
+    if est_masque_impression(args.path):
+        print(refus_masque_impression(args.path), file=sys.stderr)
+        sys.exit(1)
+
     tree = parse_dhsf(args.path)
 
     if args.summary:
@@ -1035,4 +1106,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

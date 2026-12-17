@@ -1,10 +1,15 @@
-# Procedures obligatoires du Zoom SQL
+# Procedures du gabarit Zoom SQL
 
 Source : `rttzfamrglt_sql.dhsp` (303 lignes, ERP X.13).
 
+> **Obligatoires selon la documentation Divalto** (page « Module Diva du Zoom ») : ZoomDebut,
+> ZoomApresCle, et ZoomApresCleCreation si la creation est autorisee. Toutes les autres sont
+> facultatives. Le gabarit ecrit les 27 ci-dessous ; `validate_zoom.py` (ZSQL01) n'exige que les
+> obligatoires.
+
 ---
 
-## Les 27 procedures
+## Les 27 procedures du gabarit
 
 | # | Procedure | Role | Contenu typique |
 |---|-----------|------|-----------------|
@@ -57,7 +62,7 @@ du zoom** (pas du mode F9 en soi). Dans les modes ou `ZoomApresCle` n'est pas
 declenche, `ZoomDebut` est la **seule** occasion de construire le filtre. Si l'appel
 y est garde par `If ZOOM.Scevaleur <> ' '` et que `Scevaleur` est vide (filtre fourni
 autrement que par la chaine de selection), le filtre n'est jamais construit -> liste
-non filtree (symptome rapporte).
+non filtree.
 
 > **Honnetete sur la portee** : le mecanisme reel est plus complexe que ce simple
 > deplacement. Sortir l'appel du `If` **elargit la couverture** (plus de modes
@@ -78,7 +83,7 @@ n'est donc **pas** signale comme erreur par le linter -- c'est une variante repa
 |------|---------------|-------|
 | `Zoom.OK = 'I'` + `preturn` | Interdire l'action | ZoomCreation, ZoomDuplication, ZoomModification, ZoomSuppression |
 | `Zoom.Ok = 'S'` + `Preturn` | Stopper avant ecriture (erreur controle) | ZoomAvantWrite, ZoomAvantRewrite |
-| `Zoom.Ok = 'O'` | Operation reussie | ZoomApresCreation, ZoomApresModification, ZoomApresSuppression |
+| `If Zoom.Ok = 'O'` (lu : c'est le zoom qui le pose) | Ecriture reussie -- ces hooks s'executent aussi apres un abandon ([zoom-hooks-reference.md](../../coding-diva-advanced/reference/zoom-hooks-reference.md)) | ZoomApresCreation, ZoomApresModification, ZoomApresSuppression |
 | `Zoom.ok = 'C'` | Erreur sur la cle | ZoomApresCleCreation |
 
 **Note** : DIVA est case-insensitive sur les identifiants. `Zoom.OK` = `Zoom.Ok` = `Zoom.ok`.

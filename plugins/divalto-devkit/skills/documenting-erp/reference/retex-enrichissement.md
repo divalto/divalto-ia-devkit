@@ -1,9 +1,9 @@
-# RETEX : Enrichissement d'une entité ERP Divalto depuis les sources X.13
+# Enrichissement d'une entité ERP Divalto depuis les sources X.13
 
-**Contexte** : retour d'expérience détaillé des apprentissages pour généraliser
+**Contexte** : ce qu'il faut savoir pour généraliser
 l'enrichissement automatique CLI à toutes les autres entités métier (FOU, ART,
 SOC, VRP, C3, C4, C5, etc.). Ce document capitalise les patterns de sources,
-les pièges rencontrés, et la chaîne de résolution qui amène à un livrable
+les pièges connus, et la chaîne de résolution qui amène à un livrable
 "très satisfaisant" (≥2.8/3).
 
 ## Sources X.13 mobilisées (5 types)
@@ -60,7 +60,7 @@ l'indexation des `[CHAMP]`.
 
 ### 3. Module Check — l'objet métier
 
-La "mine d'informations" que Stéphane a signalée. 4 patterns clés à extraire :
+La "mine d'informations" signalée en relecture. 4 patterns clés à extraire :
 
 | Pattern | Ce que ça donne | Exemple CLI |
 |---|---|---|
@@ -198,7 +198,7 @@ Les valeurs sont dans deux fichiers :
 
 ## Stratégie de résolution des [A VERIFIER]
 
-Le principe de Stéphane : **traiter, pas supprimer**. Chaque [A VERIFIER] doit
+Le principe : **traiter, pas supprimer**. Chaque [A VERIFIER] doit
 être :
 1. **Confirmé** (promotion en fait sourcé) — nouveau parser ou nouvelle source
 2. **Reclassé** (nouveau type plus précis) — ex: DOS/ETB = `partitioning`, pas FK
@@ -222,7 +222,7 @@ départ. La résolution dans `assemble_model.resolve_heuristic_relations` :
 
 ## Criticité dérivée automatiquement
 
-Plutôt que placeholder `[A ENRICHIR]`, dériver de signaux X.13 :
+Plutôt que placeholder `[A ENRICHIR]`, dériver de signaux du standard :
 
 ```python
 score = 0
@@ -240,22 +240,25 @@ elif score >= 2: criticality = "standard"
 else: criticality = "peripheral"
 ```
 
-**Résultat CLI** : score 9 → `core` (ecran 33 pages, 179 zooms F8, Module Check
-137 Ko, 175 procédures publiques, 62 modules références).
+**Résultat CLI** (standard X.13 : `gtez021_sql.dhsf`, `gttz021_sql.dhsp`, `gttmchkcli.dhsp`) : score 9 → `core`
+(ecran 33 pages, 179 zooms F8, Module Check 138 Ko, 246 procédures publiques, 63 modules références).
 
 ## Pipeline généralisé pour une entité N
 
 Pour enrichir FOU (ou toute autre entité) selon la même méthode :
 
 ```bash
-# 1. Identifier les 4 fichiers sources X.13
+# 1. Identifier les 4 fichiers sources du standard
 # (Naming convention DAV : entity en majuscules uppercase, sauf pour le dict_file)
 ENTITY=FOU       # ou ART, SOC, VRP, ...
 MODULE=DAV
 BASE=GTFPCF      # base du tiers
-MCHK=Achat-Vente/source/Dav/gttmchk${entity,,}.dhsp   # gttmchkfou.dhsp
-SCREEN=Achat-Vente/source/Dav/gtez<code>_sql.dhsf    # code zoom ex: 022 pour FOU
-PROGRAM=Achat-Vente/source/Dav/gttz<code>_sql.dhsp
+# Le standard X.13 livre est plat : aucun dossier `source` par module, les sources sont a la
+# racine (mesure : 10 340 sources DIVA a la racine ; 35 .dhsp / .dhsf dans `ExtraitErp` et `browse`).
+# Chaque fichier se cherche a plat dans {CHEMIN_ERP_STANDARD} (cf. SKILL.md, chemins).
+MCHK=gttmchk${entity,,}.dhsp      # gttmchkfou.dhsp
+SCREEN=gtez<code>_sql.dhsf        # code zoom ex: 022 pour FOU
+PROGRAM=gttz<code>_sql.dhsp
 
 # 2. Lancer le pipeline
 py extract_narrative.py --entity FOU --module DAV --base GTFPCF \
@@ -287,9 +290,7 @@ Le plus simple : lister pour chaque entité dans une table de correspondance :
 | VRP | [à identifier] | gttmchkvrp.dhsp | [à identifier] |
 
 Pour identifier : chercher avec `find . -iname "gtez*" | head -20` ou analyser
-le menu ERP pour retrouver le code zoom standard (cf. `archive/CLAUDE-DIVA.md`
-et `archive/exploration-erp-*`) — mais attention à la règle d'autonomie, on ne
-peut pas stocker ces mappings dans `archive/` côté skill distribué.
+le menu ERP pour retrouver le code zoom standard.
 
 ## Stratégie CE (codes d'état multi-drapeaux Ce1..CeA)
 
@@ -300,7 +301,7 @@ extensibilité future. Sans analyse dédiée, le livrable les affiche sans
 distinction, ce qui est bruyant et peu informatif.
 
 **Stratégie** (implémentée dans `analyze_ce_fields` du parser) : croiser 3 sources
-X.13 pour déterminer pour chaque CE :
+du standard pour déterminer pour chaque CE :
 
 | Source | Signal dérivé |
 |---|---|

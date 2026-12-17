@@ -40,19 +40,23 @@ La source de verite du code est `scripts/find_free_zoom.py` -> liste
 
 ## Contextes a ignorer (faux positifs connus)
 
-Decouverts lors de la verification live sur sources reelles (`Specifs\sss`,
-2026-06-18 / #29). Ces contextes font apparaitre un numero qui coincide
+Faux positifs mesures sur un specifique reel (#29). Ces contextes font apparaitre un numero qui coincide
 avec une plage de zoom mais **ne sont pas une allocation d'un numero precis** :
 
 | Contexte | Exemple | Pourquoi l'ignorer |
 |----------|---------|--------------------|
-| Garde de plage F8 | `Case vsw = K_F8 or Harmony.DataArret in(9000..9999,11000..65000)` | Les nombres sont des **bornes de plage** du dispatch generique « est-ce un numero de zoom ? », pas un numero alloue. Inoffensif en pratique : un candidat 90000+ ne tombe pas dans ces bornes. |
+| Garde de plage F8 | `Case vsw = K_F8 or Harmony.DataArret in(9000..9999,11000..65000)` | Garde **du standard** (104 dans 100 sources X.13, `ZoomArret` 99 fois) : les nombres sont des **bornes de plage** du dispatch generique « est-ce un numero de zoom ? », pas un numero alloue. **A regarder** : la plage d'allocation par defaut demarrant a 60000, un candidat entre 60000 et 65000 tombe dans ces bornes (cf. l'encadre ci-dessous). |
 | Code de log / anomalie | `R3_Log_Ano(9000," ",...)` | `9000` est un **code de log**, pas un zoom. |
 | Comparateur | `case vsw >= 9000` | Comparaison, pas affectation. Depuis 2026-06-18, le pattern `affectation` exclut `>= <= == != :=` via lookbehind -> ces lignes retombent en `non_reconnu` (surfacees, jugees). |
 
-> Ces contextes restent **surfaces pour jugement** (jamais ecartes en dur). Ils
-> sont notes ici pour aider l'analyse, et parce qu'en usage reel (candidats 90000+)
-> ils ne se declenchent quasiment pas.
+> Ces contextes restent **surfaces pour jugement** (jamais ecartes en dur).
+>
+> **Ils se declenchent sur une partie de la plage d'allocation.** La garde ci-dessus teste
+> `in(9000..9999,11000..65000)` : un candidat entre **60000 et 65000 y tombe**, un candidat
+> **au-dela n'y tombe pas**. La plage par defaut demarrant a 60000 sans borne haute, les
+> premiers numeros libres alloues sont precisement ceux qui y tombent. Ces occurrences ne
+> sont donc plus du bruit rare -- ce sont des points a regarder, et c'est exactement pour
+> cela qu'elles sont surfacees plutot qu'ecartees.
 
 ## Comment etendre (procedure RETEX)
 

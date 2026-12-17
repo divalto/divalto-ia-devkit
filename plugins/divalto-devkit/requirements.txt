@@ -1,0 +1,16 @@
+# Dependances Python des scripts livres avec le plugin divalto-devkit.
+#
+# Mesure sur tous les scripts Python du plugin : trois paquets hors bibliotheque
+# standard, et rien d'autre. Sans eux, les scripts concernes s'arretent a l'import --
+# sans message utile pour le collaborateur, qui croit a un defaut du skill.
+#
+# Installation :
+#     py -m pip install -r requirements.txt
+#
+# PyYAML   -- 9 scripts de documenting-erp et reviewing-erp-doc (modeles YAML)
+# Jinja2   -- 8 generateurs de code DIVA et de rapports (gabarits .j2)
+# Markdown -- 1 script, le rendu PDF de documenting-erp
+
+PyYAML>=6.0
+Jinja2>=3.1
+Markdown>=3.5

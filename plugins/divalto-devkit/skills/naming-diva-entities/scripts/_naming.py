@@ -230,7 +230,11 @@ def compute_prefix_res(prefix_module):
 # Types de jointures supportes : implicite (FROM+WHERE, dominant X.13) et LEFT JOIN.
 # Les keywords Divalto Join/LeftJoin et INNER/RIGHT/CROSS sont hors scope.
 VALID_JOIN_TYPES = {"implicit", "left_join"}
-VALID_CASE_TYPES = {"equal", "like", "between"}
+# Les variantes `_or_null` gardent les lignes dont la date est vide (NULL en base : les 3 784 colonnes
+# de date du standard X.13 l'acceptent, contre 35 colonnes sur 45 950 pour les autres types).
+VALID_CASE_TYPES = {"equal", "like", "between", "inf_equal", "sup_equal",
+                    "between_or_null", "inf_equal_or_null", "sup_equal_or_null"}
+CASE_TYPES_DATE_SEULEMENT = {"between_or_null", "inf_equal_or_null", "sup_equal_or_null"}
 VALID_CASE_PARAMS = {"char", "int", "date", "num"}
 
 
@@ -278,6 +282,10 @@ def _validate_additional_cases(additional_cases):
                 f"additional_cases[{i}] : param='{ac_param}' invalide "
                 f"(attendu : {sorted(VALID_CASE_PARAMS)})"
             )
+        if ac_type in CASE_TYPES_DATE_SEULEMENT and ac_param and ac_param != "date":
+            errors.append(
+                f"additional_cases[{i}] : type='{ac_type}' ne vaut que pour une date (param='date')"
+            )
     return errors
 
 
@@ -297,7 +305,7 @@ def compute_names(domaine, entite, table_sql, champ_cle, description,
     Absent ou [] -> mode mono-table (backcompat).
 
     additional_cases : liste de dicts decrivant les Cases WHERE supplementaires.
-    Format : [{"name", "field", "type" (equal|like|between), "param" (char|int|date|num)}, ...].
+    Format : [{"name", "field", "type" (VALID_CASE_TYPES), "param" (char|int|date|num)}, ...].
     """
 
     # Normalisation des parametres multi-table

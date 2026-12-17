@@ -1,0 +1,88 @@
+{
+  "Dictionnaire": "sqlfdd.dhsd",
+  "Table": "Afsql",
+  "Base": "Fhsql",
+  "PhysicalFile": "fhsql.dhfi",
+  "TailleEnreg": 1020,
+  "Ce": "A",
+  "Description": "FHSQL : declaration d'un fichier Harmony (DHFI) pour une base SQL (un enregistrement par fichier declare).",
+  "Keys": {
+    "Clea": {
+      "Letter": "A",
+      "Fields": [
+        "Ce",
+        "FichierHarmony"
+      ]
+    },
+    "Cleb": {
+      "Letter": "B",
+      "Fields": [
+        "Ce",
+        "Applic",
+        "FichierHarmony"
+      ]
+    }
+  },
+  "Structure": [
+    {
+      "Nom": "Ce",
+      "Offset": 0,
+      "Taille": 1,
+      "Description": "Code enregistrement (A)"
+    },
+    {
+      "Nom": "Valide",
+      "Offset": 1,
+      "Taille": 1,
+      "Description": "Parametre valide"
+    },
+    {
+      "Nom": "FichierHarmony",
+      "Offset": 2,
+      "Taille": 32,
+      "Type": "C",
+      "Description": "Nom du fichier Harmony (DHFI)"
+    },
+    {
+      "Nom": "Applic",
+      "Offset": 34,
+      "Taille": 32,
+      "Type": "C",
+      "Description": "Nom de l'application"
+    },
+    {
+      "Nom": "Dico",
+      "Offset": 66,
+      "Taille": 96,
+      "Type": "C",
+      "Description": "Nom du dictionnaire"
+    },
+    {
+      "Nom": "Ficdico",
+      "Offset": 162,
+      "Taille": 32,
+      "Type": "C",
+      "Description": "Nom du fichier dans le dictionnaire"
+    },
+    {
+      "Nom": "Version",
+      "Offset": 194,
+      "Taille": 4,
+      "Type": "C",
+      "Description": "Version de la base dans SQL"
+    },
+    {
+      "Nom": "CheminRef",
+      "Offset": 198,
+      "Taille": 64,
+      "Type": "C",
+      "Description": "Chemin du fichier Harmony de reference"
+    },
+    {
+      "Nom": "Ado",
+      "Offset": 262,
+      "Taille": 1,
+      "Description": "Gerer en ADO.NET"
+    }
+  ]
+}

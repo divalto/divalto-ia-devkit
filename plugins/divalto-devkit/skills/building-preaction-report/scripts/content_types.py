@@ -142,7 +142,7 @@ def score_type_7_constantes_metier(ctx: ReportContext) -> float:
 # sous-chaine technique DIVA caracteristique du parametrage dossier. Ces derniers
 # (SOC.EntCodN(, Soc_Gerer_, ConfEnr(, Give_ETS) sont systematiquement utilises
 # quand une option dossier est en jeu -- leur presence dans keywords_techniques
-# doit suffire a declencher le type 8 (RETEX 2026-04-23 cas Nicolas : keywords
+# doit suffire a declencher le type 8 (cas reel du 2026-04-23 : keywords
 # techniques remplis de SOC.EntCodN(22|24), mais type 8 omis car set-intersection
 # ne matchait que des mots complets, pas des sous-chaines).
 _DOSSIER_EXACT_TRIGGERS = frozenset({

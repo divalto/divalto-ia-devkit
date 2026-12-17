@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""_sources_parser.py -- Parseurs minimaux des sources ERP X.13.
+"""_sources_parser.py -- Parseurs minimaux des sources ERP du standard.
 
 Utilise comme module helper par les scripts d'extraction. Pas d'execution directe.
 
@@ -33,6 +33,17 @@ from pathlib import Path
 # ------------------------------------------------------------------
 # Parseur .dhsd
 # ------------------------------------------------------------------
+
+def _lignes(texte):
+    """Lignes coupees sur LF (CRLF compris) seulement, comme l'outil de lecture et Grep les
+    numerotent. str.splitlines() coupe aussi sur 0x85 -- une ellipse saisie sous Windows dans un
+    commentaire --, 0x0B, 0x0C, 0x1C a 0x1E et un CR nu : la suite d'un commentaire passait pour
+    du code, et les numeros de ligne qui suivent etaient decales (#746)."""
+    lignes = texte.replace("\r\n", "\n").split("\n")
+    if lignes and lignes[-1] == "":
+        lignes.pop()
+    return lignes
+
 
 def parse_dhsd_table(dict_path: str | Path, table_name: str) -> dict | None:
     """Extrait la definition d'une table et de ses champs depuis un .dhsd.
@@ -252,7 +263,7 @@ def extract_procedure_docstrings(dhsp_path: str | Path, entity_code: str,
     path = Path(dhsp_path)
     with path.open(encoding="iso-8859-1") as f:
         text = f.read()
-    lines = text.splitlines()
+    lines = _lignes(text)
 
     # Regex : declaration de procedure publique
     proc_re = re.compile(
@@ -549,7 +560,7 @@ def analyze_ce_fields(entity_code: str, fields_sql: list,
             "ref_count": n_r,
         })
 
-    # Enrichissement signaux X.13 pour interpretation metier (etape 3bis du skill).
+    # Enrichissement signaux du standard pour interpretation metier (etape 3bis du skill).
     # Ne modifie pas l'heuristique role_infere (preservee comme diagnostic) ; ajoute
     # les signaux bruts + description fixe pour les CE "reserve" (idempotence garantie
     # par construction : seuls les CE "actif" laisses a rediger par le LLM dependent
@@ -732,22 +743,39 @@ def parse_dhsp_module(dhsp_path: str | Path) -> dict:
     with path.open(encoding="iso-8859-1") as f:
         text = f.read()
 
-    modules = sorted(set(re.findall(r'(?m)^\s*Module\s+["\']([^"\'\r\n]+)["\']', text)))
-    records = sorted(set(re.findall(r'(?m)^\s*Record(?:Sql)?\s+(\w+)\s+(\w+)', text)))
-    # fonctions declarees (pattern : Function type Nom(...) ou Public Function type Nom(...))
-    procs_all = re.findall(
-        r'(?m)^\s*(?:Public\s+|Shared\s+)?(?:[Ff]unction|[Pp]rocedure)\s+\w+\s+(\w+)\s*\(',
+    # `Module` en casse libre (« Tous les caractères en minuscule sont traduits en caractères majuscules
+    # par le compilateur », Manuel de référence Diva, page Alphabet : 11 % des `Module` des .dhsp du
+    # standard X.13 sont écrits autrement), nom entre guillemets doubles, simples ou sans guillemets,
+    # rendu sans l'espace que le standard laisse parfois avant le guillemet fermant.
+    modules = sorted(set(re.findall(r'''(?mi)^[ \t]*Module\b[ \t]*["']?[ \t]*([^"'\s;]+)''', text)))
+    # Records declares : `[Public|Shared] Record|RecordSql [KeepDataNames] <fichier> <structure> [<instance>]`,
+    # en casse libre, le fichier (.dhsd / .dhoq) entre guillemets doubles, simples ou sans guillemets ; rendus
+    # `<fichier>:<structure>`. Le motif attendait deux mots sans point apres `Record` : 2 records lus pour les
+    # 76 199 declarations des .dhsp du standard X.13.
+    records = sorted(set(re.findall(
+        r'''(?mi)^[ \t]*(?:(?:public|private|protected|shared)[ \t]+)*record(?:sql)?[ \t]+'''
+        r'''(?:keepdatanames[ \t]+)?["']?([^"'\s;]+)[ \t]*["']?[ \t]+(\w+)''',
+        text,
+    )))
+    # Routines definies : `[Public] Procedure Nom` et `[Public] Function <type> Nom`, en casse libre, le nom
+    # suivi de `(`, d'un commentaire ou de la fin de ligne. Le motif exigeait `<mot> <type> <nom>(` : aucune
+    # `Procedure` (elle n'a pas de type de retour) ni aucune routine sans parentheses n'etait lue -- 49 528
+    # definitions sur les 137 991 des .dhsp du standard X.13.
+    routines = re.findall(
+        r'(?mi)^[ \t]*((?:(?:public|private|protected|shared)[ \t]+)*)'
+        r'(?:function[ \t]+\S+|procedure)[ \t]+(\w+)[ \t]*(?:\(|;|$)',
         text,
     )
-    procs_public = re.findall(
-        r'(?m)^\s*Public\s+(?:[Ff]unction|[Pp]rocedure)\s+\w+\s+(\w+)\s*\(',
-        text,
-    )
-    overwr = sorted(set(re.findall(r'(?m)OverWrittenBy\s+["\']?([\w.]+)["\']?', text)))
+    procs_all = [nom for _, nom in routines]
+    procs_public = [nom for modificateurs, nom in routines if "public" in modificateurs.lower().split()]
+    # `OverWrittenBy` en casse libre (14 % des 4 195 du standard X.13 autrement que `OverWrittenBy`), suivi du
+    # nom ou de `=` (forme de `<DictionarySql ...>` d'un .dhsq) ; pas apres un `;` (commentaire).
+    overwr = sorted(set(re.findall(
+        r'''(?mi)^[^;\n]*?\boverwrittenby[ \t]*=?[ \t]*["']?([\w.\-]+)''', text)))
 
     # Description d'en-tete : premiere ligne ;* non vide apres les commentaires techniques
     header_desc = ""
-    for line in text.splitlines()[:15]:
+    for line in _lignes(text)[:15]:
         s = line.strip()
         if s.startswith(";*") and len(s) > 3:
             desc = s.lstrip(";*").strip()
@@ -883,10 +911,10 @@ def extract_check_procedure_targets(dhsp_path: str | Path, entity_code: str) -> 
     Retourne :
       {
         "TACOD": "T014",
-        "PAY":   "T004",
+        "PAY":   "T013",
         "TIT":   "T048",
-        "DEV":   "DEVISE",
-        "LANG":  "LANGUE",
+        "DEV":   "T007",
+        "LANG":  "T016",
         "CPT":   "C3",
         ...
       }

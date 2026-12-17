@@ -11,7 +11,7 @@ sept pour neuf.
 Chaque cas garde un defaut REEL, pas une precaution :
 
 1. L'enumeration passe par `ast` et ne presuppose aucune forme de code. C'est la lecon
-   du lot des prefixes par outil : quatre codes s'ecrivaient EN TOUTES LETTRES ailleurs
+   des prefixes par outil : quatre codes s'ecrivaient EN TOUTES LETTRES ailleurs
    dans le plugin, invisibles a tout inventaire qui cherchait lettres+chiffres.
 2. Un code emis sans ligne de table est indocumente : le partenaire le lit en sortie et
    n'a rien pour le comprendre. C'est exactement ce qui s'est passe ici.
@@ -22,7 +22,7 @@ Chaque cas garde un defaut REEL, pas une precaution :
    deja ete constatee.
 
 Lancer :
-    py plugin/skills/naming-diva-entities/tests/test_codes_regles.py
+    py naming-diva-entities/tests/test_codes_regles.py
 """
 import ast
 import io

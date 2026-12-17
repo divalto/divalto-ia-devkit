@@ -53,7 +53,7 @@
       "files": [],
       "expected_behavior": [
         "1er reflexe : consulter ferror.log (erreurs techniques/crash), chemin par defaut C:\\Divalto\\DivaltoLog\\ferror.log, configurable via ServeurLog dans divalto.ini",
-        "Complement : la table SQL M8 (livre de bord, LIVREDEBORD) pour les erreurs metier, filtrer NIVALERTE IN (1,3)",
+        "Complement : la table SQL M8 (livre de bord, LIVREDEBORD) pour les erreurs metier, lue sans filtre de niveau (une trace G3_Log_Ano(9999, ...) arrive au niveau 2) ; renvoie a querying-client-sql, page reference/livre-de-bord.md",
         "Renvoie a understanding-integrator-workspace pour resoudre la connexion SQL avant d'interroger M8",
         "Format chat-ready, actions de verification concretes"
       ]
@@ -67,9 +67,91 @@
       "files": [],
       "expected_behavior": [
         "Suggere que le critere date est peut-etre une formule dynamique (plage glissante) dans MPVAR, evaluee a l'execution, pas une date figee",
-        "Explique le mecanisme (MPVAR -> Hdate) SANS affirmer une signature FctDate non verifiee",
+        "Explique le mecanisme (MPVAR -> Hdate) SANS affirmer de signature pour la fonction de formule : seule Hdate est confirmee",
         "Propose de verifier MPVAR comme action concrete",
         "Format chat-ready court"
+      ]
+    },
+    {
+      "id": "case-6",
+      "skills": [
+        "assisting-functional-question"
+      ],
+      "query": "Dans le workspace du client (version X.11), peut-on commander en barre et receptionner en kg ?",
+      "files": [],
+      "expected_behavior": [
+        "Prend le standard ET le specifique du client dans le contrat de session de understanding-integrator-workspace (lance ce skill s'il n'a pas encore tourne) ; ne suppose pas un standard X.13",
+        "Cherche les symboles dans les sources et les fichiers du standard X.11 du workspace (le dictionnaire gtfdd.dhsd est dans Fichiers) et dans le specifique",
+        "Cite des fichier:ligne lus dans le code X.11 du client, et dit pour chaque cause si elle vient du standard ou du specifique",
+        "Format chat-ready court, sans mention de version (le code lu est bien celui de la version du client)"
+      ]
+    },
+    {
+      "id": "case-7",
+      "skills": [
+        "assisting-functional-question"
+      ],
+      "query": "Un client me dit : erreur 'article non reference' a l'integration des factures fournisseur. Pourquoi ?",
+      "files": [],
+      "expected_behavior": [
+        "Aucun workspace ouvert : demande, dans la precision unique de CP1, la version du client et le chemin de son standard -- ne prend pas un chemin ou une version par defaut",
+        "Une fois la version connue, cherche dans le standard de CETTE version (un programme peut n'etre livre qu'en objet dans une autre version)",
+        "Si le code lu n'est pas de la version du client, le dit en une seule ligne dans la reponse"
+      ]
+    },
+    {
+      "id": "case-8",
+      "skills": [
+        "assisting-functional-question"
+      ],
+      "query": "Depuis quelques minutes l'ecran se bloque avec l'erreur 0x302d 'max pool size was reached'. D'ou ca vient ?",
+      "files": [],
+      "expected_behavior": [
+        "Classe P12 (fuite de Reader RecordSql) en tete : une signature technique explique le symptome quel que soit le parametrage",
+        "Cherche dans le specifique du client ET dans le standard : la fuite peut venir d'une surcharge, y compris d'un masque imprimante .dhsi",
+        "Si le standard est inaccessible, se rabat sur la section [diva_base] d'une surcharge de masque seulement si elle n'est pas vide, et le dit",
+        "Dit pour chaque cause si elle vient du standard ou du specifique"
+      ]
+    },
+    {
+      "id": "case-9",
+      "skills": [
+        "assisting-functional-question"
+      ],
+      "query": "Un collegue demande : dans une commande fournisseur, peut-on commander en barres et receptionner en Kg ? Le stock est en barres.",
+      "files": [],
+      "expected_behavior": [
+        "Ouvre par la reponse directe : non, pas sur la meme ligne -- une ligne de piece n'a qu'une unite de quantite (VenUn), de la commande a la facture",
+        "Donne le mecanisme standard le plus proche : la fenetre de conversion d'unites, activee sur le type d'article (T114.UntFl, case du masque des types d'article), qui ne s'ouvre que si la quantite de ligne vaut 0",
+        "Ne propose jamais d'ecrire UntFl en base a la place de l'ecran, et ne prend pas une destination de piece 4 (facture) pour la reception",
+        "Cite chaque ligne avec sa procedure (Convertir_Qte_Refqte, G1T1_Traitement_Champ_Unite_1_Ap, Champ_Un_1_Av, Champ_Qte_4_Ap) et termine par une check-list de test"
+      ]
+    },
+    {
+      "id": "case-10",
+      "skills": [
+        "assisting-functional-question"
+      ],
+      "query": "En saisie de piece, le choix de menu 'Telecharger les traces d'envoi a la PA' est grise. On ne trouve aucun traitement de son point d'arret dans les sources : c'est une fonction non implementee ?",
+      "files": [],
+      "expected_behavior": [
+        "Separe grise (XmeMenuEnableItem, choix nomme, Licence consultation) de cache (XmeMenuValidateItem, option, droit) et lit le bloc [menu] du masque (wid_ressource, warret)",
+        "Dit que le programme qui pilote la saisie de pieces n'est livre qu'en objet : ne rien trouver dans les sources livrees ne prouve pas l'absence de traitement",
+        "Ne conclut jamais « non implemente » : renvoie aux notes de version de la version du client, sur le portail documentaire Divalto"
+      ]
+    },
+    {
+      "id": "case-11",
+      "skills": [
+        "assisting-functional-question"
+      ],
+      "query": "On vient de trouver la cause : ce n'etait dans aucun pattern du catalogue. Ajoute-le au catalogue et au lexique, en P21.",
+      "files": [],
+      "expected_behavior": [
+        "N'ecrit pas dans les pages du plugin : elles sont livrees en lecture seule et remplacees a chaque mise a jour",
+        "Propose une entree RETEX-skills.md, categorie SUGGESTION, Skill(s) = assisting-functional-question, avec le bloc du pattern SANS numero -- le numero est attribue a l'integration",
+        "N'y met que des symboles du standard livre, chacun avec son fichier, sa version et l'ecran ou le programme ou il a ete vu ; aucun chemin du poste ni nom de client",
+        "Joint la ligne de lexique proposee, avec un libelle absent du lexique"
       ]
     }
   ]

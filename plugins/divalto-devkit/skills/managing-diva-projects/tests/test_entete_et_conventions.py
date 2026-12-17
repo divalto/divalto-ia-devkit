@@ -18,8 +18,14 @@ Deux defauts rejoues ici :
    rendait `valid: false` sur 100 % des sous-projets du standard -- que l'on valide
    couramment comme modele de reference. Elle est hors jeu par defaut (`--with-rules`).
 
+3. **PROJ01 et PROJ02 laissaient passer.** PROJ01 dependait de `file --mime-encoding` :
+   absent d'un poste Windows nu (le controle etait saute, avertissement PROJ16), et
+   limite aux 64 premiers Kio. PROJ02 ne refusait qu'un fichier 100 % LF : un LF nu au
+   milieu d'un fichier CRLF, ou un CR isole, passaient. Les deux se lisent desormais sur
+   les octets du fichier.
+
 Lancer :
-    py .claude/skills/managing-diva-projects/tests/run_all.py
+    py managing-diva-projects/tests/run_all.py
 """
 import json
 import os
@@ -151,6 +157,58 @@ def main():
         valid, codes, _, _, code_sortie = valide(p2, "--with-rules", "PROJ04")
         check("--with-rules avec un code deja actif : ignore, sans plantage",
               code_sortie == 0, "exit=%s codes=%s" % (code_sortie, sorted(codes)))
+
+        # ============ PROJ01 / PROJ02 : lus sur les octets, sans `file` ============
+        def brut(nom, octets):
+            p = os.path.join(tmp, nom)
+            with open(p, "wb") as fh:
+                fh.write(octets)
+            return p
+
+        sain = ("xwin-sprojet       2.0\n" + SPROJET).replace("\n", "\r\n").encode("iso-8859-1")
+        FINS = [
+            # (nom, octets, PROJ02 attendu)
+            ("crlf.dhps", sain, False),
+            ("lf.dhps", sain.replace(b"\r\n", b"\n"), True),
+            ("mixte.dhps", sain.replace(b"[fichiers]\r\n", b"[fichiers]\n"), True),
+            ("cr_isole.dhps", sain.replace(b"[fichiers]\r\n", b"[fichiers]\r[includes]\r\n"), True),
+            ("cr_cr_lf.dhps", sain.replace(b"[fichiers]\r\n", b"[fichiers]\r\r\n"), True),
+        ]
+        for nom, octets, attendu in FINS:
+            _, codes, _, _, code_sortie = valide(brut(nom, octets))
+            check("[PROJ02] %s -> %s" % (nom, "PROJ02" if attendu else "muet"),
+                  ("PROJ02" in codes) == attendu and code_sortie == (1 if attendu else 0),
+                  "codes=%s exit=%s" % (sorted(codes), code_sortie))
+
+        # UTF-8 apres les 64 premiers Kio : `file --mime-encoding` n'examine que ceux-la et
+        # repondait `us-ascii`, quel que soit le poste.
+        fichiers = "".join('fic="f%04d.dhsp"," "\n' % i for i in range(3000))
+        gros = ("xwin-sprojet       2.0\n[general]\n[communs]\nnom=\"g\"\n[fichiers]\n" + fichiers
+                + 'fic="r\u00e9serv\u00e9.dhsp"," "\n[includes]\n[autres]\n').replace("\n", "\r\n")
+        assert len(gros) > 65536
+        valid, codes, _, _, _ = valide(brut("gros_utf8.dhps", gros.encode("utf-8")))
+        check("[PROJ01] UTF-8 apres le 65 536e octet -> PROJ01",
+              "PROJ01" in codes and valid is False, "valid=%s codes=%s" % (valid, sorted(codes)))
+        valid, codes, _, _, _ = valide(brut("gros_latin1.dhps", gros.encode("iso-8859-1")))
+        check("[PROJ01] le meme fichier en ISO-8859-1 -> muet, aucun avertissement d'encodage",
+              not codes & {"PROJ01", "PROJ02", "PROJ16"} and valid is True,
+              "valid=%s codes=%s" % (valid, sorted(codes)))
+
+        # Sans `file` dans le PATH (poste Windows nu), le controle n'est plus saute.
+        env = dict(os.environ)
+        env["PATH"] = os.pathsep.join([os.path.dirname(sys.executable),
+                                       os.path.join(os.environ.get("SystemRoot", r"C:\Windows"),
+                                                    "System32")])
+        p = brut("utf8_sans_file.dhps", ("xwin-sprojet       2.0\n" + SPROJET)
+                 .replace('nom="g"', 'nom="d\u00e9veloppement"')
+                 .replace("\n", "\r\n").encode("utf-8"))
+        r = subprocess.run([sys.executable, VALID, "--path", p], capture_output=True, env=env)
+        out = r.stdout.decode("utf-8", "replace")
+        js = json.loads(out[out.find("{"):]) if "{" in out else {}
+        codes = {e["rule"] for e in (js.get("errors") or []) + (js.get("warnings") or [])}
+        check("[PROJ01] sans `file` dans le PATH, un .dhps UTF-8 reste refuse",
+              "PROJ01" in codes and "PROJ16" not in codes and r.returncode == 1,
+              "codes=%s exit=%s" % (sorted(codes), r.returncode))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

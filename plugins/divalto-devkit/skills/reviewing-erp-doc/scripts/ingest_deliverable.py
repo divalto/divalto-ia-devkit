@@ -26,7 +26,7 @@ except ImportError:
 
 
 # Detection de citations. 2 formes acceptees :
-#   1. `fichier.ext:N`        -- citation precise (source de verite X.13 avec ligne)
+#   1. `fichier.ext:N`        -- citation precise (source de verite du standard, avec ligne)
 #   2. `[fichier.ext]` inline -- citation faible (fichier seul, sans ligne)
 # Plus la source structuree via clé `source: fichier.ext[:N]` d'un dict {text, source}.
 CITATION_WITH_LINE_REGEX = re.compile(
@@ -237,4 +237,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

@@ -107,6 +107,16 @@ pas en fin de session. A chacun des declencheurs suivants, ecrire une nouvelle e
 
 Incrementer R-NNN depuis le dernier ID present dans le fichier (ou R-001 si vide).
 
+**Ecrire l'entree pour un depot public.** Les entrees remontent en issues sur un depot qui peut
+etre public. En redigeant l'entree, ecrire tout chemin du poste sous une forme generique, entre
+accolades : la racine du workspace devient `{{workspace}}` (`{{workspace}}/sources/monfichier.dhsp`) ;
+tout autre chemin -- profil Windows compris -- se reduit a son role, sans ses dossiers
+(`{{pack standard}}/...`, `{{partage reseau}}/...`).
+N'y ecrire non plus ni adresse e-mail, ni nom de serveur, ni le nom du client : ecrire
+`le client`, `le serveur`.
+L'en-tete `### R-NNN -- ...` commence une ligne, apres une ligne vide : collee a la fin de la
+ligne precedente, elle oblige l'envoi a corriger le fichier.
+
 **Piege d'encodage des scripts `.ps1`.**
 
 PowerShell 5.1 -- la version installee par defaut sous Windows -- lit un `.ps1` **sans BOM**
@@ -138,9 +148,13 @@ Si Claude devie de l'une de ces regles, signalez-le : une entree RETEX avec cate
 
 Quand vous ecrivez ou faites ecrire une requete SQL contre la base d'un client Divalto : noms de tables et de colonnes **en MAJUSCULES** (= nom du dictionnaire, distinct du `NomOdbc` local), collation binaire **sensible a la casse et aux accents**, schema `dbo`. Devant un nom incertain ou un resultat a `0 ligne`, **decouvrir via `INFORMATION_SCHEMA`** avant de conclure a une absence. Detail des conventions et helper de portee de table : skill `querying-client-sql`.
 
+**Skills du devkit : lecture seule.**
+
+Ne jamais modifier un fichier d'un skill du devkit (`SKILL.md`, `reference/`, `scripts/`, `tests/`), **ni par Edit/Write ni par un script ou une commande shell** : la modification serait ecrasee a la mise a jour du plugin, et elle masquerait le defaut au lieu de le faire corriger. Si un skill est en defaut : contourner **dans le workspace du projet** (par exemple une copie corrigee du script sous `out/`), puis ecrire une entree RETEX (categorie `BUG-SKILL`) avec le diagnostic et la correction proposee. Le hook `protect_skills` bloque Edit/Write sous `.claude/skills/` mais ne voit pas un script : c'est cette regle qui protege, pas le hook.
+
 **Edition des fichiers DIVA.**
 
-Pour creer ou modifier un fichier texte DIVA (`.dhsp`, `.dhsq`, `.dhpt`, `.dhps`...), toujours passer par le skill `writing-diva-files` (scripts `write_file.py` / `patch_file.py`, ISO-8859-1 + CRLF). **Jamais** l'outil Edit/Write (ils reecrivent le fichier ENTIER en UTF-8 et corrompent tous les accents, meme pour une ligne ASCII), **ni un script Python maison** (`bytes.replace`, patch ad-hoc). Le hook `protect_encoding` bloque Edit/Write sur ces fichiers -- mais **PAS** les scripts du skill : ils sont la voie sanctionnee, non bloquee (aucune raison de contourner par un script raw). Fichiers structures : `.dhsd` -> `managing-diva-dictionaries` ; `.dhsf`/`.dhsi` -> `manipulating-dhsf-screens`.
+Pour creer ou modifier un fichier texte DIVA (`.dhsp`, `.dhsq`, `.dhpt`, `.dhps`...), toujours passer par le skill `writing-diva-files` (scripts `write_file.py` / `patch_file.py`, ISO-8859-1 + CRLF). **Jamais** l'outil Edit/Write (ils reecrivent le fichier ENTIER en UTF-8 et corrompent tous les accents, meme pour une ligne ASCII), **ni un script Python maison** (`bytes.replace`, patch ad-hoc). Le hook `protect_encoding` bloque Edit/Write sur ces fichiers -- mais **PAS** les scripts du skill : ils sont la voie sanctionnee, non bloquee (aucune raison de contourner par un script raw). Fichiers structures : `.dhsd` -> `managing-diva-dictionaries` ; `.dhsf` (masque ecran) -> `manipulating-dhsf-screens` ; `.dhsi` (masque d'impression) -> `manipulating-dhsi-screens`, dans la limite de ce que sait `dhsi_modify.py` (ajouter, supprimer ou deplacer un objet : editeur Xwin).
 {MARKER_END}
 """
 
@@ -234,18 +248,23 @@ def show_summary(target: Path) -> None:
 # Etapes de bootstrap
 # ---------------------------------------------------------------------------
 
-def copy_4principles(target: Path) -> None:
-    """Copie 4PRINCIPLES.md a la racine du workspace (non ecrasant)."""
+def copy_4principles(target: Path) -> Path | None:
+    """Copie 4PRINCIPLES.md a la racine du workspace (non ecrasant).
+
+    Retourne le chemin qui DOIT exister a l'arrivee, ou None si la source est
+    absente : il n'y avait alors rien a faire, et ce n'est pas un effet manquant.
+    """
     source = Path(__file__).resolve().parent / "4PRINCIPLES.md"
     dest = target / "4PRINCIPLES.md"
     if not source.exists():
         print(f"ATTENTION : 4PRINCIPLES.md absent de la source ({source}), ignore.", file=sys.stderr)
-        return
+        return None
     if dest.exists():
         print(f"4PRINCIPLES.md deja present a {dest} (non ecrase)")
-        return
+        return dest
     shutil.copy2(source, dest)
     print(f"4PRINCIPLES.md installe : {dest}")
+    return dest
 
 
 def copy_catalog_md(target: Path) -> Path | None:
@@ -263,31 +282,69 @@ def copy_catalog_md(target: Path) -> Path | None:
     return dest
 
 
-def copy_retex(target: Path) -> None:
+def copy_retex(target: Path) -> Path | None:
     """Copie le template RETEX a la racine du workspace (non ecrasant).
 
     Source : RETEX-collaborateur.md (a cote du script).
     Destination : RETEX-skills.md (nom standard cote workspace).
+
+    Meme convention de retour que copy_4principles : le chemin attendu, ou None
+    quand il n'y avait rien a faire.
     """
     source = Path(__file__).resolve().parent / "RETEX-collaborateur.md"
     dest = target / "RETEX-skills.md"
     if not source.exists():
         print(f"ATTENTION : RETEX-collaborateur.md absent de la source ({source}), ignore.", file=sys.stderr)
-        return
+        return None
     if dest.exists():
         print(f"RETEX-skills.md deja present a {dest} (non ecrase)")
-        return
+        return dest
     shutil.copy2(source, dest)
     print(f"RETEX-skills.md installe : {dest}")
+    return dest
+
+
+def refus_claude_md(claude_md: Path) -> str | None:
+    """Raison de NE PAS toucher a CLAUDE.md, ou None s'il peut recevoir le bloc.
+
+    Trois cas finissaient en trace Python, apres les copies, sans rien dire d'utile :
+      - un CLAUDE.md en UTF-16 -- c'est ce qu'ecrit `Out-File` sous PowerShell 5.1 ;
+      - un CLAUDE.md qui n'est pas de l'UTF-8 ;
+      - un marqueur ouvrant sans marqueur fermant apres lui.
+    Dans les trois, le fichier n'est pas touche : le reecrire risquerait d'abimer ce
+    que le collaborateur y a mis.
+    """
+    try:
+        brut = claude_md.read_bytes()
+    except OSError as e:
+        return f"CLAUDE.md illisible ({e}) : {claude_md}"
+    if brut.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return (f"{claude_md} est encode en UTF-16 (ecriture par defaut de `Out-File` sous "
+                "PowerShell 5.1) : le reconvertir en UTF-8, puis relancer. Il n'a pas ete modifie.")
+    try:
+        texte = brut.decode("utf-8")
+    except UnicodeDecodeError as e:
+        return (f"{claude_md} n'est pas lisible en UTF-8 ({e}) : le reconvertir en UTF-8, "
+                "puis relancer. Il n'a pas ete modifie.")
+    debut = texte.find(MARKER_START)
+    if debut >= 0 and texte.find(MARKER_END, debut) < 0:
+        return (f"{claude_md} contient le marqueur ouvrant {MARKER_START} sans marqueur "
+                f"fermant {MARKER_END} apres lui : reparer ou supprimer ce bloc a la main, "
+                "puis relancer. Il n'a pas ete modifie.")
+    return None
 
 
 def patch_claude_md(claude_md: Path) -> None:
-    """Injecte le bloc de regles dans CLAUDE.md (idempotent via marqueurs)."""
+    """Injecte le bloc de regles dans CLAUDE.md (idempotent via marqueurs).
+
+    Suppose `refus_claude_md` passe : le fichier se lit en UTF-8 et ses marqueurs
+    s'ouvrent et se ferment.
+    """
     existing = claude_md.read_text(encoding="utf-8")
 
     if MARKER_START in existing:
         start = existing.index(MARKER_START)
-        end = existing.index(MARKER_END) + len(MARKER_END)
+        end = existing.index(MARKER_END, start) + len(MARKER_END)
         tail = existing[end:].lstrip("\r\n")
         separator = "\n" if tail else ""
         updated = existing[:start] + RULE_BLOCK + separator + tail
@@ -300,6 +357,91 @@ def patch_claude_md(claude_md: Path) -> None:
             f.write("\n")
         f.write("\n" + RULE_BLOCK)
     print(f"Regles ajoutees dans {claude_md}")
+
+
+def verifier_effets(claude_md: Path, attendus: list[Path],
+                    deja_presents: frozenset = frozenset()) -> list[str]:
+    """Relit ce qui vient d'etre fait et rend la liste des ecarts constates.
+
+    Le message final de ce script etait affiche sans condition : il annoncait
+    « Bootstrap termine. » que le bloc de regles ait ete injecte ou non, et que les
+    fichiers soient arrives ou non. Un bootstrap qui ment sur son resultat coute plus
+    cher qu'un bootstrap absent -- le collaborateur enchaine en croyant son workspace
+    prepare.
+
+    Ce qui se relit ici :
+      - le `CLAUDE.md` contient bien le bloc qui vient d'y etre ecrit, et une seule fois
+        (l'injection se veut idempotente : deux marqueurs d'ouverture, c'est un defaut) ;
+      - chaque fichier attendu existe et n'est pas vide.
+
+    Ce qui n'est PAS un ecart, et le reste : une source absente (il n'y avait rien a
+    faire, `attendus` ne la contient pas), un fichier deja present non ecrase (il est
+    la, c'est tout ce qui compte -- MEME VIDE : il n'est pas de notre fait, et l'exiger
+    non vide faisait echouer le bootstrap a chaque passage, avec un remede qui ne
+    corrigeait rien), un paquet Python manquant (signale a part, jamais bloquant).
+    Chaque ecart porte le remede qui corrige SA cause. Cette fonction ne leve jamais :
+    un bootstrap ne doit pas se terminer sur une trace Python.
+    """
+    ecarts: list[str] = []
+    remede_ecriture = ("verifier les droits d'ecriture sur le workspace, l'espace disque, "
+                       "et que le fichier n'est pas ouvert ailleurs")
+
+    try:
+        contenu = claude_md.read_text(encoding="utf-8")
+    except OSError as e:
+        return [f"CLAUDE.md illisible apres injection ({e}) : {claude_md}"]
+    except UnicodeDecodeError as e:
+        return [f"CLAUDE.md n'est plus lisible en UTF-8 apres injection ({e}) : {claude_md}"]
+
+    if MARKER_START not in contenu or MARKER_END not in contenu:
+        ecarts.append(f"le bloc de regles est introuvable dans {claude_md} apres injection "
+                      f"-- {remede_ecriture}.")
+    elif RULE_BLOCK not in contenu:
+        ecarts.append(f"les marqueurs sont bien dans {claude_md}, mais le bloc relu n'est "
+                      f"pas celui qui vient d'etre ecrit (injection partielle) -- "
+                      f"{remede_ecriture}.")
+    elif contenu.count(MARKER_START) != 1:
+        ecarts.append(f"le marqueur d'ouverture apparait {contenu.count(MARKER_START)} fois "
+                      f"dans {claude_md} : l'injection n'est plus idempotente -- n'en garder "
+                      f"qu'un bloc (supprimer les autres, marqueurs compris), puis relancer.")
+
+    for dest in attendus:
+        try:
+            if not dest.is_file():
+                ecarts.append(f"fichier annonce installe mais absent a la relecture : {dest} "
+                              f"-- {remede_ecriture}.")
+            elif dest.stat().st_size == 0 and dest not in deja_presents:
+                ecarts.append(f"fichier annonce installe mais vide a la relecture : {dest} "
+                              f"-- {remede_ecriture}.")
+        except OSError as e:
+            ecarts.append(f"fichier annonce installe mais illisible ({e}) : {dest}")
+
+    return ecarts
+
+
+def check_dependances() -> list[str]:
+    """Signale les paquets Python manquants, sans bloquer le bootstrap.
+
+    Neuf scripts livres s'arretent a `import yaml`, huit a `import jinja2`, un a
+    `import markdown` -- et l'arret est brut : le collaborateur voit une trace Python et
+    conclut a un defaut du skill. Mesure du 2026-09-22 : PyYAML etait absent d'un poste
+    ou `CLAUDE.md` l'annonce pourtant en prerequis.
+
+    On SIGNALE plutot que de bloquer : ces paquets ne concernent qu'une partie des skills,
+    et un bootstrap refuse pour une dependance optionnelle couterait plus qu'il ne protege.
+    """
+    manquants = []
+    for module, paquet in (("yaml", "PyYAML"), ("jinja2", "Jinja2"), ("markdown", "Markdown")):
+        try:
+            __import__(module)
+        except ImportError:
+            manquants.append(paquet)
+    if manquants:
+        print()
+        print("ATTENTION : paquet(s) Python absent(s) -- %s" % ", ".join(manquants))
+        print("  Les skills qui en dependent s'arreteront a l'import, sans message utile.")
+        print("  Installation :  py -m pip install %s" % " ".join(manquants))
+    return manquants
 
 
 def show_onboarding(target: Path, catalog_path: Path | None) -> None:
@@ -363,13 +505,46 @@ def main() -> None:
             print("Bootstrap annule.")
             sys.exit(0)
 
-    copy_4principles(target)
+    # Ce qu'on ne saura pas faire se dit AVANT d'ecrire quoi que ce soit. Sinon le
+    # bootstrap laissait derriere lui un `RETEX-skills.md` sans bloc de regles : rien n'y
+    # est ecrit, et le hook de demarrage -- qui ne regarde que la presence du fichier --
+    # se tait pour toujours. Un refus tardif fabriquait le silence qu'il faut signaler.
+    refus = refus_claude_md(claude_md)
+    if refus:
+        print()
+        print("ECHEC : rien n'a ete installe -- le bloc de regles ne peut pas etre injecte.",
+              file=sys.stderr)
+        print(f"  - {refus}", file=sys.stderr)
+        sys.exit(1)
+
+    # Les fichiers deja la AVANT ce passage ne sont pas ecrases : leur contenu n'est pas
+    # de notre fait, et seule leur presence se verifie a la fin.
+    deja_presents = frozenset(p for p in (target / "4PRINCIPLES.md", target / "RETEX-skills.md")
+                              if p.exists())
+    principes_path = copy_4principles(target)
     catalog_path = copy_catalog_md(target)
-    copy_retex(target)
+    retex_path = copy_retex(target)
     patch_claude_md(claude_md)
 
+    # Signale avant le verdict : un paquet manquant n'est pas un effet manquant, et
+    # l'avertissement doit rester visible meme si le bootstrap echoue par ailleurs.
+    check_dependances()
+
+    # Relire ce qu'on vient de faire : le message final rapporte un resultat mesure.
+    attendus = [p for p in (principes_path, catalog_path, retex_path) if p is not None]
+    ecarts = verifier_effets(claude_md, attendus, deja_presents)
+
     print()
-    print("Bootstrap termine.")
+    if ecarts:
+        print("ECHEC : le bootstrap n'a pas produit tous ses effets.", file=sys.stderr)
+        for e in ecarts:
+            print(f"  - {e}", file=sys.stderr)
+        print("  Rien n'a ete detruit. Corriger la cause indiquee pour chaque ecart, "
+              "puis relancer.", file=sys.stderr)
+        sys.exit(1)
+
+    print(f"Bootstrap termine -- effets relus : bloc de regles present dans "
+          f"{claude_md.name}, {len(attendus)} fichier(s) verifie(s) a la racine.")
     show_onboarding(target, catalog_path)
 
 

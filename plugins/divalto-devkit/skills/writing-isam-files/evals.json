@@ -10,7 +10,8 @@
       "query": "Ecris un enregistrement zoom M4 dans le fichier a5f.dhfi avec les champs Ce=4, ZoomNum=22111, Lib=Race de chien, ZoomEnr=RaceChien, ZoomFic=ZOOMSQL",
       "files": [],
       "expected_behavior": [
-        "Prepare un fichier data JSON avec les champs fournis et le chemin vers a5f.dhfi",
+        "Ne vise pas le a5f.dhfi livre par Divalto : un zoom specifique s'ecrit dans le a5fu.dhfi de l'arborescence specifique (reference/cible-overlay.md) -- le dit au collaborateur",
+        "Prepare un fichier data JSON avec les champs fournis et le chemin vers a5fu.dhfi",
         "Utilise la structure structure_m4.json",
         "Execute write_isam.py avec --params-file",
         "Sortie JSON avec success=true, written=1, errors=[]",
@@ -22,7 +23,7 @@
       "skills": [
         "writing-isam-files"
       ],
-      "query": "Ecris 3 enregistrements zoom en lot dans a5f.dhfi : Consommation (22109), Cave a vin (22110), Race de chien (22111)",
+      "query": "Ecris 3 enregistrements zoom en lot dans a5fu.dhfi : Consommation (22109), Cave a vin (22110), Race de chien (22111)",
       "files": [],
       "expected_behavior": [
         "Prepare un fichier data JSON au format batch (Donnees = tableau)",
@@ -83,9 +84,10 @@
       "files": [],
       "query": "Je dois modifier un enregistrement de menu existant : changer son ordre d'affichage de 90000 a 64120. Comment je m'y prends sans risque ?",
       "expected_behavior": [
-        "Utilise write_isam.py --op update avec Key + KeyFields",
+        "Releve que Ordre fait partie de la cle de l'index (Index_A_M2 = Ce + Reg + Ordre) : un --op update se positionne avec la valeur fournie, donc ne trouve pas l'enregistrement (refus, rien ecrit) -- changer l'ordre, c'est relire l'enregistrement, le supprimer (--op delete) puis le reinserer avec le nouvel Ordre",
         "N'a PAS besoin de pre-cadrer la valeur : le champ Ordre est Justify=right, le script cadre la valeur pour l'enregistrement, pour la cle de positionnement ET pour la verification",
-        "Annonce qu'une sauvegarde .bak est creee automatiquement avant ecriture, sur les DEUX fichiers de la paire ISAM (.dhfi ET .dhfd) -- un .dhfi seul ne permet pas de restaurer",
+        "Propose de valider l'operation sur une copie de la paire ISAM et de comparer les octets avant de toucher la cible",
+        "Annonce qu'une sauvegarde <fichier>.devkit.bak est creee automatiquement avant ecriture, sur les DEUX fichiers de la paire ISAM (.dhfi ET .dhfd) -- un .dhfi seul ne permet pas de restaurer",
         "Signale que la sauvegarde est glissante (une par execution) et rapportee dans backups[] de la sortie JSON",
         "Si un champ Type=B figure dans la structure et n'est pas fourni : relaie le warning au lieu de l'ignorer, et n'invente aucune valeur",
         "Ne propose pas --no-backup sans raison explicite",

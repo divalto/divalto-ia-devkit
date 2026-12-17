@@ -18,6 +18,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,7 @@ GABARIT_COMMENTE = """<!-- Exemple d'entree :
 -->"""
 
 
-def entree(eid="R-050", date="2026-09-07", titre="Titre", skills="un-skill",
+def entree(eid="R-050", date="2026-09-07", titre="Titre", skills="naming-diva-entities",
            resultat="KO", description="Description."):
     return ENTREE.format(eid=eid, date=date, titre=titre, skills=skills,
                          resultat=resultat, description=description)
@@ -151,7 +152,7 @@ class TestHash(unittest.TestCase):
         pe = _charge("push_entry")
         with tempfile.TemporaryDirectory() as d:
             e = parse(fichier(entree()), d)[0]
-            corps = pe.format_body(e, "source.md", "moi@ex.fr")
+            corps = pe.format_body(e, "source.md")
             self.assertIn(f"_Hash : {e['hash']}_", corps)
             self.assertEqual(len(e["hash"]), 40)
 
@@ -169,26 +170,44 @@ class _BancDePush:
         self.hashes_issue = [hash_issue] if hash_issue else []
         self.prochaine_issue = 900
         self.appels = []
+        self.lectures_droit = []
 
     def run(self, texte=None, argv_extra=()):
         if texte is not None:
             (self.d / "RETEX-skills.md").write_text(texte, encoding="utf-8")
         m = _charge("push_new_entries")
 
-        def faux_push_one(entry, config_path, source_file, pushed_by, update_issue):
+        # Le faux rend le CONTRAT de push_entry.py, labels compris : une sortie sans
+        # `labels_applied` se lit « relecture impossible », et l'entree partirait en
+        # attente de rattrapage -- ce que ces cas ne mesurent pas.
+        labels = {"labels_requested": ["retex"], "labels_applied": ["retex"],
+                  "warning": None, "error": None}
+
+        def faux_push_one(entry, config_path, source_file, update_issue, relabel_issue=None,
+                          **kw):
+            if relabel_issue is not None:
+                raise AssertionError("rattrapage inattendu : aucune entree n'est en attente")
             if update_issue is not None:
                 self.appels.append({"action": "COMMENTAIRE", "id": entry["id"],
                                     "hash": entry["hash"], "issue": update_issue})
-                return {"action": "updated", "issue": update_issue, "url": f"u/{update_issue}"}
+                return {"action": "updated", "issue": update_issue, "url": f"u/{update_issue}",
+                        **labels}
             n = self.prochaine_issue
             self.prochaine_issue += 1
             self.appels.append({"action": "CREATION", "id": entry["id"],
                                 "hash": entry["hash"], "issue": n})
-            return {"action": "created", "issue": n, "url": f"u/{n}"}
+            return {"action": "created", "issue": n, "url": f"u/{n}", **labels}
+
+        def droit_faux(repo):
+            # Le passage lit le droit du compte AVANT son premier push. Aucun appel reseau ici :
+            # un TRIAGE de convention, sous lequel les labels partent -- ces cas ne mesurent pas
+            # le droit, et rien ne doit atteindre GitHub.
+            self.lectures_droit.append(repo)
+            return "TRIAGE"
 
         m.push_one = faux_push_one
-        m.detect_pushed_by = lambda: "test"
         m.hashes_connus_de_l_issue = lambda repo, numero: list(self.hashes_issue)
+        m.lire_permission = droit_faux
 
         argv = sys.argv
         sys.argv = ["push_new_entries", "--retex-file", str(self.d / "RETEX-skills.md"), *argv_extra]
@@ -367,6 +386,23 @@ class TestVerrou(unittest.TestCase):
             m.relacher_verrou(chemin)
             self.assertFalse(chemin.exists())
 
+    def test_le_seuil_du_verrou_est_celui_qu_annonce_la_page(self):
+        """`VERROU_PERIME_S` etait relu par ses propres cas : passe a 3 600 s, la suite restait
+        verte. En secondes REELLES : 200 s -> respecte, 400 s -> repris -- la page dit 5 min --
+        et le seuil couvre le pire chemin d'un push (`DELAI_PUSH_ONE_S`)."""
+        import os
+        m = _charge("push_new_entries")
+        self.assertGreater(m.VERROU_PERIME_S, m.DELAI_PUSH_ONE_S,
+                           "un verrou repris pendant un push legitime ouvre la porte aux doublons")
+        for age, repris in ((200, False), (400, True)):
+            with tempfile.TemporaryDirectory() as d:
+                chemin = Path(d) / m.VERROU_NOM
+                chemin.write_text("x\n", encoding="utf-8")
+                t = time.time() - age
+                os.utime(chemin, (t, t))
+                self.assertEqual(m.prendre_verrou(chemin, Path(d) / "log.txt"), repris,
+                                 "verrou de %d s" % age)
+
     def test_verrou_frais_n_est_pas_repris(self):
         with tempfile.TemporaryDirectory() as d:
             m = _charge("push_new_entries")
@@ -444,6 +480,139 @@ class TestFichierDuPartenaire(unittest.TestCase):
                 ("### %s -- 2026-08-21" % nouveau).encode("utf-8"))
             self.assertEqual(self._relire(banc), attendu,
                              "le fichier a change au-dela du seul identifiant")
+
+
+class TestOctetNonDecodable(unittest.TestCase):
+    """Un seul octet corrompu bloquait tout un workspace, sans rien d'exploitable.
+
+    Cas mesure : sur 66 535 octets, UN `0xE9` latin-1 isole, dans un fichier par ailleurs
+    en UTF-8 valide portant deja 7 sequences multi-octets correctes. Le message natif --
+    `'utf-8' codec can't decode byte 0xe9 in position 7993` -- est exact et inexploitable :
+    il a fallu un diagnostic octet par octet. Le piege etait de conclure « fichier
+    latin-1 » et de tout reencoder, ce qui aurait double l'encodage des 7 sequences saines.
+    """
+
+    def _fichier_avec_un_octet_corrompu(self):
+        """Un fichier UTF-8 VALIDE, plus un seul octet latin-1 isole."""
+        tete = (
+            "# RETEX\n\n"
+            "## R-001 -- 2026-01-01 -- Entree de reference\n\n"
+            "- **Description** : entree saine.\n"
+        ).encode("utf-8")
+        saines = ("é" * 5).encode("utf-8")          # 5 sequences multi-octets valides
+        corrompu = b"- **Note** : OK apres r" + bytes([0xE9]) + b"alignement manuel.\n"
+        d = Path(tempfile.mkdtemp(prefix="octet_"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)       # rien ne reste dans %TEMP%
+        p = d / "RETEX-skills.md"
+        p.write_bytes(tete + b"- **Accents** : " + saines + b"\n" + corrompu)
+        return p
+
+    def test_le_message_dit_ou_quoi_et_comment_corriger(self):
+        p = self._fichier_avec_un_octet_corrompu()
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "parse_retex_entries.py"),
+             "--retex-file", str(p)],
+            capture_output=True)
+        err = r.stderr.decode("utf-8", "replace")
+        # Le parsing ne s'arrete PLUS : un octet corrompu bloquait tout un workspace.
+        # Code 0, les entrees sont rendues, et le diagnostic passe en avertissement.
+        self.assertEqual(r.returncode, 0, err)
+        sortie = json.loads(r.stdout.decode("utf-8"))
+        self.assertTrue(sortie["entries"],
+                        "aucune entree rendue : le parsing s'est arrete sur l'octet")
+        self.assertTrue(any("non decodable" in w for w in sortie["warnings"]),
+                        "le diagnostic n'est pas remonte en avertissement")
+        for attendu, pourquoi in (
+                ("0xe9", "l'octet fautif n'est pas nomme"),
+                ("position", "la position n'est pas donnee"),
+                ("contexte", "le texte autour n'est pas montre -- on ne peut pas viser"),
+                ("sequence(s) UTF-8 valide(s)", "rien n'interdit le reencodage global"),
+                ("0xC3 0xA9", "la correction chirurgicale n'est pas donnee")):
+            self.assertIn(attendu.lower(), err.lower(), "%s : %s" % (pourquoi, err))
+
+    def test_le_compte_de_sequences_saines_est_exact(self):
+        """C'est ce chiffre qui interdit le reencodage global : s'il est faux, le conseil
+        qu'il porte l'est aussi."""
+        p = self._fichier_avec_un_octet_corrompu()
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "parse_retex_entries.py"),
+             "--retex-file", str(p)],
+            capture_output=True)
+        err = r.stderr.decode("utf-8", "replace")
+        self.assertIn("5 sequence(s) UTF-8 valide(s)", err,
+                      "le compte de sequences saines ne correspond pas au fichier : %s" % err)
+
+    def _avertissement(self, octets, prefixe):
+        d = Path(tempfile.mkdtemp(prefix=prefixe))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)       # rien ne reste dans %TEMP%
+        p = d / "RETEX-skills.md"
+        p.write_bytes(octets)
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "parse_retex_entries.py"),
+             "--retex-file", str(p)],
+            capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        sortie = json.loads(r.stdout.decode("utf-8"))
+        self.assertTrue(sortie["entries"], "aucune entree rendue")
+        return r.stderr.decode("utf-8", "replace")
+
+    def test_aucune_sequence_valide_le_conseil_n_interdit_plus_le_reencodage(self):
+        """Un RETEX entierement en cp1252 : aucune sequence UTF-8 a doubler. Le conseil
+        « ne PAS reencoder » et « ce seul octet » y etaient faux -- le fichier porte quatre
+        octets fautifs, et rien qu'un reencodage global puisse abimer."""
+        texte = ("# RETEX\n\n## R-003 -- 2026-01-01 -- Entrée cp1252\n\n"
+                 "- **Description** : réalisée à la main.\n")
+        err = self._avertissement(texte.encode("cp1252"), "cp1252_")
+        self.assertIn("aucune sequence UTF-8 valide", err, err)
+        self.assertNotIn("ne PAS le reencoder", err, "conseil contraire au compte : %s" % err)
+        self.assertNotIn("ce seul octet", err, "quatre octets fautifs, pas un : %s" % err)
+        self.assertIn("4 position(s) non decodable(s)", err, err)
+
+    def test_plusieurs_octets_fautifs_tous_nommes(self):
+        """Des sequences valides ET trois octets fautifs : on corrige chacun, donc chacun est
+        nomme ; « ce seul octet » ne convient plus."""
+        tete = ("# RETEX\n\n## R-004 -- 2026-01-01 -- Entree\n\n"
+                "- **Description** : " + "é" * 5 + "\n").encode("utf-8")
+        queue = b"- **Note** : a" + bytes([0xE9]) + b"b" + bytes([0xE8]) + b"c" + bytes([0xE0]) + b"\n"
+        octets = tete + queue
+        attendues = [i for i, o in enumerate(octets) if o in (0xE9, 0xE8, 0xE0)
+                     and i >= len(tete)]
+        err = self._avertissement(octets, "trois_")
+        self.assertIn("5 sequence(s) UTF-8 valide(s)", err, err)
+        self.assertIn("ne PAS le reencoder", err, err)
+        self.assertIn("chacun de ces 3 octets", err, err)
+        self.assertNotIn("ce seul octet", err, err)
+        self.assertIn("3 position(s) non decodable(s) : %s" % ", ".join(map(str, attendues)), err, err)
+
+    def test_le_message_ne_depend_pas_de_l_encodage_de_la_console(self):
+        """Le contexte est rendu en ASCII pur. Sinon le message qui parle d'un octet
+        indecodable echouerait a s'afficher pour exactement la meme raison : stderr est en
+        cp1252 sur un poste Windows."""
+        p = self._fichier_avec_un_octet_corrompu()
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "parse_retex_entries.py"),
+             "--retex-file", str(p)],
+            capture_output=True)
+        brut = r.stderr
+        self.assertTrue(all(o < 128 for o in brut),
+                        "le message porte des octets non-ASCII : il peut echouer a "
+                        "s'afficher sur la console qui a produit le defaut")
+
+    def test_un_fichier_sain_n_est_pas_touche(self):
+        """Le garde-fou ne doit rien changer au chemin normal."""
+        d = Path(tempfile.mkdtemp(prefix="sain_"))
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)       # rien ne reste dans %TEMP%
+        p = d / "RETEX-skills.md"
+        p.write_text("# RETEX\n\n## R-002 -- 2026-01-01 -- Entree saine\n\n"
+                     "- **Description** : accentuee, realisee.\n".replace("e :", "é :"),
+                     encoding="utf-8")
+        r = subprocess.run(
+            [sys.executable, str(SCRIPTS_DIR / "parse_retex_entries.py"),
+             "--retex-file", str(p)],
+            capture_output=True)
+        self.assertEqual(r.returncode, 0, r.stderr.decode("utf-8", "replace"))
+        entrees = json.loads(r.stdout.decode("utf-8"))
+        self.assertTrue(entrees, "le fichier sain ne rend plus d'entree")
 
 
 if __name__ == "__main__":

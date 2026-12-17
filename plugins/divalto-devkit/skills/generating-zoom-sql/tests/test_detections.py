@@ -14,12 +14,18 @@ qu il produit doit passer ce qu il controle. Le cas 1 en fait un test.
 Le cas 2 est son temoin : sans lui, le cas 1 passerait aussi si le validateur devenait
 muet.
 
+Le cas 3 garde la promesse du skill -- un zoom genere porte les 27 procedures de
+reference/zoom-procedures.md -- depuis que ZSQL01 n'exige plus, a raison, que les procedures
+obligatoires de la documentation Divalto : sans lui, une procedure renommee dans le gabarit
+passait toutes les suites.
+
 Lancer :
-    py plugin/skills/generating-zoom-sql/tests/test_detections.py
+    py generating-zoom-sql/tests/test_detections.py
 """
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -53,15 +59,29 @@ def genere():
     return p
 
 
-def valider(chemin):
-    r = subprocess.run([sys.executable, VAL, "--path", chemin], capture_output=True)
+def tokens_du_zoom():
+    """Les tokens du zoom de `genere()` : ZSQL02 est une convention du gabarit, jugee avec --tokens."""
+    sys.path.insert(0, os.path.join(SKILL, "scripts"))
+    from _naming import compute_names
+    t, err = compute_names(domaine="Retail", entite="FamRglt", table_sql="RtlFamRglt",
+                           champ_cle="RgltFam", description="Famille")
+    assert not err, err
+    p = os.path.join(tempfile.mkdtemp(prefix="zsql_"), "tokens.json")
+    with open(p, "w", encoding="utf-8") as fh:
+        json.dump(t, fh)
+    return p
+
+
+def valider(chemin, tj=None):
+    r = subprocess.run([sys.executable, VAL, "--path", chemin] + (["--tokens", tj] if tj else []),
+                       capture_output=True)
     rap = json.loads(r.stdout.decode("utf-8", "replace"))
     return [(c.get("rule"), c.get("message", "")) for c in (rap.get("checks") or [])]
 
 
-@cas("1. INVARIANT : ce que le generateur produit passe ce que le validateur controle")
+@cas("1. INVARIANT : ce que le generateur produit passe ce que le validateur controle, avec ses tokens")
 def cas1():
-    verdicts = valider(genere())
+    verdicts = valider(genere(), tokens_du_zoom())
     assert not verdicts, (
         "le zoom genere par ce skill est signale par le validateur du MEME skill : %s"
         % [(r, m[:70]) for r, m in verdicts])
@@ -77,10 +97,50 @@ def cas2():
     assert mute != texte, "mutation sans effet : le preturn attendu est introuvable"
     q = os.path.join(tempfile.mkdtemp(prefix="zsql_"), "rtez01_sql.dhsp")
     io.open(q, "w", encoding="iso-8859-1", newline="").write(mute)
-    codes = [r for r, _ in valider(q)]
+    codes = [r for r, _ in valider(q, tokens_du_zoom())]
     assert "ZSQL02" in codes, (
         "un preturn retire doit lever ZSQL02 ; obtenu : %s" % codes)
     return "un preturn retire leve bien ZSQL02"
+
+
+PAGE_PROCEDURES = os.path.join(SKILL, "reference", "zoom-procedures.md")
+LIGNE_PROCEDURE = re.compile(r"^\|\s*\d+\s*\|\s*`(\w+)`\s*\|", re.M)
+DEFINITION = re.compile(r"(?i)^\s*(?:public\s+)?procedure\s+(\w+)")
+
+
+@cas("3. PROMESSE : le zoom genere porte les 27 procedures que la page annonce -- has_libelle vrai et "
+     "faux (ZSQL01 n'exige plus que les obligatoires de la documentation : ce cas garde le gabarit)")
+def cas3():
+    annoncees = LIGNE_PROCEDURE.findall(io.open(PAGE_PROCEDURES, encoding="utf-8").read())
+    assert len(annoncees) == 27 and len(set(annoncees)) == 27, (
+        "la page n'annonce pas 27 procedures distinctes : %d" % len(annoncees))
+    sys.path.insert(0, os.path.join(SKILL, "scripts"))
+    from _naming import compute_names
+    for lib in (True, False):
+        t, err = compute_names(domaine="Retail", entite="FamRglt", table_sql="RtlFamRglt",
+                               champ_cle="RgltFam", description="Famille", has_libelle=lib)
+        assert not err, err
+        d = tempfile.mkdtemp(prefix="zsql_")
+        tj = os.path.join(d, "tokens.json")
+        with open(tj, "w", encoding="utf-8") as fh:
+            json.dump(t, fh)
+        p = os.path.join(d, "rtez01_sql.dhsp")
+        r = subprocess.run([sys.executable, GEN, "--file", tj, "--output", p], capture_output=True)
+        assert r.returncode == 0, r.stderr.decode("utf-8", "replace")[:300]
+        definies = {m.group(1).lower() for l in io.open(p, encoding="iso-8859-1").read().splitlines()
+                    for m in [DEFINITION.match(l.split(";")[0])] if m}
+        manquantes = [n for n in annoncees if n.lower() not in definies]
+        assert not manquantes, "has_libelle=%s : procedures annoncees absentes du zoom genere : %s" % (
+            lib, manquantes)
+    return "27 / 27, has_libelle vrai et faux"
+
+
+@cas("4. Retrait -- le placement du filtre s'explique par le mecanisme, sans le symptome rapporte par un partenaire")
+def cas4():
+    page = " ".join(io.open(PAGE_PROCEDURES, encoding="utf-8").read().split())
+    assert "le filtre n'est jamais construit -> liste non filtree" in page, "le mecanisme du filtre a disparu"
+    assert not re.search(r"symptome rapporte|cas rapporte", page, re.I), "un symptome rapporte, non reproduit, est revenu"
+    return "mecanisme garde, symptome retire"
 
 
 def main():

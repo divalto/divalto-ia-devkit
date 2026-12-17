@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Tests executables : cibler l'overlay `*u` et non le fichier standard.
-
-, RETEX #228 et #250.
+"""Tests executables : cibler l'overlay `*u` et non le fichier standard (#228 et #250).
 
 Aucune DLL requise : l'avertissement se decide sur le **nom** du fichier cible.
 
@@ -14,7 +12,7 @@ distinctes -- les confondre donnerait un mauvais conseil, d'ou une liste **expli
 plutot qu'une deduction sur le nom.
 
 Lancer :
-    py .claude/skills/writing-isam-files/tests/run_all.py
+    py writing-isam-files/tests/run_all.py
 """
 import importlib.util
 import io
@@ -127,6 +125,53 @@ def cas8():
         "les doublons g3f/g3fu sont normaux -- il faut le dire, sinon ils seront pris "
         "pour des collisions")
     return "meme traitement que a5f/a5fu chez son voisin, enfin aligne"
+
+
+@cas("9. Les exemples du skill visent l'overlay : aucun ne declenche l'avertissement")
+def cas9():
+    """Les pages montraient des zooms et des choix de menu specifiques ecrits dans `a5f.dhfi` /
+    `g3f.dhfi`, les fichiers du standard, que le script lui-meme signale : chaque `Fichier` des
+    exemples (SKILL.md, pages, fichiers de donnees livres) passe par `avertissement_overlay`, la
+    fonction que lance l'ecriture."""
+    import glob
+    import re
+    sources = ([os.path.join(SKILL, "SKILL.md")] + sorted(glob.glob(os.path.join(SKILL, "reference", "*.md")))
+               + sorted(glob.glob(os.path.join(SKILL, "scripts", "data", "*.json"))))
+    cibles = [(os.path.basename(p), c) for p in sources
+              for c in re.findall(r'"Fichier":\s*"([^"]+)"', lire(p))]
+    noms = {n for n, _ in cibles}
+    for attendu in ("SKILL.md", "json-formats.md", "a5f-zoom-record.md", "test_xmenuf_insert.json"):
+        assert attendu in noms, "exemples de %s non trouves : la lecture ne voit plus rien" % attendu
+    signales = [(n, c) for n, c in cibles
+                if W.avertissement_overlay(c.replace("\\\\", "/").replace("\\", "/"))]
+    assert not signales, "exemple qui vise un fichier du standard : %s" % signales
+    # La declaration SQL d'un fichier specifique vit dans le fhsql.dhfi de la base, pas dans le
+    # fhsqldivalto.dhfi du runtime (mesure sur trois bases X.13, cf. json-formats.md § 4).
+    runtime = [(n, c) for n, c in cibles if "fhsqldivalto" in c.lower()]
+    assert not runtime, "exemple qui ecrit dans le fhsqldivalto.dhfi du runtime : %s" % runtime
+    jumelle = os.path.join(SKILL, "..", "reading-isam-files", "reference", "json-formats.md")
+    if os.path.isfile(jumelle):                     # la page jumelle du skill de lecture, meme exemple
+        assert "fhsqldivalto.dhfi\"" not in lire(jumelle), (
+            "reading-isam-files/reference/json-formats.md ecrit encore dans le fhsqldivalto.dhfi du runtime")
+    # Un multi-choix s'ecrit dans le XXfdmc PROPRE du partenaire, jamais dans un XXfdmc livre :
+    # les 16 que livre le pack des sources X.13 (releve du pack, pas livre avec le skill).
+    fdmc_standard = {"a5fdmc", "ccfdmc", "cofdmc", "dofdmc", "gafdmc", "gmfdmc", "grfdmc", "gtfdmc",
+                     "mofdmc", "ppfdmc", "pvfdmc", "qufdmc", "rcfdmc", "rtfdmc", "spfdmc", "wmfdmc"}
+    livres = [(n, c) for n, c in cibles if re.split(r"[\\/]+", c)[-1].lower()[:-5] in fdmc_standard]
+    assert not livres, "exemple qui ecrit dans un XXfdmc du standard : %s" % livres
+    t = lire(os.path.join(SKILL, "reference", "json-formats.md"))
+    assert "a5fu.dhfi" in t and "[cible-overlay.md](cible-overlay.md)" in t, (
+        "json-formats.md doit nommer l'overlay et renvoyer a la regle")
+    assert os.path.isfile(os.path.join(SKILL, "reference", "cible-overlay.md")), "renvoi mort"
+    import json
+    evals = json.load(io.open(os.path.join(SKILL, "evals.json"), encoding="utf-8"))["scenarios"]
+    attendus = " ".join(" ".join(s["expected_behavior"]) for s in evals)
+    assert "chemin vers a5f.dhfi" not in attendus, "une eval attend encore une ecriture dans a5f.dhfi"
+    cas1 = next(s for s in evals if s["id"] == "case-1")
+    assert any("a5fu.dhfi" in e and "Ne vise pas le a5f.dhfi" in e for e in cas1["expected_behavior"]), (
+        "case-1 : la demande « dans a5f.dhfi » doit etre redirigee vers a5fu.dhfi")
+    return "%d exemples dans %d fichiers, aucun sur un fichier du standard ; evals redirigees" % (
+        len(cibles), len(noms))
 
 
 # --------------------------------------------------------------------------

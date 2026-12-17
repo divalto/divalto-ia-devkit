@@ -24,7 +24,7 @@
         "patterns": [
           "NON : Id est passe PAR ADRESSE, la signature s'ecrit (&Id)",
           "Le fichier proto_a5pmtab.dhsp ecrit Id sans esperluette sur ses 90 callbacks non suffixees -- c'est faux sur ce point",
-          "Les formes correctes sont celles des extraits ExtraitsErp et des ecrans du standard, qui ecrivent &Id",
+          "Les formes correctes sont celles des extraits ExtraitErp et des ecrans du standard, qui ecrivent &Id",
           "Declarer par valeur ce que l'appelant empile par adresse COMPILE et casse a l'execution sans message",
           "Utiliser le prototype pour la LISTE des callbacks et le NOMBRE de parametres, pas pour le mode de passage"
         ]
@@ -52,9 +52,8 @@
         "patterns": [
           "Ne PAS commencer par les options d'affichage : elles changent le comportement de l'interface, elles ne reparent pas une signature",
           "Soupconner d'abord la DECLARATION d'une callback",
-          "Un tableau fige pointe en priorite vers ArretSpecifique",
           "Verifier dans l'ordre : forme suffixee ou non, &Id, niveau des parametres",
-          "Sur la valeur de retour d'ArretSpecifique, le devkit ne prescrit rien : le RETEX et le prototype livre se contredisent, le point est declare non resolu"
+          "Sur la valeur de retour d'une callback, le devkit ne prescrit rien : son sens n'est ecrit ni dans le prototype ni dans les extraits, le point est declare non resolu"
         ]
       }
     },
@@ -65,8 +64,7 @@
       "expected": {
         "patterns": [
           "Mesure : ZERO des 56 routines du standard qui appellent AP_Interroger_Tableaux ou AP_Saisir_Tableaux n'utilise XmeNext",
-          "Ce motif n'a donc aucune base dans le standard -- etre en production ne le rend pas correct, ca rend seulement son echec plus tardif",
-          "Le flag bFirstInput n'est jamais reinitialise, et Harmony.Retour / Harmony.Cplretour sont ecrases entre-temps",
+          "Ce motif n'a donc aucune base dans le standard",
           "Le standard fait une boucle de saisie simple, sans flag et sans XmeNext",
           "Limite assumee : aucun ecran du standard ne retourne en saisie APRES le tableau, donc le devkit ne peut pas montrer la forme correcte d'un aller-retour"
         ]

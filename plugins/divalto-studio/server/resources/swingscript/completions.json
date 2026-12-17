@@ -876,6 +876,15 @@
       "documentation": "Set a badge on a Button control."
     },
     {
+      "name": "BUSINESSCARD_SCAN",
+      "group": "Contact",
+      "description": "imagePath: path of an existing image of the card (file:// accepted); empty or omitted to open the camera",
+      "returnType": "STRING",
+      "signatures": [[], ["imagePath"]],
+      "documentation": "Reads a business card by on-device OCR (MAUI v7 player only). Without argument (or with an empty imagePath), opens the device camera; with imagePath, reads an existing image (`file://` accepted). The photo taken by the function is deleted after reading.\n\nThe result is a flat JSON object; read each field with `JSON_GET_FROM_PATH` (a missing key gives an empty string). Keys, in this order (empty keys are omitted):\n- `firstName`\n- `lastName`\n- `company_Name`\n- `company_jobTitle`\n- `phoneNumber_Business`\n- `phoneNumber_Mobile`\n- `emailAddress_Business`\n- `urlAddress_Business`\n- `postalAddress_Street`\n- `postalAddress_PostalCode`\n- `postalAddress_City`\n- `rawText`: full OCR text, always last\n\nEmail, phones and URL are exact on a clean card; name, company and job title are best-effort.\n\nRETURN:\n- a JSON object string: `{\"firstName\":\"Jean\",...,\"rawText\":\"...\"}`\n- NULL if the photo is cancelled, there is no camera or the permission is denied\n- an error if the image cannot be read or the OCR fails\n\nhttps://doc.swingmobility.com/SwingStudio/Entry/Show/BUSINESSCARD_SCAN",
+      "example": "email = JSON_GET_FROM_PATH(BUSINESSCARD_SCAN(), \"emailAddress_Business\")"
+    },
+    {
       "name": "CALCULATE",
       "group": "Gestion des opérations",
       "description": "formula: mathematical formula to calculate",
@@ -2859,6 +2868,15 @@
       "documentation": "Ouvre une fenêtre de sélection de fichiers et retourne le nom du fichier sélectionné."
     },
     {
+      "name": "FILES_SELECT",
+      "group": "Gestion de fichiers",
+      "description": "folderPath: initial folder to open (ignored on Android/iOS); filter: on the legacy Windows player, a Windows format filter, e.g. \"Images|*.png\" (several patterns separated by semicolons, see example) / on the MAUI player, a single extension, e.g. \"pdf\" or \".pdf\" / ignored on the legacy Android and iOS players",
+      "returnType": "STRING",
+      "signatures": [[], ["folderPath"], ["folderPath", "filter"]],
+      "documentation": "Ouvre une fenêtre de sélection de fichiers en choix multiple et retourne les chemins absolus des fichiers sélectionnés, séparés par `|` (sans séparateur final). Retourne une chaîne vide si l'utilisateur annule.\nFonction disponible uniquement côté client.\nPour récupérer chaque chemin : `SPLIT(retour, \"|\", index)`.",
+      "example": "files = FILES_SELECT(\"C:\\\\Temp\", \"Images|*.png;*.jpg\")\n\nIF (LEN( files ) == 0) THEN\n  MSGBOX( \"No file selected\" )\nELSE\n  first = SPLIT( files, \"|\", 0 )\n  MSGBOX( first )\nENDIF"
+    },
+    {
       "name": "FILE_SELECT_EX",
       "group": "Gestion de fichiers",
       "description": "",
@@ -4702,10 +4720,10 @@
     {
       "name": "SPLIT",
       "group": "Other",
-      "description": "text: text to split; separator: separator to use (regex); index: index of the splitted text to return (zero based index)",
+      "description": "text: text to split; separator: literal separator (not a regular expression); index: index of the splitted text to return (zero based index)",
       "returnType": "STRING",
       "signatures": [["text", "separator", "index"]],
-      "documentation": "Splits a string around matches of the given regular expression."
+      "documentation": "Splits a string on each occurrence of the given literal separator (not a regular expression); empty items are kept."
     },
     {
       "name": "SQL_TO_CSV",

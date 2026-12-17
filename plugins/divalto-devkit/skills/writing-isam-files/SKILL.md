@@ -3,7 +3,8 @@ name: writing-isam-files
 description: >
   Ecrit, modifie et supprime des enregistrements dans les fichiers binaires ISAM
   Divalto (.dhfi) via DhxIsam64.dll (ctypes). Supporte insert (unitaire + batch),
-  update (trewritelong) et delete (tdeletelong).
+  update partiel (seuls les champs fournis qui changent) et delete, et l'ajout ou le
+  retrait (par son rang) d'un choix de multi-choix (XXfdmc), date comme par l'outil natif.
   A utiliser pour toute ecriture dans les fichiers indexes proprietaires Divalto.
 ---
 
@@ -15,6 +16,7 @@ description: >
 - Sauvegarde automatique avant ecriture (les DEUX fichiers)
 - Champs binaires (`Type: "B"`)
 - Verifier une cle declaree avant tout update / delete
+- Fichiers de multi-choix
 - Quel fichier viser : overlay `*u` ou fichier propre ?
 - Utilisation rapide
 - Operations (--op insert / update / delete)
@@ -28,7 +30,7 @@ description: >
 
 ## Regle fondamentale
 
-Les fichiers `.dhfi` sont des fichiers binaires proprietaires Divalto. Ils ne peuvent etre lus/ecrits qu'a travers la DLL `DhxIsam64.dll` situee dans `C:\divalto\sys\`.
+Les fichiers `.dhfi` sont des fichiers binaires proprietaires Divalto. Ils ne peuvent etre lus/ecrits qu'a travers la DLL `DhxIsam64.dll`, trouvee dans l'ordre `--dll-path` / `--sys-dir` > env `DIVALTO_SYS_DIR` > registre Divalto > repli `C:\divalto\sys\`.
 
 - **Encoding des enregistrements** : Windows-1252 (ANSI)
 - **Padding** : les champs texte sont paddes a droite avec des espaces (0x20)
@@ -125,29 +127,31 @@ Et le JSON data peut indifferemment utiliser :
 {"Donnees": {"Ordre": "      51"}}  // deja cadre -> stocke "      51" (idem)
 ```
 
-**Champs actuellement marques `Justify: right`** : `Ordre`, `EnrNo`, `ProduitNo`
-dans `structure_xmenuf_m2.json`. Pour une structure non encore annotee, l'appelant
+**Champs actuellement marques `Justify: right`** : `Ordre`, `EnrNo`, `ProduitNo`,
+`ProductCode` dans `structure_xmenuf_m2.json` ; `ZoomNum`, `Ordre`, `SceNoCle`, `ZoomAide`,
+`ProductCode` dans `structure_a5f_m4.json` ; `ZoomNum`, `Ordre` dans `structure_a5f_m1.json`
+(numeriques au dictionnaire, cadres a droite dans tout le standard). Un choix de menu ou une
+visibilite F7 (M1) crees avant cette annotation portent ces champs cadres a gauche (`10999   `
+au lieu de `   10999`) ; l'effet sur l'ERP n'est pas verifie. Pour une structure non encore annotee, l'appelant
 doit continuer a passer la valeur pre-cadree (comportement defaut `"Justify": "left"`
 = texte, padding droit via init buffer a 0x20).
 
-En cas de doute sur l'intention d'un champ, relire une entree existante avec
-`read_isam.py` et observer si la valeur est stockee en debut (`"51      "`) ou
-en fin (`"      51"`) des octets.
+En cas de doute, relire une entree existante en octets : valeur en debut (`"51      "`) ou en
+fin (`"      51"`) ?
 
 ### Sauvegarde automatique avant ecriture -- les DEUX fichiers
 
-Avant la **premiere** ecriture reelle dans un fichier, le script copie en `.bak` **les deux
-fichiers de la paire ISAM** : le `.dhfi` (donnees) **et** le `.dhfd` (index).
+Avant la **premiere** ecriture reelle dans un fichier, le script sauvegarde en
+`<fichier>.devkit.bak` (cachee) **les deux fichiers de la paire ISAM** : le `.dhfi` (index)
+**et** le `.dhfd` (donnees). Une copie `<fichier>.bak` faite a la main n'est jamais touchee.
 
 **Sauvegarder le seul `.dhfi` ne permet pas de restaurer** -- un `.dhfi` sans son `.dhfd`
-de meme nom ne s'ouvre meme pas (code 100). C'est deja documente cote lecture ; l'ecriture
-l'ignorait, et n'avait aucune sauvegarde du tout.
+de meme nom ne s'ouvre meme pas (code 100).
 
-- **Un seul `.bak` par fichier et par execution**, meme pour un lot de 200 enregistrements :
-  sinon le 2e enregistrement ecraserait la sauvegarde par un etat **deja modifie**, et le
-  filet ne servirait plus a rien.
-- Sauvegarde **glissante** : chaque execution ecrase la precedente (meme convention que
-  `writing-diva-files/scripts/patch_file.py`).
+- **Une seule sauvegarde par fichier et par execution**, meme pour un lot de 200 enregistrements :
+  sinon le 2e enregistrement l'ecraserait par un etat **deja modifie**.
+- Sauvegarde **glissante** : chaque execution remplace la precedente (meme convention que
+  `writing-diva-files`).
 - Si la copie echoue, **l'ecriture est annulee** pour cette entree.
 - Les chemins crees sont rapportes dans `backups[]` de la sortie JSON.
 - `--no-backup` pour s'en passer sciemment.
@@ -162,12 +166,20 @@ ces champs en hexadecimal majuscule.
 {"Donnees": {"datemc": "01D9EF910F1F5C9D"}}
 ```
 
-Hexadecimal invalide ou de mauvaise longueur : **refus**, jamais de troncature. Un champ
-binaire **non fourni** reste rempli d'espaces (`0x20`) -- ce qui n'est pas une valeur
-binaire legitime -- et le script **le signale** dans les warnings sans inventer de valeur.
+Hexadecimal invalide ou de mauvaise longueur : **refus**, rien n'est ecrit pour l'entree,
+`--dry-run` compris (de meme pour un texte non encodable en windows-1252). Un champ
+binaire **non fourni** reste rempli d'espaces (`0x20`) et le script **le signale** -- sauf un
+champ `"Horodatage": true` (`datemc` des multi-choix), qui recoit l'heure de l'ecriture.
 
 Detail, et le cas `datemc` mesure de bout en bout :
 [reference/champs-binaires.md](reference/champs-binaires.md).
+
+### Fichiers de multi-choix
+
+Un choix Normal : **texte** dans `choix` (octet 18), **valeur** facultative (octet 131 ; vide =
+rang du choix). L'ecriture date le choix et **redate tout le multi-choix**, comme l'outil natif.
+On **ajoute** un choix (rang suivant) ou on en **retire** un par son rang (`Rang`) : les suivants sont
+renumerotes, et signales. Le modifier reste le role de l'outil natif. Detail : [reference/multichoix.md](reference/multichoix.md).
 
 ### Verifier une cle declaree avant tout update / delete
 
@@ -176,7 +188,7 @@ cle fausse **ne se voit pas a la lecture** (les scripts parcourent sequentiellem
 se manifeste au premier `update`/`delete`, par un echec incomprehensible.
 
 ```
-py .claude/skills/writing-isam-files/scripts/validate_structure.py \
+py writing-isam-files/scripts/validate_structure.py \
     --path <structure.json> --probe-key <NomIndex> --file <copie.dhfi>
 ```
 
@@ -212,7 +224,7 @@ Une ecriture custom ne doit **jamais** viser un fichier livre par Divalto -- ell
 `write_isam.py` **avertit** (sans refuser) si la cible porte le nom d'un fichier a
 overlay -- une fois par fichier, y compris en `--dry-run`, et dans `avertissements[]`.
 
-Detail des deux regles, du message et de l'emplacement de l'overlay :
+L'overlay vit dans l'arborescence specifique, `{CHEMIN_SPECIFIQUE}` : valeur du **contrat de session** de `understanding-integrator-workspace` (sa page `reference/contrat-session.md`), jamais un chemin par defaut. Detail des deux regles, du message et de l'emplacement de l'overlay :
 [reference/cible-overlay.md](reference/cible-overlay.md).
 
 ### Fichiers sensibles ERP -- fermer l'ERP avant ecriture
@@ -261,14 +273,14 @@ standard est concerne.
 ### Valider une structure
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/validate_structure.py \
+py writing-isam-files/scripts/validate_structure.py \
     --path "structure_m4.json"
 ```
 
 ### Inserer un enregistrement (defaut)
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data_m4_racechien.json"
 # equivaut a : --op insert
 ```
@@ -276,14 +288,14 @@ py .claude/skills/writing-isam-files/scripts/write_isam.py \
 ### Modifier un enregistrement
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data_update.json" --op update
 ```
 
 ### Supprimer un enregistrement
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data_delete.json" --op delete
 ```
 
@@ -292,15 +304,12 @@ py .claude/skills/writing-isam-files/scripts/write_isam.py \
 | Op | Description | Sequence DLL | Besoins JSON |
 |----|-------------|--------------|--------------|
 | `insert` (defaut) | Insertion d'un nouvel enreg | `xisam_twritelong` mode `P` | `Fichier`, `Structure`, `Donnees` |
-| `update` | Modification d'un enreg existant | Positionnement TDF.KEY + read + verification exacte + `xisam_trewritelong` | `Fichier`, `Structure`, `Key`, `KeyFields`, `Donnees` |
-| `delete` | Suppression d'un enreg existant | Positionnement TDF.KEY + read + verification exacte + `xisam_tdeletelong` | `Fichier`, `Structure`, `Key`, `KeyFields`, `Donnees` (cle uniquement) |
+| `update` | Modification **partielle** : seuls les champs fournis dont la valeur change ; un champ absent, ou reinjecte tel que `read_isam.py` l'a rendu, garde ses octets ; `""` vide un champ | Positionnement TDF.KEY + read + verification exacte + `xisam_trewritelong` | `Fichier`, `Structure`, `Key`, `KeyFields`, `Donnees` (la cle et les champs a modifier) |
+| `delete` | Suppression d'un enreg existant | Positionnement TDF.KEY + read + verification exacte + `xisam_tdeletelong` | `Fichier`, `Structure`, `Key`, `KeyFields`, `Donnees` (cle uniquement) [+ `Rang` : choix de multi-choix] |
 
-> **Revision 2026-04-22 (ISAM-SCRIPT-03)** : la semantique du parametre `mode` de
-> `treadlong`/`tpreadlong` a ete corrigee -- c'est un code de reservation (F/P/R), pas de
-> direction. `update_single` et `delete_single` ont ete unifies sur `tpreadlong` mode `R`
-> (Reserve) + verification exacte champ par champ. La reservation est liberee au
-> `tcloselong`. Voir [reference/isam-api.md](reference/isam-api.md) section 10 pour le
-> pattern detaille.
+> Le `mode` de `treadlong`/`tpreadlong` est un code de reservation (F/P/R), pas une direction :
+> update et delete lisent en `tpreadlong` mode `R`, verifient la cle champ par champ, liberent
+> au `tcloselong` ([reference/isam-api.md](reference/isam-api.md), section 10).
 
 ### Convention de cle pour update/delete
 
@@ -335,13 +344,15 @@ Si la structure n'a pas de section `Keys`, ou pour un index non declare : passer
 **Comportement du script** :
 
 - Le script positionne `TDF.KEY[0]` = lettre, puis concatene les valeurs des `Fields` / `KeyFields` a partir de `KEY[1]`, avec padding (espaces) issu de la taille declaree.
-- Une **verification champ par champ** est faite apres lecture : si l'enreg positionne ne correspond pas exactement a la cle cible, l'operation est refusee (code 2).
+- Une **verification champ par champ** est faite apres lecture : si l'enreg positionne ne correspond pas exactement a la cle cible, l'operation est refusee (`error_code: 2` dans `errors[]`, exit 1).
+- Une cle que portent **plusieurs** enregistrements (les choix d'un multi-choix) est refusee : l'outil ne saurait pas lequel viser (un choix de multi-choix se retire par son rang).
+- **Valider sur une copie** : appliquer l'operation a une copie de la paire `.dhfi`/`.dhfd`, comparer les octets avant/apres (seuls les champs voulus doivent bouger), puis seulement la cible -- `success: true` ne prouve pas que rien d'autre n'a bouge. Detail : [reference/isam-api.md](reference/isam-api.md).
 
 Exemple JSON update/delete complet (mode 1) :
 
 ```json
 {
-    "Fichier": "C:\\...\\g3f.dhfi",
+    "Fichier": "C:\\...\\g3fu.dhfi",
     "Structure": "structure_xmenuf_m2.json",
     "Key": "Index_A_M2",
     "Donnees": {"Ce": "2", "Reg": "ZZZTEST", "Ordre": "10", "Lib": "..." }
@@ -371,7 +382,7 @@ Toutes les valeurs sont des **strings** (meme les numeriques).
 ### 3. Valider la structure (recommande)
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/validate_structure.py \
+py writing-isam-files/scripts/validate_structure.py \
     --path "structure_m4.json"
 ```
 
@@ -380,14 +391,14 @@ Sortie attendue : `{"valid": true, "errors": [], "fields": 44, "record_size": 10
 ### 4. Ecrire
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data.json"
 ```
 
 Si les structures sont dans un autre repertoire :
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data.json" \
     --structure-dir "structures/"
 ```
@@ -399,7 +410,7 @@ py .claude/skills/writing-isam-files/scripts/write_isam.py \
 ```
 
 - `written` : enregistrements ecrits avec succes
-- `skipped` : doublons detectes (code 9 = E_EXIST, non bloquant). **Ne pas s'y fier comme garde-fou d'unicite** : sur un index non unique la DLL accepte le doublon **sans** emettre le code 9 -- mesure a l'appui, deux `insert` identiques produisent deux enregistrements physiques. La deduplication est **applicative** : verifier l'absence par une lecture avant d'ecrire (cf. [reference/isam-api.md](reference/isam-api.md), section 9).
+- `skipped` : doublons detectes (code 9 = E_EXIST, non bloquant). **Ne pas s'y fier comme garde-fou d'unicite** : sur un index non unique la DLL accepte le doublon **sans** emettre le code 9 -- mesure a l'appui, deux `insert` identiques produisent deux enregistrements physiques. La deduplication est **applicative** : verifier l'absence par une lecture avant d'ecrire (cf. [reference/isam-api.md](reference/isam-api.md), section 11).
 - `errors` : liste detaillee `[{index, file, error_code, message}]`
 
 ---
@@ -412,7 +423,7 @@ py .claude/skills/writing-isam-files/scripts/write_isam.py \
 
 ```json
 {
-    "Fichier": "C:\\...\\a5f.dhfi",
+    "Fichier": "C:\\...\\a5fu.dhfi",
     "Structure": "structure_m4.json",
     "Donnees": [
         {"Ce": "4", "ZoomNum": "22109", "Lib": "Consommation"},
@@ -427,7 +438,7 @@ Tableau top-level :
 
 ```json
 [
-    {"Fichier": "C:\\...\\a5f.dhfi", "Structure": "structure_m4.json", "Donnees": {...}},
+    {"Fichier": "C:\\...\\a5fu.dhfi", "Structure": "structure_m4.json", "Donnees": {...}},
     {"Fichier": "C:\\...\\fhsql.dhfi", "Structure": "structure_afsql.json", "Donnees": {...}}
 ]
 ```
@@ -439,7 +450,7 @@ Tableau top-level :
 Le flag `--dry-run` valide la structure et les donnees **sans appeler la DLL** :
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data.json" --dry-run
 ```
 
@@ -451,7 +462,7 @@ Utile pour verifier le format des JSON sur une machine sans Divalto installe.
 
 | Script | Role | Entree | Sortie JSON |
 |--------|------|--------|-------------|
-| `scripts/write_isam.py` | Insert / update / delete d'enregistrements ISAM | `--params-file` ou `--stdin` [+ `--op insert\|update\|delete`] [+ `--structure-dir`] [+ `--dico-path`] [+ `--skip-dict-check`] [+ `--dry-run`] | `{success, total, written, skipped, errors[]}` |
+| `scripts/write_isam.py` | Insert / update / delete d'enregistrements ISAM | `--params-file` ou `--stdin` [+ `--op insert\|update\|delete`] [+ `--structure-dir`] [+ `--dico-path`] [+ `--skip-dict-check`] [+ `--dry-run`] [+ `--no-backup`] [+ `--dll-path` / `--sys-dir`] | `{success, total, written, skipped, backups[], redates[], avertissements[], errors[]}` |
 | `scripts/validate_structure.py` | Valide un fichier de structure JSON, et **confronte la cle declaree a la cle physique** de l'index sur un fichier reel | `--path` [+ `--probe-key` `--file`] | `{valid, errors[], fields, record_size, key_probe{verdict, detail}}` |
 
 **Exit codes** :
@@ -471,6 +482,7 @@ Utile pour verifier le format des JSON sur une machine sans Divalto installe.
 | Visibilite F7 (A5F.dhfi) | `scripts/structures/structure_a5f_m1.json` | M1 | 50 octets, 6 champs (Ce=5) |
 | Menu domaine choix (Xmenuf .dhfi) | `scripts/structures/structure_xmenuf_m2.json` | M2 | 1000 octets, 21 champs (Ce=2) |
 | Menu domaine header (Xmenuf .dhfi) | `scripts/structures/structure_xmenuf_m0.json` | M0 | 508 octets, 12 champs (Ce=0) |
+| Multi-choix (XXfdmc .dhfi) | `scripts/structures/structure_gtfdmc_ch60.json` | ch60 | 420 octets, 13 champs, `datemc` horodate |
 
 Pour allouer un `EnrNo` libre avant d'ecrire un M2 custom, utiliser le skill dedie `allocating-menu-enrno` (plages `standard` < 100000 / `custom` >= 100000).
 
@@ -482,5 +494,6 @@ Pour allouer un `EnrNo` libre avant d'ecrire un M2 custom, utiliser le skill ded
 - [API DhxIsam64 en Python ctypes](reference/isam-api.md) -- signatures, TDF51, mode=reservation (F/P/R), positionnement, reservations, pieges
 - [Quel fichier viser : overlay `*u` ou fichier propre ?](reference/cible-overlay.md) -- les deux regles distinctes, l'avertissement, l'emplacement de l'overlay
 - [Champs binaires (`Type: "B"`)](reference/champs-binaires.md) -- ecrire des octets bruts, refus explicites, et le cas `datemc` mesure
+- [Ecrire dans un fichier de multi-choix](reference/multichoix.md) -- texte et valeur d'un choix, date posee et multi-choix redate, ajouter ou retirer (par son rang) plutot que modifier
 - [Specification formats JSON](reference/json-formats.md) -- structure, data unitaire, batch, regles valeurs
 - [Champ Echange du menu Xmenuf](reference/xmenuf-echange-zones.md) -- layout des 600 octets, strategies de clonage pour un insert M2

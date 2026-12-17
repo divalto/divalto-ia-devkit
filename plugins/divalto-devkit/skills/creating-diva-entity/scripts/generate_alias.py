@@ -2,8 +2,8 @@
 """Genere le bloc de 16 alias pour *pmficsql.dhsp a partir des tokens de nommage.
 
 Usage:
-    py .claude/skills/creating-diva-entity/scripts/generate_alias.py --file tokens.json --output "output/alias_block.txt"
-    cat tokens.json | py .claude/skills/creating-diva-entity/scripts/generate_alias.py --stdin --output "output/alias_block.txt"
+    py creating-diva-entity/scripts/generate_alias.py --file tokens.json --output "output/alias_block.txt"
+    cat tokens.json | py creating-diva-entity/scripts/generate_alias.py --stdin --output "output/alias_block.txt"
 
 Sortie JSON: {path, aliases_count, tokens_used}
 Exit codes: 0 = succes, 1 = erreur utilisateur, 2 = erreur interne
@@ -96,4 +96,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

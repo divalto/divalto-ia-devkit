@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Les codes de regle de ce skill : emis, documentes, et une seule fois.
 
-Dernier producteur du passage au prefixe par outil. Dix-sept regles annoncees,
+Chaque code porte le prefixe de son outil (`PROJ`). Dix-sept regles annoncees,
 quinze emises -- et les deux autres ne sont pas des oublis :
 
   * PROJ03 n est pas une verification, c est une consigne a l OPERATEUR (ne pas
@@ -18,7 +18,7 @@ est la pour bloquer la troisieme.
 L enumeration passe par ast et ne presuppose aucune forme de code.
 
 Lancer :
-    py plugin/skills/managing-diva-projects/tests/test_codes_regles.py
+    py managing-diva-projects/tests/test_codes_regles.py
 """
 import ast
 import io

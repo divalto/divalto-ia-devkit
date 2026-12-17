@@ -171,12 +171,10 @@ C'est par la que se lit le contrat entre vos callbacks et le code appelant : une
 
 ## Ne pas se laisser piloter par les options
 
-Un partenaire, cherchant a debloquer un tableau fige, a **bascule `<Selection>` de `true` a
-`false` et retour** parmi une douzaine de tentatives -- la cause etait ailleurs (une callback
-mal declaree). Les options changent le **comportement de l'interface** ; elles ne reparent
-pas une signature.
+Les options changent le **comportement de l'interface** ; elles ne reparent pas une
+signature.
 
-Quand un tableau se comporte mal **sans message**, commencer par
+Quand un tableau se comporte mal, commencer par
 [callbacks-catalogue.md](callbacks-catalogue.md) et
 [pieges-execution.md](pieges-execution.md) -- pas par les options.
 

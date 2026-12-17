@@ -35,7 +35,7 @@ Le probleme se pose principalement avec les **tables a nom court** ou le nom Pas
 | `CONSO` | `ConsoGtf` | Non (noms differents) |
 | `ART` | `ArtGtf` | Non (noms differents) |
 
-Avec la formule standard `{entite}{prefix_db_capitalized}`, la collision est **rare** car le suffixe de domaine rend le NomVue different de la table. Mais elle reste possible si l'utilisateur fournit un `--nom-vue` override identique a la table.
+Avec la formule standard `{entite}{prefix_db_capitalized}`, la collision est **rare** car le suffixe de domaine rend le NomVue different de la table. Mais elle reste possible si l'utilisateur fournit un `--nomrecordsql` identique a la table.
 
 ---
 
@@ -43,17 +43,16 @@ Avec la formule standard `{entite}{prefix_db_capitalized}`, la collision est **r
 
 Si une collision est detectee (erreur V01 dans validate_names.py) :
 
-1. Relancer `compute_names.py` avec `--nom-vue` pour fournir un nom alternatif
+1. Relancer `compute_names.py` avec un `--nomrecordsql` distinct de la table SQL
 2. Strategies de renommage :
    - Tables a nom court → nom long descriptif (ex: `CLI` → `Client`, `ART` → `Article`)
    - Tables a nom deja long → nom metier different (ex: `SITE` → `SiteCea`)
 
-### Mecanisme anti-collision automatique
+### Aucune correction automatique
 
 Quand le collaborateur fournit un `--nomrecordsql` identique a la table SQL,
-le script **ajoute le prefixe base (3 lettres domaine)** comme suffixe pour
-desambiguer. Ce nom se propage ensuite dans **tous** les fichiers generes
-(RecordSql Name, alias, Module Check, constante zoom).
+le script **le garde tel quel** : `NomVue` vaut la table, `collision_detected`
+vaut `true`, et `validate_names.py` leve V01 (exit 1).
 
 Exemple :
 
@@ -62,12 +61,12 @@ Exemple :
                                    ^^^^^^^^^^
                                    collision avec la table RaceChien
 
-NomVue calcule -> RaceChienGtf     ("Gtf" = prefix base domaine DAV)
+NomVue -> RaceChien, collision_detected -> true, V01
 ```
 
-Le resultat est fonctionnel mais le nommage peut surprendre. **Recommandation
-forte** : choisir un `--nomrecordsql` distinct de la table SQL des le depart
-(ex: `RacChien` au lieu de `RaceChien`) pour obtenir un nommage plus lisible.
+Choisir un `--nomrecordsql` distinct de la table SQL des le depart
+(ex: `RacChien` au lieu de `RaceChien`) : ce nom se propage dans **tous** les
+fichiers generes (RecordSql Name, alias, Module Check, constante zoom).
 
 ---
 

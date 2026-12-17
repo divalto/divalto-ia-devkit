@@ -8,7 +8,7 @@ A une base SQL Divalto, on accede par **deux portes** independantes l'une de l'a
 
 | Porte | Chaine de resolution | Consommateurs typiques |
 |-------|----------------------|------------------------|
-| **HARMONY** | `<implicite>.txt` URL `//host/db` → `divaltoserver.cfg` puis `fconfig` cle B → chemin SQL → `fhsql.dhfi/.dhfd` cle C → DSN ODBC → registre Windows ODBC | Acces file-based natif Divalto (mecanique Harmony / `.dhfi` multi-base via ODBC) |
+| **HARMONY** | `<implicite>.txt` URL `//host/db` → `divaltoserver.cfg` (ou `fconfig` cle B sur un poste sans fichiers `.cfg`) → chemin SQL → chaine `BCONNECT` de `fhsql.dhfd` → DSN ODBC → registre Windows ODBC | Acces file-based natif Divalto (mecanique Harmony / `.dhfi` multi-base via ODBC) |
 | **ADO.NET** | `<implicite>.xml` → `connexions.xml` → chaine ADO.NET | **RecordSql** (`.dhsq`/`.dhoq`) |
 
 Les deux portes doivent pointer sur la **meme base SQL** (meme Server + meme Database). Sinon : configuration cassee. xwin7 ne verifie pas, c'est a l'admin/dev de tenir la coherence.
@@ -17,16 +17,17 @@ Les deux portes doivent pointer sur la **meme base SQL** (meme Server + meme Dat
 
 ## Porte HARMONY -- chaine de resolution
 
-### Precedence de resolution des serveurs
+### Quelle table des serveurs
 
-Parallele a la precedence pour les chemins (`divaltopath.cfg` -> `fconfig` cle E) :
+Meme regle que pour les chemins ([harmony-paths.md](harmony-paths.md), « Quelle table des chemins ») -- doc Harmony : « Lorsque ces fichiers sont presents, le fichier Fconfig.dhfi n'est plus utilise. Les deux fichiers doivent alors obligatoirement exister. »
 
-| Etape | Source consultee | Regle | Si trouve | Si absent |
-|-------|------------------|-------|-----------|-----------|
-| 1 | `<DIVA_ROOT>/sys/divaltoserver.cfg` | R-7 | retourner `<SQLPATH>` | passer a l'etape 2 |
-| 2 | `<DIVA_ROOT>/sys/fconfig.dhfi` (cle B = "table des serveurs") | R-8 | retourner `<SQLPATH>` | P-A : demander |
+| Dans `<DIVA_ROOT>/sys/` | Table des serveurs | Regle |
+|-------------------------|--------------------|-------|
+| `divaltopath.cfg` **et** `divaltoserver.cfg` presents | `divaltoserver.cfg` seul -- un serveur absent n'est **pas** cherche dans fconfig | R-7 |
+| les deux absents | `fconfig.dhfd` (cle B = "table des serveurs" : enregistrements `C`) seul | R-8 |
+| un seul des deux present | parametrage a corriger ; fconfig n'est pas consulte | erreur de l'audit |
 
-`divaltoserver.cfg` fait foi en priorite. `fconfig` consulte uniquement si l'alias serveur est absent du `.cfg`. Si les deux divergeaient, `divaltoserver.cfg` l'emporte mais signaler le conflit (P-B).
+Serveur introuvable dans la table du poste -> P-A : demander.
 
 ---
 
@@ -44,29 +45,58 @@ Parallele a la precedence pour les chemins (`divaltopath.cfg` -> `fconfig` cle E
   3. Chercher l'entree dont `<NAME>` matche `<db>` (insensible a la casse).
   4. Extraire `<SQLPATH>`.
   5. **Cas particulier** : si `<SQLPATH>` est vide -> appliquer la regle de fallback : chemin SQL = `<DIVA_ROOT>/<db>/` (PAS `<DIVA_ROOT>` tout seul -- piege a documenter, le sous-dossier nomme comme la base est obligatoire).
-  6. Si aucune entree ne matche -> R-8 (fallback fconfig).
+  6. Si aucune entree ne matche : le serveur n'est pas resolu -- fconfig n'est pas consulte, Harmony ne le lit plus.
 - **Sortie** : Le chemin SQL (chemin Windows absolu) -- dossier qui doit contenir au moins `fhsql.dhfi` + `fhsql.dhfd`.
 - **Garde-fou** :
-  - **P-A** si pas de `.cfg` ou alias absent et fconfig inaccessible.
+  - **P-A** si le serveur est absent de `divaltoserver.cfg`.
   - **P-B** pour confirmation du chemin avant utilisation.
 
-### R-8 -- Resoudre le chemin SQL via `fconfig` cle B (fallback)
+### R-8 -- Resoudre le chemin SQL via `fconfig` cle B (quand les deux `.cfg` sont absents)
 
-> **Pre-requis strict** : R-8 ne s'execute QUE si R-7 a echoue. Parallele exact de la precedence R-3 -> R-4 pour les chemins.
+> **Pre-requis strict** : R-8 ne s'execute QUE si `divaltopath.cfg` **et** `divaltoserver.cfg` sont tous deux absents. Parallele exact de R-4 pour les chemins.
 
-- **Question** : Quand R-7 ne trouve pas l'alias dans `divaltoserver.cfg`, comment combler le trou ?
-- **Entree** : `<db>` recherche + chemin de `fconfig.dhfi` (via R-5 `CheminFpartd` du registre).
+- **Question** : Sur un poste sans fichiers `.cfg`, quel est le chemin SQL d'une base ?
+- **Entree** : `<db>` recherche + chemin de `fconfig.dhfd` (via R-5 `CheminFpartd` du registre).
 - **Procedure** :
-  1. Ouvrir `fconfig.dhfi` en parcours sequentiel sur **cle B** (table des serveurs).
-  2. Le skill `reading-isam-files` est le bon outil. Limitation actuelle : pas de `structure_fconfig.json` pour la cle B. A defaut, lecture brute du `.dhfd` (les enregistrements serveur portent un prefixe `C 5XX` dans les bytes observes).
-  3. Chercher l'enregistrement dont le `NAME` matche `<db>`.
-  4. Extraire le `SQLPATH` (et appliquer la meme regle de fallback "vide -> `<DIVA_ROOT>/<db>/`" qu'en R-7).
+  1. Lire `fconfig.dhfd` enregistrement par enregistrement : les serveurs (cle B) sont les enregistrements de type `C`.
+  2. `reading-isam-files` n'a pas de structure pour la cle B : la lecture se fait sur le `.dhfd`, par `scripts/_resolver.py`. Structure **mesuree** d'un enregistrement de la cle B, positions comptees depuis le premier octet des donnees :
+
+     | Position | Contenu |
+     |----------|---------|
+     | -2 | longueur de l'enregistrement, 2 octets gros-boutiens (mesure : `01 FC` = 508) |
+     | +0 | `C` suivi d'un code qui varie (`C 60<` mesure ; la doc anterieure citait `C 5XX`) -- ne pas s'en servir comme marqueur |
+     | +70 | type de serveur, 1 octet : **4** sur les 9 enregistrements libelles « Base de donnees » ; 3 sur deux autres serveurs, 1 sur trois serveurs de 254 octets |
+     | +6 | `NAME` : nom de la base declaree |
+     | +80 | libelle |
+     | +140 | nom repete -- probablement le nom de la base sur le serveur, **non confirme** |
+     | **+172** | **`SQLPATH`** : chemin de la base |
+
+     La position +172 a ete etablie par une saisie temoin : une valeur ecrite dans le chemin d'une base declaree dans Harmony a ete relue a +172, dans un champ vide a la lecture precedente. L'enregistrement suivant commencait 508 octets apres le `C` -- ses 2 octets de longueur y etaient --, ce qui valide le decoupage. **Mesure sur un seul enregistrement** : lire la longueur (les 2 octets qui precedent le `C`) avant de lire un champ, plutot que de supposer 508.
+  3. Chercher l'enregistrement dont le `NAME` (+6) matche `<db>`.
+  4. Extraire le `SQLPATH` (+172) et appliquer la meme regle de fallback "vide -> `<DIVA_ROOT>/<db>/`" qu'en R-7.
+
+  `scripts/_resolver.py` l'implemente : il lit `fconfig.dhfd` enregistrement par enregistrement (une signature, un en-tete de 1024 octets, puis des enregistrements [longueur sur 2 octets gros-boutiens][donnees] jusqu'a la fin exacte du fichier (mesure sur 14 fichiers `.dhfd` d'un poste) ; le premier octet des donnees donne le type), ne retient que les enregistrements `C` de type **4**, refuse une base declaree deux fois, et rend le chemin vide a l'appelant, qui applique le repli.
 - **Sortie** : chemin SQL comme R-7.
-- **Garde-fou** : P-A si absent des deux sources.
+- **Garde-fou** : P-A si la base est absente de fconfig.
+
+### Avant de retirer une entree de `divaltoserver.cfg`
+
+Le skill n'ecrit pas la table des serveurs ; le collaborateur, si (#1020). Une entree peut etre citee ailleurs que dans les `.dhpt` : un nom de fichier reseau Harmony commence par `//<serveur>/` (doc Harmony, « Noms de fichier en reseau Xlan »), et retirer l'entree rend orphelins tous les noms qui la citent. **Avant** le retrait :
+
+1. Chercher le nom dans le workspace **et** dans `<DIVA_ROOT>/sys` (les implicites du poste y citent des serveurs : 47 lignes `//<nom du poste>/` mesurees sur un poste) :
+
+   ```
+   py understanding-integrator-workspace/scripts/chercher_references_serveur.py \
+       --nom <serveur> --dossier <workspace> --dossier <DIVA_ROOT>/sys
+   ```
+
+   Casse ignoree (Harmony ne distingue pas les majuscules, serveur compris), en 8 bits et en UTF-16 -- mesure : `grep` ne voit pas un fichier UTF-16, l'outil de recherche de Claude ecarte les fichiers binaires, aucun ne trouve tout.
+2. Les **objets compiles** (`.dhop`, `.dhof`, `.dhoi`, `.dhoq`, `.dhod`) sont ecartes : ils portent le chemin de leur compilation, trace sans valeur de configuration (625 objets sur 625 lus du standard X.13). Les **fichiers de donnees** (`.dhfi`, `.dhfd`) sont **gardes** et marques `donnees` : ils peuvent contenir n'importe quelle donnee, un chemin vers un serveur compris. Les donnees d'une base SQL aussi -- le script ne les lit pas : le dire au collaborateur.
+3. Presenter la liste au collaborateur **avant** toute ecriture (P-B) ; le retrait reste son geste. La table des serveurs elle-meme, dans le `<DIVA_ROOT>/sys` passe en `--dossier` (`divaltoserver.cfg`, et fconfig quand les deux `.cfg` sont presents), porte l'entree a retirer : marquee `table`, elle ne compte pas. Sans `.cfg`, fconfig porte aussi la table des chemins, ou un `//<serveur>/` est une vraie reference : il compte, a examiner. Une copie de la table rangee ailleurs compte aussi. Exit 1 = references a presenter, ou fichiers que la recherche n'a pas pu lire (`illisibles` : verrou, droits -- un `.dhfi` tenu ouvert par Harmony en fait partie) ; exit 0 = aucune reference et tout a ete lu dans les dossiers parcourus (rien n'est prouve ailleurs).
 
 ---
 
-### R-9 -- Extraire la connection string ODBC depuis `fhsql.dhfi` cle C
+### R-9 -- Extraire la connection string ODBC (BCONNECT) depuis `fhsql.dhfd`
 
 - **Question** : Le chemin SQL trouve en R-7/R-8 contient `fhsql.dhfi/.dhfd`. Que faire de ce fichier ?
 
@@ -97,16 +127,16 @@ Parallele a la precedence pour les chemins (`divaltopath.cfg` -> `fconfig` cle E
 
 - **Procedure** :
 
-  1. Lire `fhsql.dhfi` en parcours sur **cle C** via le skill `reading-isam-files`.
-  2. Le contenu est une chaine `BCONNECT ...` -- extraire la **chaine complete**, pas juste le `DSN=`.
-  3. Limitation actuelle : pas de `structure_fhsql.json` dans le skill. A defaut, lecture brute du `.dhfd` -- la chaine `BCONNECT [\x20-\x7E]+` est suffisamment textuelle pour etre trouvee par regex.
+  1. Lire `fhsql.dhfd` **enregistrement par enregistrement** (meme format que `fconfig.dhfd`), en sautant les enregistrements de **type espace** -- probablement liberes, non verifie : leur contenu peut etre perime. Un fichier hors format est refuse avec un message.
+  2. Chercher dans chaque enregistrement la chaine `BCONNECT ...` (ou `CONNECT DSN=...`) -- extraire la **chaine complete**, pas juste le `DSN=`. Mesure : elle vit dans un enregistrement de type `B`.
+  3. Si **plusieurs chaines `BCONNECT` distinctes** apparaissent : `scripts/_resolver.py` refuse plutot que de prendre la premiere -- demander au collaborateur la connexion utilisee. Deux fois la meme chaine n'est pas une ambiguite.
   4. Parser la chaine en paires `cle=valeur` (split sur `;`, trim, decoder).
   5. Conserver **la chaine complete + le dict de paires** pour R-10 (qui appliquera la regle d'override).
 
 - **Sortie** : Le `<nom_dsn>` ET le dict des paires de la connection string complete (`{DSN, Description, Trusted_Connection, ..., DATABASE, Encrypt, TrustServerCertificate, ...}`).
 
 - **Garde-fou** :
-  - **P-A** : si le pattern `BCONNECT` est introuvable ou si plusieurs `BCONNECT` distincts apparaissent sans logique evidente, demander au collaborateur.
+  - **P-A** : si le pattern `BCONNECT` est introuvable ou si plusieurs `BCONNECT` distincts apparaissent, demander au collaborateur (le script refuse dans les deux cas).
   - **Erreur classique** : extraire **uniquement** le `DSN=` et oublier le reste de la chaine -> conduit a un faux diagnostic d'incoherence 32-bit/64-bit (R-10). Toujours conserver la connection string complete.
 
 ---
@@ -181,18 +211,18 @@ Cas observe sur un workspace integrateur :
 
 | Source | DATABASE | Encrypt | TrustServerCertificate | Server |
 |--------|----------|---------|------------------------|--------|
-| `BCONNECT` (R-9) | `DIVALTO_EXPLOINTEGRATION_VX13` | `Yes` | `Yes` | _(non present)_ |
-| Registre 32-bit | `DIVALTO_EXPLOINTEGRATION_VX13` | `Yes` | `Yes` | `localhost\divaltoerp` |
-| Registre 64-bit | `DIVALTO_CLAUDEINTEGRATION_VX13` | `No` | `No` | `localhost\divaltoerp` |
+| `BCONNECT` (R-9) | `DIVALTO_<PROJET>_VX13` | `Yes` | `Yes` | _(non present)_ |
+| Registre 32-bit | `DIVALTO_<PROJET>_VX13` | `Yes` | `Yes` | `localhost\<instance>` |
+| Registre 64-bit | `DIVALTO_<AUTRE_PROJET>_VX13` | `No` | `No` | `localhost\<instance>` |
 
 **Diagnostic naif** (comparer registre brut) : *"32-bit et 64-bit divergent sur DATABASE / Encrypt / TrustServerCertificate -- piege 32/64 !"* → **FAUX**.
 
 **Diagnostic correct** (appliquer override BCONNECT) :
 
-- `effective_32.DATABASE` = `BCONNECT.DATABASE` = `DIVALTO_EXPLOINTEGRATION_VX13`
-- `effective_64.DATABASE` = `BCONNECT.DATABASE` = `DIVALTO_EXPLOINTEGRATION_VX13`
+- `effective_32.DATABASE` = `BCONNECT.DATABASE` = `DIVALTO_<PROJET>_VX13`
+- `effective_64.DATABASE` = `BCONNECT.DATABASE` = `DIVALTO_<PROJET>_VX13`
 - → **identiques** : pas de piege 32/64 sur ces 3 champs (overrides BCONNECT).
-- `effective_32.Server` = `effective_64.Server` = `localhost\divaltoerp` → identiques.
+- `effective_32.Server` = `effective_64.Server` = `localhost\<instance>` → identiques.
 - **Verdict reel : porte Harmony coherente bout en bout.**
 
 ### Garde-fou supplementaire pour R-10
@@ -293,6 +323,20 @@ Scenario : `base_effective_Harmony` ≠ `base_effective_ADO_NET`.
 - **Server est generalement pas override par BCONNECT** -- comparer les `Server` registre 32 vs 64 est legitime (cf. R-10).
 - **Si BCONNECT absent ou non parsable** : tomber sur le registre brut, signaler P-A (le diagnostic est de moindre confiance).
 - **Si connexions.xml absent ou si la connexion declaree dans `<implicite>.xml` n'y existe pas** : P-A, ne pas inventer une `base_effective_ADO_NET` plausible.
+- **Porte Harmony absente ou cassee** (pas de `fhsql.dhfd`) : la porte ADO.NET est lue quand meme -- les deux portes sont independantes. Dans la sortie, `cross_portes.skipped: true` dit seulement que la chaine Harmony (R-9, R-10) n'a pas ete lue ; ce qui a ete lu se lit dans `contrat.connexions` (et `cross_portes.reason`).
+
+### Ce que l'audit publie : une connexion par porte
+
+`check_workspace_coherence.py` publie `contrat.connexions`, lu par les autres skills (voir [contrat-session.md](contrat-session.md)) :
+
+| Cle | `serveur_instance` lu dans | Usage |
+|-----|----------------------------|-------|
+| `connexions.harmony` | `Server` de la chaine BCONNECT, sinon du DSN ODBC (meme override que la base) | synchronisation du schema, programmes Harmony |
+| `connexions.ado_net` | `Data Source` (ou `Server`) de la chaine de `connexions.xml` | RecordSql, requetes de lecture |
+
+Chacune porte aussi `base`, `usage` et une recette `sqlcmd` (R-12) -- `-E` en authentification Windows, `-U "<User Id>"` sinon, **jamais** de mot de passe. Quand les deux portes visent des instances ecrites differemment (`localhost\X` / `<POSTE>\X`, ou deux instances), constat `coherence-instance-harmony-adonet` en **avertissement** : la comparaison de chaines ne tranche pas, le collaborateur confirme ; chaque usage garde sa connexion.
+
+**Aucune porte lisible** (`connexions` vide) : `Get-Service MSSQL*` liste les instances SQL Server installees sur le poste (`MSSQLSERVER` = instance par defaut, `<poste>` ; `MSSQL$<instance>` = `<poste>\<instance>`). C'est un **indice**, pas une connexion : il dit quelles instances existent, pas laquelle porte la base. Le presenter au collaborateur, qui confirme avant tout `sqlcmd` (R-12) ; ne jamais conclure « SQL Server injoignable » sur l'echec de `-S <hote de l'implicite>` (#1007).
 
 ---
 
@@ -302,7 +346,7 @@ Scenario : `base_effective_Harmony` ≠ `base_effective_ADO_NET`.
 
 - **Entree** : La chaine de connexion ADO.NET extraite par R-11. Tester la porte ADO.NET suffit puisque la coherence transverse garantit que les deux portes pointent sur la meme base.
 
-- **Niveau cible** : niveau **(d)** -- une requete `SELECT 1` (ou `SELECT @@SERVERNAME, DB_NAME(), GETDATE()`) reussit. C'est la seule confirmation complete que tout fonctionne bout en bout (host joignable + instance SQL repond + base existe + droits OK).
+- **Ce qui fait foi** : une requete `SELECT 1` (ou `SELECT @@SERVERNAME, DB_NAME(), GETDATE()`) reussit. C'est la seule confirmation complete que tout fonctionne bout en bout (host joignable + instance SQL repond + base existe + droits OK). **Un test de port ne prouve rien** : une instance nommee ecoute par defaut sur un port dynamique (#1019). Ne jamais conclure d'un test de port ; seule la requete de lecture fait foi.
 
 - **Posture par defaut -- delegation au collaborateur** : Claude **ne lance pas** la requete spontanement. Il documente la commande, la transmet au collaborateur, et **attend** son retour. La base est traitee comme une **ressource du collaborateur**, pas comme une cible operable par defaut.
 
@@ -320,7 +364,7 @@ Scenario : `base_effective_Harmony` ≠ `base_effective_ADO_NET`.
 
 **Voie A -- indirecte, via les operations Divalto normales (recommandee)** :
 
-La joignabilite SQL est **implicitement testee** lors de toute operation Divalto qui touche la base : `xwin7 -action synchroauto`, certaines compilations qui valident un `.dhsq`, etc. Si ces operations passent avec succes (`Erreur(s)=0`), la base est joignable -- pas besoin de test additionnel.
+La joignabilite SQL est **implicitement testee** lors de toute operation Divalto qui touche la base : `xwin7 -action synchroauto`, certaines compilations qui valident un `.dhsq`, etc. Un `synchroauto` reussi (`[TOTAL_ERRORS]0`) prouve qu'**une** base est joignable : celle de l'environnement Harmony actif, pas forcement la base visee. Pour savoir laquelle, lire `DATABASE=` en tete de `DhOdbcConfigSql.log` (`parse_synchro.py --changes --base-attendue <base visee>` fait la comparaison, dans le skill `syncing-diva-sql`).
 
 Pratiquement : si dans la session courante le collaborateur vient de lancer un `synchroauto` reussi, la joignabilite est confirmee comme effet de bord. R-12 est satisfaite implicitement.
 
@@ -334,22 +378,23 @@ Format de la commande, en deduisant les parametres de la `<chaineDeConnexion>` e
 # Cas Trusted_Connection=Yes (Windows integrated auth)
 sqlcmd -S "<Data Source>" -d "<Database>" -E -Q "SELECT 1" -l <timeout_secondes>
 
-# Cas SQL Server Auth (User Id + Password dans la chaine)
-sqlcmd -S "<Data Source>" -d "<Database>" -U "<User Id>" -P "<Password>" -Q "SELECT 1" -l <timeout_secondes>
+# Cas SQL Server Auth (User Id + Password dans la chaine) : sans -P, sqlcmd demande le mot de passe
+sqlcmd -S "<Data Source>" -d "<Database>" -U "<User Id>" -Q "SELECT 1" -l <timeout_secondes>
 ```
 
 - `-l <timeout>` : **timeout de login OBLIGATOIRE**. Valeur recommandee : `5` secondes en local (`localhost\...`), `15` secondes pour un serveur distant. Sans timeout, `sqlcmd` peut bloquer indefiniment sur un host injoignable.
-- Si l'auth est SQL native, Claude affiche la commande avec `<Password>` litteral plutot que la valeur reelle, et **demande au collaborateur de substituer** lui-meme. Toujours pas de credentials en clair dans une reponse / log / fichier.
+- `-s"|"` : **separateur explicite OBLIGATOIRE des que le resultat doit etre lu par Claude**. Le format par defaut est un tableau a **largeur fixe** ; avec `-W` (suppression des espaces de fin) l'espacement se compresse **inegalement d'une colonne a l'autre**, et mapper les valeurs aux en-tetes par position visuelle decale silencieusement les dernieres colonnes. Cas mesure : sur un `SELECT *` d'une table a nombreuses colonnes vides, trois valeurs rapportees comme `0,1,1` valaient en realite `1,1,2` ; l'erreur n'a ete vue que parce que le collaborateur connaissait la donnee. **Ne jamais compter les colonnes visuellement sur un tableau a largeur fixe** -- relancer avec `-s"|"`, qui donne un decoupage sans ambiguite.
+- Si l'auth est SQL native, la commande **ne porte pas le mot de passe** : sans `-P`, `sqlcmd` le demande a l'invite. Le collaborateur la lance **dans son propre terminal**. Pas de mot de passe dans une commande `!` de Claude Code : il entrerait dans la conversation. Si Claude lance lui-meme la verification : voir « Hygiene credentials » ci-dessous. Toujours pas de credentials en clair dans une reponse / log / fichier.
 
 ### Garde-fou
 
 - **Posture par defaut = delegation** : Claude ne lance pas `sqlcmd` (ni autre client SQL) spontanement. Il documente la commande et la transmet au collaborateur.
-- **Execution autorisee sous conditions strictes** : les 3 conditions ci-dessus (consentement explicite + contexte sur + timeout court) doivent **toutes** etre remplies. Si Claude execute la commande, il doit signaler explicitement dans sa reponse que les 3 conditions sont reunies (forme courte : *"Conditions reunies pour execution directe (consentement + localhost+Trusted + read-only) -- requete `SELECT 1` lancee."*).
+- **Execution autorisee sous conditions strictes** : les 3 conditions ci-dessus (consentement explicite + contexte sur + timeout court) doivent **toutes** etre remplies. Elles valent pour une **lecture** ; une ecriture suit sa propre regle (skill `querying-client-sql`, `reference/sql-client-ecriture.md`). Si Claude execute la commande, il doit signaler explicitement dans sa reponse que les 3 conditions sont reunies (forme courte : *"Conditions reunies pour execution directe (consentement + localhost+Trusted + read-only) -- requete `SELECT 1` lancee."*).
 - **Refus quand non rempli** : si une condition manque, expliquer brievement laquelle et demander au collaborateur d'executer lui-meme. Ne pas etre bureaucratique -- un refus motive en 1 phrase suffit.
 - **Non-bloquant** : si la voie A est utilisable (`synchroauto` reussi recemment, par exemple), ne pas demander au collaborateur de faire un test additionnel -- juste signaler "joignabilite confirmee implicitement par <operation>".
 - **Timeout obligatoire** : ne pas omettre `-l <timeout>`.
 - **Cas distant** : si le `<Data Source>` n'est pas `localhost\...` mais un hote distant, prevenir explicitement le collaborateur que (a) le timeout devient critique, (b) un firewall / segmentation reseau peut bloquer alors que tout est par ailleurs correct.
-- **Hygiene credentials** : si l'auth est SQL native (User Id + Password), **Claude ne logue jamais le mot de passe en clair** (ni dans la commande presentee, ni dans le retour). Si le collaborateur execute lui-meme : OK. Si Claude execute via consentement explicite : le mot de passe doit etre fourni par le collaborateur en tant qu'argument runtime, **pas** reproduit dans la reponse.
+- **Hygiene credentials** : si l'auth est SQL native (User Id + Password), **Claude ne logue jamais le mot de passe en clair** (ni dans la commande presentee, ni dans le retour). Si le collaborateur execute lui-meme : OK. Claude ne l'execute lui-meme que **pour une verification** (la requete de joignabilite, en lecture seule, avec les 3 conditions ci-dessus), et **apres avoir averti** le collaborateur que le mot de passe passera dans sa commande, donc dans la conversation et son journal ; le collaborateur choisit alors de le fournir ou de lancer la commande lui-meme. Le mot de passe n'est jamais reproduit dans une reponse. Une ecriture en auth SQL est toujours lancee par le collaborateur.
 
 ### Localisation des credentials -- synthese
 
@@ -374,8 +419,8 @@ Une table de parametrage `Tnnn` du standard peut etre **commune a tous les dossi
 
 **Regle : avant de conclure qu'une table `T*` est "vide" pour un dossier, lire `T000.TABTYP_<nnnn>`.** Si `2` (commune), requeter le **dossier `999`**, pas le dossier metier -- sinon on conclut a tort a une absence de parametrage.
 
-**Piege concret, verifie sur `INFINITYX13` (X.13)** : `SELECT * FROM T021 WHERE RTRIM(DOS)='998'` -> 0 ligne, d'ou la conclusion tentante « aucun taux de change pour 998 ». Or `SELECT TABTYP_0021 FROM T000` = `2` (commune) et les **86 lignes de `T021` vivent toutes sur `DOS='999'`** -> les taux s'appliquent bien a 998. Ne jamais conclure sans verifier TABTYP.
+**Piege concret, verifie sur une base X.13** : `SELECT * FROM T021 WHERE RTRIM(DOS)='998'` -> 0 ligne, d'ou la conclusion tentante « aucun taux de change pour 998 ». Or `SELECT TABTYP_0021 FROM T000` = `2` (commune) et les **86 lignes de `T021` vivent toutes sur `DOS='999'`** -> les taux s'appliquent bien a 998. Ne jamais conclure sans verifier TABTYP.
 
-> **Valeurs verifiees sur `INFINITYX13` (X.13), mais = exemples pas une liste figee** : `TABTYP_0007=2`, `TABTYP_0013=2`, `TABTYP_0021=2` (communes) ; `TABTYP_0005=1`, `TABTYP_0019=1` (par dossier). Elles **varient selon version/config** -- toujours lire `T000` sur la base cible.
+> **Valeurs verifiees sur une base X.13, mais = exemples pas une liste figee** : `TABTYP_0007=2`, `TABTYP_0013=2`, `TABTYP_0021=2` (communes) ; `TABTYP_0005=1`, `TABTYP_0019=1` (par dossier). Elles **varient selon version/config** -- toujours lire `T000` sur la base cible.
 
-> **Helper differe** : `check_table_scope.py --table Tnnn` (qui lit `T000.TABTYP_<nnnn>` sur la base client) releve du **requetage SQL client** -> a construire avec `querying-client-sql`. Ici = la regle (mecanisme + forme SQL verifies sur base reelle) ; l'execution automatisee viendra avec ce skill.
+> **Helper** : `check_table_scope.py --table Tnnn` (skill `querying-client-sql`) construit la requete sur `T000.TABTYP_<nnnn>` -- ou la lance avec `--execute` -- et interprete la portee. Ici = la regle (mecanisme + forme SQL verifies sur base reelle).

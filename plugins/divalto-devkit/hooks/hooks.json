@@ -1,19 +1,23 @@
 {
-  "description": "Hooks distribues avec le plugin divalto-devkit : protection skills/encoding + garde-fou version diva-mcp (PreToolUse) + push RETEX vers GitHub (PostToolUse).",
+  "description": "Hooks distribues avec le plugin divalto-devkit : protection du plugin installe et de l'encodage DIVA + garde-fou version diva-mcp (PreToolUse) + push RETEX vers GitHub (PostToolUse) + controle du lanceur py, en PowerShell parce qu'il ne peut pas dependre de Python + survie de la cle API diva-mcp a une mise a jour + signalement d'un workspace DIVA sans RETEX-skills.md (SessionStart).",
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Edit|MultiEdit|Write",
         "hooks": [
           {
             "type": "command",
             "command": "py",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/protect_skills.py"]
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/protect_skills.py"
+            ]
           },
           {
             "type": "command",
             "command": "py",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/protect_encoding.py"]
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/protect_encoding.py"
+            ]
           }
         ]
       },
@@ -23,7 +27,9 @@
           {
             "type": "command",
             "command": "py",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/check_mcp_version.py"]
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/check_mcp_version.py"
+            ]
           }
         ]
       }
@@ -35,7 +41,40 @@
           {
             "type": "command",
             "command": "py",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/push_retex_to_github.py"]
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/push_retex_to_github.py"
+            ]
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "matcher": "startup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "powershell",
+            "args": [
+              "-NoProfile",
+              "-NonInteractive",
+              "-Command",
+              "$ok=$false; try { & py -c 'import sys' *>$null; $ok=($LASTEXITCODE -eq 0) } catch {}; if (-not $ok) { @{systemMessage='Devkit DIVA : le lanceur Python py ne repond pas pour Claude Code. Les hooks du devkit (protection des fichiers DIVA et du plugin, garde-fou diva-mcp, RETEX) ne tournent donc pas. Installez Python avec son lanceur py, puis redemarrez Claude Code (README du devkit, section Prerequis).'} | ConvertTo-Json -Compress }; exit 0"
+            ]
+          },
+          {
+            "type": "command",
+            "command": "py",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/sync_mcp_key.py"
+            ]
+          },
+          {
+            "type": "command",
+            "command": "py",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/hooks/check_retex_present.py"
+            ]
           }
         ]
       }

@@ -14,8 +14,8 @@
 | Code | Severite | Anti-pattern | Correction | Regle linter |
 |------|----------|-------------|------------|--------------|
 | PROJ01 | error | Encodage UTF-8 dans .dhpt/.dhps | Encoder en ISO-8859-1 | `P01` |
-| PROJ02 | error | Fins de ligne LF au lieu de CRLF | Utiliser CRLF (`\r\n`) | `P02` |
-| PROJ03 | *consigne, non verifiee* | Edit/Write de Claude Code sur fichiers avec accents | Utiliser Bash (head/tail) ou reconvertir (iconv + sed) | `P03` |
+| PROJ02 | error | Fins de ligne LF nu ou CR isole au lieu de CRLF, ou que ce soit dans le fichier | Utiliser CRLF (`\r\n`) partout | `P02` |
+| PROJ03 | *consigne, non verifiee* | Edit/Write de Claude Code sur fichiers avec accents | Passer par les scripts de `writing-diva-files` (`patch_file.py` pour modifier, `write_file.py` pour creer) | `P03` |
 | PROJ04 | error | **.dhps** : en-tete invalide | Utiliser `xwin-sprojet 2.0` (standard) ou `xwin-s-sprojet 2.0` (surcharge) | `P04` |
 | PROJ05 | error | **.dhpt** : en-tete invalide | Utiliser `xwin-projet 2.0` (standard) ou `xwin-s-projet 2.0` (surcharge) | `P05` |
 | PROJ06 | error | Syntaxe `fic="nom"," "` dans [includes] | Utiliser `fic="nom"` sans virgule | `P06` |
@@ -28,18 +28,20 @@
 | PROJ13 | error | .dhpt sans [projetsfusion], [fabricationmere] ou [autres] | Toujours inclure les 3 sections | `P13` |
 | PROJ14 | error | `developpement` sans accent dans nom de profil | Ecrire `\xe9` (ISO-8859-1) pour l'accent | `P14` |
 | PROJ15 | error | `developpement_x13.txt` sans accent dans implicites | Ecrire `\xe9` dans le nom de fichier | `P15` |
-| PROJ16 | warning | Pas de verification d'encodage finale | Verifier avec `file --mime-encoding` | `P16` |
 | PROJ17 | error | `.dhps` de surcharge (**en-tete `xwin-s-sprojet`**) listee dans `[sousprojets]` | Retirer la ligne -- xwin7 auto-detecte la surcharge via `cheminbases`. Detection par l'**en-tete**, jamais par le suffixe `u` du nom | -- |
 
 > **La colonne « Regle linter ».** Un producteur et `lint_diva.py` verifient parfois
 > la meme chose et le disent avec deux codes : cette colonne fait le lien. C'est ici
-> la paire la plus alignee du plugin -- **seize sur dix-sept**, libelle pour libelle.
-> Seule `PROJ17` n'a pas de vis-a-vis : le linter s'arrete a `P16`.
+> la paire la plus alignee du plugin -- **quinze sur seize**, libelle pour libelle.
+> `PROJ17` n'a pas de vis-a-vis. Le `P16` du linter (« verification encodage non
+> faite ») n'en a plus : ce validateur lit lui-meme les octets du fichier, il n'a plus
+> de cas ou l'encodage reste non verifie.
 >
-> **Trois de ces seize meritent une precision.**
-> Le linter marque `P08`, `P10` et `P16` en *V2* : il les declare et ne les execute
+> **Trois de ces quinze meritent une precision.**
+> Le linter marque `P08` et `P10` en *V2* : il les declare et ne les execute
 > pas. Ce producteur, lui, les verifie. Le renvoi dit donc ou le numero existe, pas
-> qu'il soit actif des deux cotes.
+> qu'il soit actif des deux cotes. Et `PROJ02` refuse aussi un CR isole, que le
+> `P02` du linter ne cherche pas : il ne lit que les LF nus.
 >
 > **Et deux lignes de cette table ne sont pas des verifications.** `PROJ03` est une
 > consigne a l'operateur : ne pas editer un fichier accentue avec Edit/Write. Ce qui
@@ -56,28 +58,36 @@
 
 **Probleme** : les accents sont corrompus (`\xc3\xa9` au lieu de `\xe9`), le compilateur Divalto echoue.
 
-**Verification** :
+**Verification** : `validate_project.py` leve PROJ01 quand le fichier decode
+entierement en UTF-8 et porte au moins un octet >= 0x80. Le controle complet de
+l'encodage (mojibake residuel, BOM, CRLF final) est celui du skill `writing-diva-files` :
+
 ```bash
-file --mime-encoding fichier.dhps
-# Attendu : iso-8859-1, unknown-8bit, ou us-ascii
-# Erreur : utf-8
+py writing-diva-files/scripts/verify_encoding.py --path "fichier.dhps"
+# Attendu : "encoding": "iso-8859-1" ou "us-ascii" -- Erreur : "utf-8"
+# "valid": false nomme les lignes fautives ; convert_file.py corrige
 ```
+
+Pas `file --mime-encoding` : outil Unix absent d'un poste Windows nu, il n'examine que
+les 64 premiers Kio. Mesure : sur un `.dhps` de 70 000 octets ASCII suivis d'une ligne
+accentuee en UTF-8, il repond `us-ascii` ; `verify_encoding.py` repond `utf-8`.
 
 ### PROJ02 -- Fins de ligne LF
 
 **Probleme** : tous les fichiers texte Divalto utilisent CRLF. LF seul corrompt la structure.
 
-**Verification** :
-```bash
-file fichier.dhps
-# Doit contenir "CRLF" ou "with CR"
-```
+**Verification** : `validate_project.py` compte les fins de ligne octet par octet et leve
+PROJ02 des qu'un LF nu ou un CR isole (y compris le CR en trop d'un `CR CR LF`) apparait,
+meme au milieu d'un fichier par ailleurs en CRLF. Le message donne les comptes et les
+lignes fautives ; `verify_encoding.py` (skill `writing-diva-files`) les donne aussi
+(`line_counts`). Pas `file` : sous Git Bash il repond « with CRLF line terminators » sur un
+fichier mixte dont les LF sont apres le 65 536e octet.
 
 ### PROJ03 -- Edit/Write de Claude Code
 
 **Probleme** : les outils Edit et Write de Claude Code convertissent automatiquement en UTF-8 avec LF, corrompant les accents et les fins de ligne.
 
-**Solution** : utiliser le skill `writing-diva-files` (methodes Bash avec head/tail, ou reconversion iconv + sed).
+**Solution** : utiliser le skill `writing-diva-files` -- `patch_file.py` pour modifier en place (un texte : `--op substitute` ; plusieurs modifications : `--batch`), `write_file.py` pour creer. Ni `sed` ni `head`/`tail` : `sed` passe tout le fichier en LF, meme pour un motif ASCII.
 
 ### PROJ04 -- En-tete projet dans un sous-projet
 
@@ -154,7 +164,7 @@ Elle est donc **hors du jeu par defaut**, en severite `info`, et s'active explic
 si la convention du projet est bien d'inclure `zdiva.dhsp` :
 
 ```
-py .claude/skills/managing-diva-projects/scripts/validate_project.py --path mon_sousprojet.dhps --with-rules PROJ09
+py managing-diva-projects/scripts/validate_project.py --path mon_sousprojet.dhps --with-rules PROJ09
 ```
 
 ```ini
@@ -190,10 +200,6 @@ fic="zdiva.dhsp"
 ### PROJ15 -- Accent manquant dans nom implicites
 
 **Probleme** : le fichier implicite standard est `développement_x13.txt`. Meme regle que PROJ14.
-
-### PROJ16 -- Pas de verification d'encodage
-
-**Bonne pratique** : toujours verifier avec `file --mime-encoding` apres creation/modification. Le resultat ne doit JAMAIS etre `utf-8`.
 
 ### PROJ17 -- .dhps de surcharge listee dans [sousprojets]
 
@@ -239,6 +245,6 @@ fic="autre.dhps"," "
 | Syntaxe fic | [fichiers] -> PROJ07, [includes] -> PROJ06 | Lignes fic= |
 | zdiva.dhsp present | .dhps [includes] -> PROJ09 (**hors defaut**, `--with-rules PROJ09`) | [includes] |
 | Sections obligatoires | .dhpt -> PROJ13, .dhps -> PROJ12 | Toutes |
-| Encodage ISO-8859-1 | Tous -> PROJ01, PROJ02, PROJ16 | Fichier entier |
+| Encodage ISO-8859-1 | Tous -> PROJ01, PROJ02 | Fichier entier |
 | Reference dans parent | .dhps -> PROJ08 | [sousprojets] du .dhpt |
 | Surcharge non listee | .dhpt -> PROJ17 | [sousprojets] du .dhpt |

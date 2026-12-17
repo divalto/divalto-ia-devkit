@@ -5,11 +5,11 @@ Strategie de recherche (premier match gagne) :
 
 1. Argument explicite `--mcp-path` (override manuel, toujours prioritaire)
 2. Variable d'env `CLAUDE_PLUGIN_ROOT` -> `${CLAUDE_PLUGIN_ROOT}/.mcp.json`
-3. Remontee depuis le repertoire courant a la recherche d'un `plugins/divalto-devkit/.mcp.json` ou d'un `.mcp.json` adjacent
-4. Install marketplace (emplacement reellement charge par Claude Code) :
+3. Install marketplace (emplacement reellement charge par Claude Code) :
    - cache versionne : `~/.claude/plugins/cache/<owner>/divalto-devkit/<version>/.mcp.json`
    - source marketplace : `~/.claude/plugins/marketplaces/<owner>/plugins/divalto-devkit/.mcp.json`
    - + variantes `~/.config/claude/...` (Mac / Linux), version la plus recente d'abord
+4. Remontee depuis le repertoire courant a la recherche d'un `plugins/divalto-devkit/.mcp.json` ou d'un `.mcp.json` adjacent
 5. Chemins par defaut Windows / Mac / Linux :
    - `~/.claude/plugins/divalto-devkit/.mcp.json`
    - `~/.claude/plugins/divalto@divalto/plugins/divalto-devkit/.mcp.json`
@@ -143,4 +143,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

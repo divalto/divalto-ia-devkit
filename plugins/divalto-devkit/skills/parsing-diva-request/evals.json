@@ -36,7 +36,7 @@
     }
   ],
   "execution": {
-    "command_template": "py .claude/skills/parsing-diva-request/scripts/parse_request.py",
+    "command_template": "py parsing-diva-request/scripts/parse_request.py",
     "input_method": "stdin",
     "verification": "JSON keys present, values match expected (contains/min checks)."
   }

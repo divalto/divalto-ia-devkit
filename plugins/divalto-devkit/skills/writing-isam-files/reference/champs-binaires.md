@@ -26,11 +26,14 @@ La valeur se fournit en **hexadecimal**, exactement `2 x Taille` caracteres :
 
 ```json
 {
-  "Fichier": "...\\gtfdmc.dhfi",
+  "Fichier": "<repertoire du client>\\zzfdmc.dhfi",
   "Structure": "structure_gtfdmc_ch60.json",
   "Donnees": { "Ce": "2", "Nc": "MONCHOIX", "datemc": "01D9EF910F1F5C9D" }
 }
 ```
+
+`zzfdmc.dhfi` : le multi-choix **propre** du partenaire. Un `XXfdmc` du standard (`gtfdmc`,
+`ccfdmc`...) ne se modifie jamais ([cible-overlay.md](cible-overlay.md)).
 
 C'est la **symetrie exacte de la lecture** : `read_isam.py` rend un champ `Type: "B"`
 sous la forme `raw.hex().upper()`. Ce que la lecture rend, l'ecriture le reprend tel quel
@@ -42,6 +45,10 @@ sous la forme `raw.hex().upper()`. Ce que la lecture rend, l'ecriture le reprend
 |-----|--------------|
 | Caracteres non hexadecimaux | **refus**, avec le nombre de caracteres attendu |
 | Longueur differente de `2 x Taille` | **refus** -- jamais de troncature |
+
+Le refus vaut pour toute l'entree : rien n'est ecrit, `--dry-run` compris, et la sortie
+dit `success: false` (code 1). L'exception remontait auparavant en simple warning : le
+champ restait a espaces et l'enregistrement etait ecrit avec `success: true`.
 
 La troncature silencieuse est refusee pour la meme raison qu'ailleurs dans le devkit :
 une valeur binaire tronquee reste **plausible** (ce sont des octets, rien ne parait
@@ -56,6 +63,9 @@ n'est jamais une valeur binaire legitime.
 
 Le script **ne devine aucune valeur**, mais il **ne se tait pas** : il emet un warning
 nommant le champ et la longueur hexadecimale attendue. A l'appelant de decider.
+
+**Exception : un champ declare `"Horodatage": true`** (le `datemc` des multi-choix) recoit
+l'heure de l'ecriture, comme le fait l'outil natif -- voir [multichoix.md](multichoix.md).
 
 ---
 
@@ -82,9 +92,8 @@ convention Windows.
 
 ### Ce qui N'EST PAS etabli
 
-Le RETEX #290 conclut qu'un `datemc` rempli d'espaces rend l'enregistrement **invisible**
-dans l'outil natif « Dictionnaire des Multi-Choix ». Le symptome vecu est fiable (5
-entrees inserees, 1 affichee). **La cause ne l'est pas.** Mesure sur un `gtfdmc` standard
+Qu'un `datemc` rempli d'espaces rende un enregistrement **invisible** dans l'outil natif
+« Dictionnaire des Multi-Choix » n'est pas etabli (#290). Mesure sur un `gtfdmc` standard
 de 2 859 enregistrements :
 
 | Constat | Volume |
@@ -99,12 +108,15 @@ multichoix du standard le serait**.
 
 ### Ce qu'on en fait
 
-Le script **ne remplit pas automatiquement** `datemc` avec l'horodatage courant. Inventer
-une valeur dans un champ dont on ne sait pas ce qui le lit reviendrait a coder une
-supposition -- et la mesure contredit precisement la supposition en question.
+On a depuis **observe l'outil natif** : il pose dans `datemc` l'heure de chaque ecriture
+(FILETIME UTC, octets de poids fort d'abord), et modifier un choix redate tout le
+multi-choix. Le script fait de meme : `datemc` non fourni recoit l'heure de l'ecriture, et
+le multi-choix ecrit est redate en entier ([multichoix.md](multichoix.md)). Une date
+**fournie** -- hexadecimal, 16 caracteres -- est ecrite telle quelle, sans redatage par
+cette entree (une autre entree du lot sans date redate tout le multi-choix).
 
-Si vous avez besoin d'y mettre une date, fournissez-la : `datemc` en hexadecimal, 16
-caracteres, FILETIME big-endian.
+Que la date d'un choix commande sa visibilite reste **non etabli** : la mesure du standard
+ci-dessus le contredit.
 
 > **Le fichier des multichoix ne se compile pas** : c'est un sequentiel indexe. Une valeur
 > ecrite dans `datemc` n'est donc pas reecrite par une recompilation du dictionnaire.

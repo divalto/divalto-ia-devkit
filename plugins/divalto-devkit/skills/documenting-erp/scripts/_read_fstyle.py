@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-# Vendored copy of .claude/skills/reading-fstyle/scripts/read_fstyle.py
+# Vendored copy of reading-fstyle/scripts/read_fstyle.py
 # Source canonique : reading-fstyle. Ne pas modifier ici : toute evolution
-# passe par la source canonique puis recopie (voir .claude/skills/README.md
-# section "Autonomie des scripts / vendoring").
+# passe par la source canonique puis recopie. Chaque skill est autonome --
+# une dependance partagee est COPIEE, jamais appelee chez le voisin.
 """Lit les feuilles de style Divalto (fstyle*.dhfi) via DhxIsam64.dll.
 
 Usage :
-    py read_fstyle.py --variant wpf --list
-    py read_fstyle.py --variant wpf --detail TBLART
-    py read_fstyle.py --variant legacy --stats
-    py read_fstyle.py --variant wpf --all-details
-    py read_fstyle.py --resolve TBLART
-    py read_fstyle.py --file "C:/chemin/custom/fstyle.dhfi" --list
+    py _read_fstyle.py --variant wpf --list
+    py _read_fstyle.py --variant wpf --detail TBLART
+    py _read_fstyle.py --variant legacy --stats
+    py _read_fstyle.py --variant wpf --all-details
+    py _read_fstyle.py --resolve TBLART
+    py _read_fstyle.py --file "C:/chemin/custom/fstyle.dhfi" --list
 
 Les 7 Types geres :
     - Type 1 Police        : taille + poids Windows (400000/700000) + famille
@@ -489,4 +489,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

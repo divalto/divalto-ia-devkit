@@ -2,12 +2,12 @@
 """Verifie la coherence entre les 3 fichiers generes d'une entite DIVA.
 
 Usage:
-    py .claude/skills/creating-diva-entity/scripts/cross_validate.py \
+    py creating-diva-entity/scripts/cross_validate.py \
         --rsql output/fichier.dhsq --mchk output/fichier.dhsp --zoom output/fichier.dhsp \
         --tokens tokens.json
 
 Sortie JSON: {valid, errors, warnings, checks}
-Exit codes: 0 = succes (meme si warnings), 1 = erreur utilisateur, 2 = erreur interne
+Exit codes: 0 = valide (avertissements possibles), 1 = invalide (au moins une erreur) ; une erreur d'utilisation, un fichier introuvable ou illisible sortent aussi en non zero (1 ou 2)
 """
 
 import argparse
@@ -226,7 +226,13 @@ def main():
 
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
     print()
+    sys.exit(0 if result["valid"] else 1)
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

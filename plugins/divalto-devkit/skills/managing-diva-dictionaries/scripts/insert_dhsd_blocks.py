@@ -17,13 +17,16 @@ Base deja existante :
     rattachee a la base existante par une ligne `Nom=<table>,0` inseree au rang
     alphabetique de son `[TABLES]`. Se contenter de NE PAS inserer le bloc [BASE]
     livrerait une table orpheline -- c'est ce rattachement qui l'attache au
-    fichier physique.
+    fichier physique. Deux tables d'un meme fichier se distinguent par leur
+    identifiant (ligne `CE=`) : une valeur deja portee par une table du fichier
+    est refusee, rien n'est ecrit.
 
 Sortie JSON :
     {
         "success": true,
         "file": "chemin/gtfdd.dhsd",
-        "backup": "chemin/gtfdd.dhsd.bak",
+        "backup": "chemin/gtfdd.dhsd.devkit.bak",
+        "backup_replaced": false,
         "insertions": { ... },
         "validation": { ... }
     }
@@ -35,9 +38,12 @@ import argparse
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from _ecriture_sure import (EncodageImpossible, SauvegardeImpossible,  # noqa: E402
+                            ecrire_octets, encoder_ou_refuser, sauvegarder)
 
 ENCODING = "iso-8859-1"
 
@@ -328,8 +334,122 @@ def find_tables_insert_pos(lines, zone, base_name, table_name):
                 return (ligne, None)
         return (k, None)   # apres la derniere, juste avant [/TABLES]
 
+    if base_name.lower() in {n.lower() for n in noms_de_blocs(lines, "[BASEU]")}:
+        return (None, f"Base '{base_name}' : ce dictionnaire ne fait que la SURCHARGER "
+                      f"([BASEU]), c'est un fichier du standard -- rien insere. Une table "
+                      f"specifique ne s'ajoute pas a un fichier du standard : declarer un "
+                      f"fichier specifique (nouveau bloc [BASE], sans --attach-to-base) ; les "
+                      f"champs ajoutes a une table standard vont dans sa zone U "
+                      f"(generate_surcharge_field.py).")
     return (None, f"Base '{base_name}' introuvable dans le dictionnaire : rien insere. "
                   f"Pour une base NOUVELLE, ne pas passer --attach-to-base.")
+
+
+def noms_de_blocs(lines, entete):
+    """Noms (1er `Nom=`) des blocs ouverts par la ligne `entete` ([TABLE], [BASE], [BASEU]...)."""
+    noms, attente = [], False
+    for l in lines:
+        s = l.strip()
+        if s.upper() == entete:
+            attente = True
+        elif attente and s.startswith("["):
+            attente = False
+        elif attente:
+            m = re.match(r"Nom=([^,]+),", s)
+            if m:
+                noms.append(m.group(1))
+                attente = False
+    return noms
+
+
+def valeur_identifiant(texte):
+    """La valeur d'une ligne `CE=` : le texte apres la virgule, sans les espaces de fin -- sauf
+    si l'identifiant EST l'espace (`CE=Ce1, `, deux tables au standard X.13)."""
+    return texte.rstrip() or texte[:1]
+
+
+def identifiants_des_tables(lines):
+    """{nom de table en minuscules : valeur de son identifiant} d'apres la ligne `CE=` de chaque
+    bloc [TABLE] -- un caractere (`CE=Ce1,A`, `CE=Ce1, `) ou trois chiffres (`CE=CeBin,002`,
+    248 tables au standard X.13)."""
+    ids, courante, dans_table = {}, None, False
+    for l in lines:
+        s = l.rstrip("\r\n")
+        u = s.strip().upper()
+        if u == "[TABLE]":
+            courante, dans_table = None, True
+            continue
+        if not dans_table:
+            continue
+        if u.startswith("["):
+            if u not in ("[CHAMPS]", "[/CHAMPS]"):
+                dans_table = False
+            continue
+        if courante is None:
+            m = re.match(r"\s*Nom=([^,]+),", s)
+            if m:
+                courante = m.group(1).lower()
+            continue
+        if u.startswith("CE=") and courante not in ids:
+            reste = s.lstrip()[3:].split(",", 1)
+            ids[courante] = valeur_identifiant(reste[1]) if len(reste) > 1 else ""
+    return ids
+
+
+def tables_du_fichier(lines, base_name):
+    """Tables listees dans le [TABLES] du bloc [BASE] `base_name` (un fichier physique)."""
+    tables, dans_base, dans_tables, nom = [], False, False, None
+    for l in lines:
+        s = l.strip()
+        u = s.upper()
+        if u == "[BASE]":
+            dans_base, dans_tables, nom = True, False, None
+            continue
+        if not dans_base:
+            continue
+        if u == "[TABLES]":
+            dans_tables = True
+            continue
+        if u == "[/TABLES]":
+            dans_base = dans_tables = False
+            continue
+        if u.startswith("["):
+            dans_base = dans_tables = False
+            continue
+        m = re.match(r"Nom=([^,]+),", s)
+        if not m:
+            continue
+        if not dans_tables and nom is None:
+            nom = m.group(1)
+        elif dans_tables and nom and nom.lower() == base_name.lower():
+            tables.append(m.group(1))
+    return tables
+
+
+def collision_identifiant(lines, base_name, table_block):
+    """Message de refus si l'identifiant (`CE=`) de la table a rattacher est deja porte par une
+    table du meme fichier, sinon None.
+
+    L'identifiant « distingue chaque table d'un fichier » : deux tables d'un meme fichier ne
+    portent jamais la meme valeur. Deux fichiers differents peuvent porter la meme (3 pour CLI
+    dans GTFPCF et pour DAR dans GTFAT). Les valeurs sont comparees en entier (`002` et `003`
+    different) et SANS la casse : rien ne dit que l'ERP distingue `A` de `a` pour un identifiant,
+    et le standard n'en ecrit aucun en minuscule -- refuser coute moins que confondre deux tables.
+    """
+    m = re.search(r"^CE=[^,\r\n]*,([^\r\n]*)", table_block or "", re.M)
+    if not m or not m.group(1):
+        return None
+    valeur = valeur_identifiant(m.group(1))
+    ids = identifiants_des_tables(lines)
+    prises = {t: ids.get(t.lower()) for t in tables_du_fichier(lines, base_name)}
+    porteuses = [t for t, v in prises.items() if v and v.lower() == valeur.lower()]
+    if not porteuses:
+        return None
+    deja = sorted({v for v in prises.values() if v})
+    return (f"Identifiant deja pris : la table '{porteuses[0]}' du fichier '{base_name}' porte "
+            f"deja la valeur CE '{valeur}'. Deux tables d'un meme fichier doivent avoir des "
+            f"identifiants distincts -- regenerer les blocs avec une autre valeur (deja prises "
+            f"dans ce fichier : {', '.join(repr(v) for v in deja)}). Rien insere.")
 
 
 def find_index_insert_pos(lines, zone, base_name):
@@ -419,6 +539,8 @@ def insert_blocks(lines, zones, blocks, table_name=None, attach_to_base=None):
         else:
             pos, err = find_tables_insert_pos(lines, zones["base"], attach_to_base,
                                               table_name)
+            if not err:
+                err = collision_identifiant(lines, attach_to_base, blocks.get("table", ""))
             if err:
                 errors.append(err)
             else:
@@ -525,13 +647,17 @@ def main():
                              "Nom=<table>,0 dans son [TABLES] (rang alphabetique). "
                              "Le nom doit etre celui que referencent les blocs generes.")
     parser.add_argument("--dry-run", action="store_true", help="Affiche les positions sans modifier")
-    parser.add_argument("--no-backup", action="store_true", help="Ne pas creer de backup .bak")
+    parser.add_argument("--no-backup", action="store_true",
+                        help="Ne pas sauvegarder le dictionnaire en <fichier>.devkit.bak avant "
+                             "de l'ecrire (une copie <fichier>.bak faite a la main n'est jamais "
+                             "touchee)")
     args = parser.parse_args()
 
     result = {
         "success": False,
         "file": args.dhsd,
         "backup": None,
+        "backup_replaced": False,
         "insertions": None,
         "validation": None,
         "errors": [],
@@ -595,17 +721,29 @@ def main():
         print(json.dumps(result, ensure_ascii=False, indent=2))
         sys.exit(0)
 
-    # Backup
-    if not args.no_backup:
-        backup_path = args.dhsd + ".bak"
-        shutil.copy2(args.dhsd, backup_path)
-        result["backup"] = backup_path
-
-    # Ecrire le fichier
+    # Encoder AVANT de sauvegarder et d'ouvrir : `open(w)` tronque des l'ouverture, donc un
+    # caractere hors ISO-8859-1 (venu d'une description de bloc) vidait le dictionnaire
+    # avant meme que l'encodage ne leve -- et le .bak laissait croire a une ecriture.
+    output = "\r\n".join(lines)
     try:
-        output = "\r\n".join(lines)
-        with open(args.dhsd, "w", encoding=ENCODING, newline="") as f:
-            f.write(output)
+        donnees = encoder_ou_refuser(output, ENCODING, os.path.basename(args.dhsd))
+    except EncodageImpossible as e:
+        result["errors"].append(str(e))
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        sys.exit(2)
+
+    # Sauvegarde : si elle echoue, rien n'est ecrit
+    if not args.no_backup:
+        try:
+            result["backup"], result["backup_replaced"] = sauvegarder(args.dhsd)
+        except SauvegardeImpossible as e:
+            result["errors"].append(str(e))
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            sys.exit(2)
+
+    # Ecrire le fichier (atomiquement : jamais de destination a moitie ecrite)
+    try:
+        ecrire_octets(args.dhsd, donnees)
     except Exception as e:
         result["errors"].append(f"Erreur ecriture: {e}")
         print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -615,12 +753,6 @@ def main():
     validate_script = os.path.join(os.path.dirname(__file__), "validate_dhsd.py")
     if os.path.isfile(validate_script):
         cmd = [sys.executable, validate_script, "--path", args.dhsd, "--table", table_name]
-        # Propager l'absence DELIBEREE de container U : sans cela la
-        # validation post-insertion remonterait DICT03 en erreur sur une table que
-        # le generateur vient de produire conformement a la convention.
-        summary = blocks_data.get("summary") or {}
-        if "u_field" in summary and summary.get("u_field") is None:
-            cmd.append("--no-u-field")
         try:
             proc = subprocess.run(
                 cmd, capture_output=True, text=True, timeout=30
@@ -635,4 +767,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

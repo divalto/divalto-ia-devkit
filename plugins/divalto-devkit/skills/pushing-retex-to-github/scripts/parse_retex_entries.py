@@ -40,6 +40,7 @@ Exit codes : 0 succes, 1 erreur applicative, 2 erreur d'usage.
 """
 
 import argparse
+import codecs
 import hashlib
 import json
 import re
@@ -55,6 +56,39 @@ HEADER_RE = re.compile(
 # Detection souple d'un en-tete R-NNN, pour reperer ceux MAL FORMES (date manquante,
 # separateur incorrect) et les signaler au lieu de les ignorer en silence.
 LOOSE_HEADER_RE = re.compile(r"^#{1,3}\s*(R-\d+)\b.*$", re.MULTILINE)
+
+# En-tete COLLEE a la fin de la ligne precedente (saut de ligne oublie a l'ecriture) :
+#   - **Suggestion** : texte### R-024 -- 2026-08-27 -- Titre
+#   <ligne vide>
+#   - **Skill(s)** : ...
+# Invisible pour HEADER_RE (ancre en debut de ligne) : l'entree disparaissait sans un mot, et sa
+# ligne d'en-tete rejoignait le dernier champ de l'entree precedente (hash change, donc mise a
+# jour parasite de l'issue de cette entree). Critere structurel : l'en-tete datee complete est
+# suivie, a la ligne non vide suivante, du PREMIER champ du gabarit (`- **Skill(s)**`). Une
+# citation d'en-tete au milieu d'une phrase n'a pas cette forme. Le parseur la replace en debut
+# de ligne EN MEMOIRE et le signale ; l'envoi corrige le fichier (push_new_entries.py, qui porte
+# le meme motif).
+ENTETE_COLLEE_RE = re.compile(
+    r"^(?P<avant>[^\n]*?[^\s#])[ \t]*"
+    r"(?P<entete>#{1,3}[ \t]*(?P<id>R-\d+)[ \t]*--[ \t]*\d{4}-\d{2}-\d{2}[ \t]*--[^\n]*)"
+    r"(?=\r?\n(?:[ \t]*\r?\n)*[ \t]*-[ \t]*\*\*[ \t]*Skill\(s\))",
+    re.MULTILINE,
+)
+
+
+def decoller_entetes(text: str):
+    """(texte, avertissements) : chaque en-tete collee est replacee en debut de ligne, en memoire
+    (une ligne vide inseree avant elle), et signalee. Sans en-tete collee, le texte est rendu tel quel."""
+    avertissements, morceaux, pos = [], [], 0
+    for m in ENTETE_COLLEE_RE.finditer(text):
+        avertissements.append(f"En-tete {m.group('id')} collee a la fin de la ligne precedente : "
+                              "entree lue ; l'envoi corrige le fichier")
+        morceaux += [text[pos:m.start("entete")], "\n\n"]
+        pos = m.start("entete")
+    if not avertissements:
+        return text, []
+    morceaux.append(text[pos:])
+    return "".join(morceaux), avertissements
 
 # Bloc de commentaire HTML STRUCTUREL (ex : le bloc "Exemple d'entree" livre avec le
 # template) -- ignore au parsing pour ne pas pousser une entree-exemple comme un vrai RETEX.
@@ -132,6 +166,79 @@ def parse_entry_body(body: str) -> dict:
     return fields
 
 
+def _lire_utf8(path: Path):
+    """Lit le fichier, et rend (texte, avertissement) -- il ne LEVE jamais.
+
+    Le message natif -- `'utf-8' codec can't decode byte 0xe9 in position 7993` -- est
+    exact et inexploitable : il ne dit ni ou l'octet se trouve dans le texte, ni si le
+    fichier est globalement en UTF-8. Mesure sur un cas reel : **un seul** octet corrompu
+    sur 66 535, dans un fichier par ailleurs en UTF-8 valide portant deja 7 sequences
+    multi-octets correctes. Conclure « fichier latin-1 » et tout reencoder aurait double
+    l'encodage de ces 7 sequences.
+
+    On rend donc : les positions non decodables (toutes), l'octet et le contexte lisible
+    autour de la premiere, le nombre de sequences UTF-8 valides deja presentes, et le
+    conseil que ces deux comptes fondent. Des sequences valides : le reencodage global les
+    doublerait, on corrige chaque position. Aucune : le fichier n'est pas en UTF-8, un
+    reencodage global ne double rien -- mais le compte ne dit pas l'encodage d'origine.
+
+    Et surtout : **un octet corrompu n'arrete plus le parsing**. Le fichier est relu en
+    remplacant l'octet fautif, toutes les entrees sont parsees, et le diagnostic remonte
+    en avertissement. Un seul octet sur 66 535 bloquait l'initialisation d'un workspace
+    entier ; le collaborateur a maintenant ses entrees ET ce qu'il doit corriger.
+    """
+    octets = path.read_bytes()
+    try:
+        return octets.decode("utf-8"), None
+    except UnicodeDecodeError:
+        pass
+    # Un seul decodage : chaque morceau non decodable est note puis remplace, comme le
+    # ferait errors="replace". Les caracteres >= U+0080 qui restent sont les sequences
+    # multi-octets valides.
+    positions = []
+
+    def _noter(err):
+        positions.append(err.start)
+        return chr(0xFFFD), err.end
+
+    codecs.register_error("parse_retex_entries.noter", _noter)
+    texte = octets.decode("utf-8", "parse_retex_entries.noter")
+    valides = sum(1 for c in texte if ord(c) >= 0x80) - len(positions)
+    deb = positions[0]
+    # Le contexte est rendu en ASCII pur : ce message part sur stderr, qui est
+    # en cp1252 sur un poste Windows. Un message qui parle d un octet
+    # indecodable ne doit pas echouer a s afficher pour la meme raison.
+    autour = (octets[max(0, deb - 40):deb + 40]
+              .decode("latin-1", "replace")
+              .encode("ascii", "backslashreplace").decode("ascii"))
+    seul = len(positions) == 1
+    if valides:
+        # La correction vise chaque position : toutes sont donnees.
+        liste = ", ".join(str(p) for p in positions)
+        conseil = (
+            "  le fichier porte deja %d sequence(s) UTF-8 valide(s) : ne PAS le "
+            "reencoder en masse, cela les doublerait.\n"
+            "  correction chirurgicale : remplacer %s par sa forme UTF-8 "
+            "(ex. 0xE9 -> 0xC3 0xA9 : un octet de plus) ; le reste du fichier doit "
+            "rester identique au bit pres."
+            % (valides, "ce seul octet" if seul else "chacun de ces %d octets" % len(positions)))
+    else:
+        liste = ", ".join(str(p) for p in positions[:10]) + (
+            " (+%d)" % (len(positions) - 10) if len(positions) > 10 else "")
+        conseil = (
+            "  le fichier ne porte aucune sequence UTF-8 valide : il n'est pas en UTF-8, et "
+            "un reencodage global vers UTF-8 n'en doublerait aucune.\n"
+            "  ce compte ne dit pas l'encodage d'origine (cp1252 decode 251 valeurs d'octet "
+            "sur 256, latin-1 les 256) : le choisir d'apres le contexte avant de reencoder.")
+    return texte, (
+        "octet %s non decodable en UTF-8, position %d sur %d (%d position(s) non "
+        "decodable(s) : %s).\n"
+        "  contexte (lu en latin-1) : ...%s...\n%s"
+        % (hex(octets[deb]), deb, len(octets), len(positions), liste,
+           autour.replace("\n", " "), conseil)
+    )
+
+
 def parse_file(path: Path):
     """Parse le fichier. Retourne (entries, warnings).
 
@@ -142,12 +249,19 @@ def parse_file(path: Path):
     - Les en-tetes `R-NNN` mal formes (date manquante / separateur incorrect) sont
       remontes en warning au lieu d'etre ignores silencieusement.
     """
-    raw_text = path.read_text(encoding="utf-8")
+    raw_text, avertissement_encodage = _lire_utf8(path)
     text = HTML_COMMENT_BLOC_RE.sub("", raw_text)
     text = HTML_COMMENT_OUVERT_RE.sub("", text)
+    text, avert_collees = decoller_entetes(text)
 
     headers = list(HEADER_RE.finditer(text))
     warnings = []
+    if avertissement_encodage:
+        # En tete de liste : c'est le seul avertissement qui met en doute le CONTENU des
+        # entrees rendues (l'octet fautif y est remplace par un caractere de
+        # substitution). Le parsing continue -- cf. issue 849.
+        warnings.append(avertissement_encodage)
+    warnings.extend(avert_collees)
     strict_starts = {m.start() for m in headers}
     for lm in LOOSE_HEADER_RE.finditer(text):
         if lm.start() not in strict_starts:

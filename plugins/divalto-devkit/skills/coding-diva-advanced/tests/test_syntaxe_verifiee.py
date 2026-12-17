@@ -18,13 +18,13 @@ Le decoupage retenu respecte cette frontiere :
 - **le test**, deterministe et hors ligne, verifie que la **page** et le **releve**
   concordent -- et surtout qu'aucune affirmation de la page n'est **absente** du releve.
 
-C'est exactement ce qui manquait pour eviter le defaut d'origine : l'issue #233 affirmait
+C'est exactement ce qui manquait : l'issue #233 affirmait
 que « Round n'existe pas » alors que `Round` **existe** (instruction sans parametre). Une
 affirmation d'inexistence est une affirmation comme une autre -- elle se verifie. Le cas 3
 rend desormais impossible d'ecrire « X n'existe pas » sans releve a l'appui.
 
 Lancer :
-    py .claude/skills/coding-diva-advanced/tests/run_all.py
+    py coding-diva-advanced/tests/run_all.py
 """
 import io
 import json
@@ -64,7 +64,15 @@ HORS_PERIMETRE = {"function", "procedure", "messagebox", "int", "carre", "affich
                   # de l'ERP, pas du langage -- le releve ne les couvre pas, et les retirer
                   # de la page reviendrait a retirer la preuve. INTERDIT d'ajouter ici un
                   # mot-cle du langage : le cas 12 le refuserait, et ce serait un trou.
-                  "version_erp_ux", "wmsoc"}
+                  "version_erp_ux", "wmsoc",
+                  # Routine et helper du STANDARD cites comme preuve d'usage : `Find_T018` (signature
+                  # lue dans gttmchkt018.dhsp, passage par adresse, #559) et `Mes_Alert` (drapeaux de
+                  # message additionnes, #569). Meme statut que les deux precedents.
+                  "find_t018", "mes_alert",
+                  # Constantes et champs du STANDARD cites comme preuve qu'un drapeau n'a pas une
+                  # convention unique (section « Quelle convention pour ce
+                  # drapeau ? »). Meme statut que les precedents.
+                  "doxz", "ggtnt220", "c_conforme_oui", "c_conforme_non", "c_conforme_derog"}
 
 
 def cas(titre):
@@ -124,7 +132,7 @@ def cas2():
 
 @cas("3. Toute INEXISTENCE affirmee par la page figure au releve")
 def cas3():
-    """Le coeur du lot : on n'affirme pas qu'un mot-cle n'existe pas sans l'avoir verifie."""
+    """Le coeur de la page : on n'affirme pas qu'un mot-cle n'existe pas sans l'avoir verifie."""
     texte = lire(PAGE)
     absents = set(releve()["n_existe_pas"])
     # Une revendication d'inexistence est portee par une LIGNE DE TABLEAU, et par le mot
@@ -144,7 +152,7 @@ def cas3():
     sans_preuve = sorted(m for m in revendiques if m not in absents and m not in presents)
     assert not sans_preuve, (
         "la page affirme l'inexistence de %s sans entree au releve -- c'est exactement "
-        "l'erreur que ce lot corrige (cf. Round)" % sans_preuve)
+        "l'erreur de Round (#233)" % sans_preuve)
     contredits = sorted(m for m in revendiques if m in presents)
     assert not contredits, (
         "la page affirme que %s n'existe(nt) pas alors que le releve les donne EXISTANTS "
@@ -164,11 +172,11 @@ def cas4():
 def cas5():
     r = releve()
     assert "round" in r["existe"], (
-        "Round DOIT figurer comme existant -- c'est le defaut d'origine de #233")
+        "Round DOIT figurer comme existant -- c'est le defaut de #233")
     assert r["existe"]["round"]["nb_params"] == 0, r["existe"]["round"]
     texte = lire(PAGE)
     assert "Round` existe" in texte or "`Round` **existe**" in texte, (
-        "la page doit dire que Round EXISTE, sinon elle reproduit l'erreur du RETEX")
+        "la page doit dire que Round EXISTE, sinon elle reproduit l'erreur de #233")
     assert "instruction" in texte.lower() and "Truncate" in texte, (
         "il faut dire ce que Round EST (instruction de mode) et son pendant Truncate")
     return "existence affirmee, nature (instruction 0 parametre) precisee"
@@ -254,7 +262,7 @@ def cas10():
 def cas11():
     """Le SKILL.md redit le tableau des faux amis : deux textes = deux chances de deriver.
 
-    C'est le motif qui a produit les asymetries entre scripts freres de ce cycle
+    C'est le motif qui produit les asymetries entre scripts freres
     et la derive du catalogue : une duplication qui n'est mise a
     jour que si l'on y pense. Ici on la garde par un test.
     """
@@ -277,7 +285,7 @@ def cas11():
     # Et le point le plus facile a perdre en resumant : Round existe.
     assert "`Round` existe" in skill, (
         "le SKILL.md doit dire que Round EXISTE ; un resume qui coupe cette nuance "
-        "reintroduit exactement l'erreur du RETEX")
+        "reintroduit exactement l'erreur de #233")
     return "resume concordant avec le releve"
 
 
@@ -285,8 +293,8 @@ def cas11():
 def cas13():
     """Ces deux-la ne se voient pas a la compilation. Une page qui les perd est dangereuse.
 
-    - Sortir d'un `Switch` par un `Exit*` : le selecteur reste sur la pile (confirme par
-      l'architecte, la doc parlant d'« un EXIT » sans nommer la famille).
+    - Sortir d'un `Switch` par un `Exit*` : le selecteur reste sur la pile (confirme, la
+      doc parlant d'« un EXIT » sans nommer la famille).
     - Le mode `Round`/`Truncate` : sa portee n'est pas etablie, donc la page DOIT
       recommander l'indicateur porte par l'affectation.
     """
@@ -320,7 +328,7 @@ def cas12():
 
     Une exemption sur un vrai mot-cle est pire qu'inutile : elle DESARME le cas 8 sur ce
     mot. C'est ce qui est arrive a `continue` et `break` -- exemptes, donc jamais
-    confrontes au releve, donc la page a pu affirmer pendant tout le lot qu'ils
+    confrontes au releve, donc la page a pu affirmer longtemps qu'ils
     n'existaient pas en DIVA. Ils existent.
     """
     r = releve()
@@ -337,7 +345,7 @@ def cas12():
     return "%d exemptions, aucune ne masque le releve" % len(HORS_PERIMETRE)
 
 
-@cas("14. Les cinq faux amis du LOT F sont au tableau ET au releve, avec leur equivalent")
+@cas("14. Les cinq faux amis de #96 sont au tableau ET au releve, avec leur equivalent")
 def cas14():
     """RETEX #96.
 
@@ -385,10 +393,10 @@ def cas15():
 def cas16():
     """Ce cas garde deux choses en sens opposes.
 
-    Sens 1 -- la page doit REFUSER le tableau par version que le RETEX demandait, en disant
-    pourquoi (il encoderait une cause fausse). Sans ce refus motive, un lot ulterieur le
+    Sens 1 -- la page doit REFUSER le tableau par version que #96 demandait, en disant
+    pourquoi (il encoderait une cause fausse). Sans ce refus motive, une revision ulterieure le
     reconstruirait.
-    Sens 2 -- les quatre inexistences de ce lot n'ont PAS ete interrogees au graphe. La
+    Sens 2 -- les quatre inexistences de #96 n'ont PAS ete interrogees au graphe. La
     reserve doit rester ecrite dans le releve : la retirer transformerait une position en
     verification, ce qui est exactement la faute que la regle A2bis interdit.
     """
@@ -403,7 +411,7 @@ def cas16():
     assert not manquantes, (
         "inexistence(s) sans reserve alors qu'aucune variante n'a ete testee : %s" % manquantes)
     for m in ("splitcount", "splititem", "pos", "len"):
-        assert r["n_existe_pas"][m]["confiance"] == "architecte", (
+        assert r["n_existe_pas"][m]["confiance"] == "decision", (
             "%s ne peut pas etre 'direct' : le graphe n'a pas ete interroge" % m)
         assert r["n_existe_pas"][m]["variantes_testees"] == [], (
             "%s : declarer des variantes testees serait faux" % m)
@@ -412,7 +420,7 @@ def cas16():
 
 # Marqueurs qui font d'une occurrence de « NON = 0 » une REFUTATION et non une prescription.
 # Sans cette distinction, un controle qui bannit la chaine dans tout le fichier tombe sur la
-# note de correction elle-meme -- defaut deja commis au LOT E, corrige la aussi.
+# note de correction elle-meme -- defaut deja commis une premiere fois, et corrige la aussi.
 REFUTATION = ("affirmait", "etait faux", "etaient faux", "ne jamais supposer",
               "ne PAS ecrire", "ne pas ecrire", "correction")
 
@@ -425,7 +433,7 @@ def phrases_prescrivant(texte, chaine):
 
 @cas("17. Le booleen DIVA : trois etats, contre-exemple, mesure -- et NON=0 jamais prescrit")
 def cas17():
-    """RETEX #252, et la plus longue erreur du devkit corrigee par ce cycle.
+    """RETEX #252, et la plus longue erreur du devkit.
 
     Le skill affirmait `NON = 0` et « etat intermediaire = 1 ». Les deux etaient faux, et
     l'affirmation ne vivait que dans le SKILL.md et une eval -- **aucune page ne portait la
@@ -498,14 +506,16 @@ def milliers(n):
     return "{:,}".format(n).replace(",", " ")
 
 
-@cas("19. La concatenation a sa regle DANS UNE PAGE, avec son message trompeur")
+@cas("19. La concatenation a sa regle DANS UNE PAGE ; le message rapporte, non reproduit, n'y est pas")
 def cas19():
     """RETEX #256, premiere moitie.
 
     La regle existait -- dans le SKILL.md seul (« + pour concatener -> utiliser & »). Meme
     defaut structurel que #252 : une regle qu'aucune page ne porte, donc qu'aucun cas ne
-    confronte. Et elle ne couvrait que la forme `+`, pas les crochets, qui est celle du cas
-    vecu.
+    confronte. Et elle ne couvrait que la forme `+`, pas les crochets.
+
+    Le message de compilation obtenu par le partenaire n'a pas ete reproduit : il ne s'ecrit ni
+    dans la page ni dans le releve.
     """
     t = nu(plat(PAGE))
     b = releve()["mesures_graphe"]["concatenation"]
@@ -513,19 +523,18 @@ def cas19():
     for faute in b["formes_fautives"]:
         marqueur = "+" if faute == "+" else "crochets"
         assert marqueur in t, "forme fautive non citee : %s" % faute
-    assert "Parenthese attendue apres un nom de fonction" in t, (
-        "donner le message tel qu'il sort du compilateur")
-    assert "Le message ne nomme jamais la vraie cause" in t, (
-        "dire que le message est trompeur -- c'est ce qui fait perdre le temps")
+    for retire in ("Parenthese attendue apres un nom de fonction", "Le message ne nomme jamais la vraie cause"):
+        assert retire not in t, "message rapporte non reproduit revenu dans la page : %r" % retire
+    assert "message_compilateur" not in b, "le releve porte encore le message rapporte, non reproduit"
     assert b["observe_dans_le_standard"], "le releve doit porter la preuve d'usage"
-    return "regle, 2 formes fautives, message trompeur nomme"
+    return "regle, 2 formes fautives, sans le message rapporte"
 
 
 @cas("20. Champ TABLEAU : parentheses, le piege des noms ambigus, et l'indice non devine")
 def cas20():
-    """RETEX #256, seconde moitie -- et la partie que le RETEX ne pouvait pas mesurer.
+    """RETEX #256, seconde moitie -- et la partie que #256 ne pouvait pas mesurer.
 
-    Le RETEX disait « toujours verifier dans le dictionnaire ». C'est juste mais sans
+    « Toujours verifier dans le dictionnaire » (#256) est juste mais sans
     raison. La raison est chiffree : le MEME nom est tableau dans un enregistrement et
     scalaire dans un autre. Sans cette phrase, la regle reste un rituel ; avec elle, le
     lecteur sait pourquoi son autre programme ne prouve rien.
@@ -533,7 +542,10 @@ def cas20():
     t = nu(plat(PAGE))
     b = releve()["mesures_graphe"]["champs_tableau"]
 
-    assert "Tableau sans parenthese" in t, "donner le message du compilateur"
+    # Essai de compilation : UN avertissement, ses deux phrases ensemble.
+    # Page brute : `nu` retire toute etoile, et `tab(*)` deviendrait `tab()`.
+    assert "Warning 9 : Tableau sans parenthèses. Utilisez l'écriture tab(*)" in lire(PAGE), (
+        "donner le message du compilateur, texte exact")
     assert "AdrTiers(4)" in t, "montrer la forme JUSTE"
     assert "AdrTiers[4]" in t, "montrer que les crochets ne sont pas l'indexation DIVA"
     assert "L'indice peut etre une variable" in t, (
@@ -620,12 +632,417 @@ def cas23():
     for m in soldees:
         assert m not in r["non_verifie"], "%s est encore declare non verifie" % m
         assert m in r["existe"], "%s a disparu au lieu d'etre solde" % m
-    # Les deux qui RESTENT doivent rester : aucune ne se tranche au graphe.
+    # Celle qui RESTE doit rester : elle ne se tranche pas au graphe. La question du socle d'audit
+    # de Update() est sortie du releve sans etre soldee : une option etiquetee non verifiee ne
+    # s'ecrit plus (rien de non confirme).
     restantes = set(r["non_verifie"])
-    assert restantes == {"portee_du_mode_round_truncate",
-                         "socle_audit_de_la_methode_update"}, (
+    assert restantes == {"portee_du_mode_round_truncate"}, (
         "les dettes restantes ne sont pas celles attendues : %s" % sorted(restantes))
-    return "3 soldees dans 'existe', 2 restantes declarees"
+    return "3 soldees dans 'existe', 1 restante declaree"
+
+
+@cas("24. L'arrondi se fait aux decimales de la variable qui recoit ; l'indicateur s'ecrit apres "
+     "l'expression ; le depassement donne 0 ; Format met un nombre en forme (#742)")
+def cas24():
+    """Un montant range dans une variable `10,1` au lieu de `10,2` : DIVA l'arrondit des
+    l'affectation (9,75 donne 9,8), sans message (#742). La page disait comment choisir
+    l'arrondi, pas a combien de decimales il se fait. Elle placait aussi l'indicateur devant
+    la variable, ou le standard ne le met jamais (173 lignes, toutes apres l'expression), et ne
+    disait ni ce que recoit une variable qui deborde (0, mesure), ni comment ecrire un nombre a
+    decimales fixes (Format, que le partenaire cherchait)."""
+    plat = " ".join(lire(PAGE).replace("\n>", "\n").split())
+    for attendu, motif in [
+        ("l'arrondi aux decimales de la variable receptrice",
+         "L'arrondi se fait aux decimales de la variable qui recoit"),
+        ("l'exemple chiffre de l'arrondi", "`9,75` affecte a une variable `10,1` donne `9,8`"),
+        ("l'indicateur apres l'expression", "variable = expression A"),
+        ("la phrase qui prescrit la position", "ecrit **apres l'expression** :"),
+        ("la mesure au standard de la position", "**173 lignes** les placent apres l'expression"),
+        ("la valeur recue en cas de depassement", "**Sans l'un ni l'autre, la variable recoit 0**"),
+        ("la fonction Format et ses codes", "`Format(\"<format>\", valeur)` rend une chaine"),
+        ("la virgule decimale du format", "| `V` / `v` | **Virgule** decimale / **point** decimal |"),
+    ]:
+        assert motif in plat, "%s : introuvable dans la page (motif %r)" % (attendu, motif)
+    assert "[ A ]   variable = expression" not in plat, "l'indicateur est encore place devant la variable"
+    r = releve()
+    assert "format" in r["existe"] and "nospaces" in r["existe"], "Format / NoSpaces absents du releve"
+    return "arrondi au recepteur, indicateur apres l'expression, depassement a 0, Format"
+
+
+def gras(texte):
+    """Le texte sans `**` ni accents graves. PAS `nu` : il retire toute etoile, et `(*)` deviendrait `()`."""
+    return re.sub(r"\*\*|`", "", texte)
+
+
+def sous_section(titre):
+    """La section dont la ligne de titre commence par `titre`, jusqu'au titre suivant de meme niveau ou
+    de niveau superieur ; aplatie, sans gras ni accents graves. '' si elle n'existe pas."""
+    ls = lire(PAGE).splitlines()
+    for i, l in enumerate(ls):
+        if l.startswith(titre):
+            niveau = len(l) - len(l.lstrip("#"))
+            out = [l]
+            for s in ls[i + 1:]:
+                n = len(s) - len(s.lstrip("#"))
+                if 0 < n <= niveau and s[n:n + 1] == " ":
+                    break
+                out.append(s)
+            return gras(" ".join(re.sub(r"\n[ \t]*>", "\n", "\n".join(out)).split()))
+    return ""
+
+
+def exiger(texte, motifs, ou):
+    manque = [m for m in motifs if m not in texte]
+    assert not manque, "%s : absent(s) : %s" % (ou, manque)
+
+
+@cas("25. Passage par adresse : une constante sur un parametre & d'une routine du standard ; la signature "
+     "se lit (#559)")
+def cas25():
+    """Un appel genere passait une constante au 1er parametre de `Find_T018`, declare `&depo` dans un
+    module dont le source n'etait pas dans le depot : le mode de passage avait ete devine (#559)."""
+    s = sous_section("### Passage par adresse")
+    exiger(s, ["Passage par valeur/adresse", "interdit de passer une constante par adresse",
+               "ni un litteral", "ni un calcul", "Find_T018(1, wLieu, context=true) ; refuse",
+               "Find_T018(wDepo, wLieu, context=true) ; accepte",
+               "des 1 269 fonctions Find_* publiques des modules *tmchk*, 734 passent leur 1er parametre par adresse",
+               "Le mode de passage ne se devine pas : il se lit", "searching-erp-sources",
+               "extract_dhop_protos.py", "un appel existant au standard", "regle S15",
+               "seulement s'il trouve le source", "--search-dir"], "section Passage par adresse")
+    t = nu(plat(PAGE))
+    assert "La signature porte donc les noms et le mode de passage" in t, (
+        "la phrase sur la signature doit dire qu'elle porte aussi le &")
+    s2 = nu(plat(os.path.join(SKILL, "SKILL.md")))
+    assert "parametre & dans la signature = passage par adresse" in s2, "le SKILL.md doit porter la regle"
+    return "regle, manuel, exemple du standard, 3 moyens de lire la signature, limite du linter"
+
+
+@cas("26. Passage par adresse : ni litteral ni calcul, refuse a la compilation (#819, #629) ; les natives "
+     "aussi ; sans les messages rapportes, non reproduits")
+def cas26():
+    """Un litteral ou un calcul passe par adresse est refuse (manuel, page « Passage par valeur/adresse »).
+    Les messages obtenus par les partenaires (#819, #629) n'ont pas ete reproduits : ils ne s'ecrivent ni
+    dans la page ni dans le SKILL.md."""
+    s = sous_section("### Passage par adresse")
+    exiger(s, ["ni un calcul : c'est refuse a la compilation (#819, #629)", "reaffecter la variable avant chacun",
+               "SortCompare ( &V1 , &V2 )", "interdit de passer une concatenation"], "section Passage par adresse")
+    s2 = nu(plat(os.path.join(SKILL, "SKILL.md")))
+    for texte, ou in ((s, "page"), (s2, "SKILL.md")):
+        for retire in ("Erreur 33", "Erreur 35", "Rapportes par des partenaires", "messages rapportes"):
+            assert retire not in texte, "message rapporte non reproduit revenu (%s) : %r" % (ou, retire)
+    assert "sortcompare" in releve()["existe"], "SortCompare doit etre au releve"
+    assert "lui passer une constante ou un calcul est refuse a la compilation (natives comprises)" in s2, (
+        "le SKILL.md doit porter la regle")
+    return "regle, reaffectation, SortCompare, sans Erreur 33 / 35"
+
+
+@cas("27. Drapeaux de MessageBox : `+`, la forme `|` qui coupe l'appel, la mesure ancree (#569) ; sans le "
+     "message rapporte, non reproduit")
+def cas27():
+    """`|` est le separateur d'instructions : entre deux drapeaux il coupe l'appel (#569). Le SKILL.md disait
+    que `|` n'est pas un OU, sans dire comment combiner les drapeaux. Le message de compilation obtenu
+    par le partenaire n'a pas ete reproduit : il ne s'ecrit ni dans la page, ni au SKILL.md, ni au releve."""
+    s = sous_section("## Drapeaux de `MessageBox`")
+    d = releve()["mesures_graphe"].get("drapeaux_messagebox", {})
+    m = d.get("mesure_standard")
+    assert m, "la mesure du standard doit etre au releve (mesures_graphe.drapeaux_messagebox)"
+    exiger(s, ["choix = MessageBox(mess, titre, MB_YESNO+MB_ICONQUESTION)",
+               "choix = MessageBox(mess, titre, MB_YESNO | MB_ICONQUESTION)",
+               "il coupe l'appel en deux instructions (#569)", "separateur d'instructions",
+               "%d lignes combinent des drapeaux avec +" % m["lignes_plus"],
+               "%d sources, aucune avec |" % m["sources_plus"], "Bor"], "section Drapeaux de MessageBox")
+    s2 = nu(plat(os.path.join(SKILL, "SKILL.md")))
+    for texte, ou in ((s, "page"), (s2, "SKILL.md")):
+        for retire in ("Erreur 21", "Warning 2", "message rapporte", "parenthese fermante"):
+            assert retire not in texte, "message rapporte non reproduit revenu (%s) : %r" % (ou, retire)
+    assert "message_compilateur" not in d, "le releve porte encore le message rapporte, non reproduit"
+    assert m["lignes_pipe"] == 0, "la page dit « aucune avec | » : le releve doit le porter"
+    assert "bor" in releve()["existe"], "Bor doit etre au releve"
+    assert "MB_YESNO+MB_ICONQUESTION" in s2, "le sommaire doit renvoyer a la regle"
+    return "%d lignes en +, %d en |, sans le message rapporte" % (m["lignes_plus"], m["lignes_pipe"])
+
+
+@cas("28. SwitchString refuse une valeur de Case repetee, que Switch tolere ; la conversion la revele (#876)")
+def cas28():
+    """Un `Switch` a deux `Case "X"` compile ; converti en `SwitchString`, il ne compile plus (#876). La
+    page decrivait les deux variantes sans le dire, et pretait la contrainte des constantes au seul
+    `Switch2`. Le message obtenu par le partenaire pour `SwitchString` n'a pas ete reproduit : il ne
+    s'ecrit pas ; celui de `Switch2`, mesure par compilation, reste (cas 29)."""
+    s = sous_section("## `Switch`")
+    for retire in ("Erreur 268", "Le message rapporte"):
+        assert retire not in s, "message rapporte non reproduit revenu dans la section : %r" % retire
+    exiger(s, ["le refusent a la compilation (#876)",
+               "Un Switch classique compile avec deux Case portant la meme valeur",
+               "Avant de convertir, chercher les valeurs repetees du bloc",
+               "relire les deux corps avant de choisir", "9 blocs Switch sur 3 584",
+               "SwitchString traite un selecteur alpha, et n'accepte lui aussi que des constantes (alpha ou string)"],
+           "section Switch")
+    return "refus du doublon, consigne de conversion, mesure"
+
+
+@cas("29. Regle : Switch2 refuse lui aussi une valeur de Case repetee")
+def cas29():
+    s = sous_section("### PIEGE -- `SwitchString` et `Switch2` refusent une valeur de `Case` repetee")
+    assert s, "le titre doit nommer SwitchString ET Switch2"
+    assert "SwitchString et Switch2, eux, le refusent a la compilation" in s, "le refus de Switch2 doit etre dit"
+    assert "Erreur 57 : Valeur déjà définie dans le Switch2 en ligne N" in s, (
+        "le message de Switch2, mesure par compilation, doit etre cite")
+    assert "- PIEGE : SwitchString et Switch2 refusent une valeur de Case repetee" in nu(lire(PAGE)), (
+        "la ligne du sommaire de la page")
+    return "titre, phrase et sommaire nomment les deux variantes"
+
+
+@cas("30. Champ tableau : (i), () et (*) -- (*) est valable sur un champ, pas la ou un argument est "
+     "attendu (#829)")
+def cas30():
+    """Suivant le conseil de l'avertissement (« tab(*) »), un partenaire a passe un `(*)` a `Index` et
+    obtenu des erreurs ; il en a conclu que `(*)` ne vaut pas pour un champ de record (#829). Le standard
+    l'ecrit 918 fois ; ce qui casse, c'est `(*)` la ou il faut `()`."""
+    s = sous_section("### `(i)`, `()` et `(*)`")
+    exiger(s, ["| (i) | une case |", "| () | le tableau comme argument |",
+               "| (*) | tout le tableau vu comme une seule zone alphanumerique |",
+               "For i = 1 To Index(MonRecord.Rem(), 1)", "; FAUX -- (*) n'est pas un argument",
+               "AutreRecord.Rem(*) = MonRecord.Rem(*)", "918 fois (241 fichiers)", "254 copies",
+               "avec () 525 fois", "0 occurrence"], "section (i), () et (*)")
+    # Les erreurs obtenues par le partenaire (152, 37, 121) n'ont pas ete reproduites : rien de non
+    # confirme ne s'ecrit.
+    assert "Erreur 152" not in s and "Erreurs rapportees, non reproduites" not in s, (
+        "les erreurs rapportees et non reproduites de #829 sont revenues dans la section")
+    t = gras(lire(PAGE))
+    assert "; FAUX -- sans parentheses, le nom vaut (*) : TOUT le tableau, vu comme une seule zone" in t, (
+        "le commentaire de l'exemple sans parentheses doit dire ce que vaut le nom")
+    assert "index" in releve()["existe"], "Index doit etre au releve"
+    return "trois ecritures, exemples, mesure, sans erreur rapportee non reproduite"
+
+
+@cas("31. Regle : le texte exact de l'avertissement 9, un seul message")
+def cas31():
+    t = lire(PAGE)
+    assert "Warning 9 : Tableau sans parenthèses. Utilisez l'écriture tab(*)" in t, "texte exact absent"
+    assert "un seul\nmessage, ses deux phrases ensemble" in t or \
+        "un seul message, ses deux phrases ensemble" in " ".join(t.split()), "dire que c'est UN message"
+    return "texte exact, un seul message"
+
+
+@cas("32. Le type d'une comparaison est celui de l'operande de GAUCHE ; le vide d'un alphanumerique se "
+     "teste par <> ' ' (#555)")
+def cas32():
+    """`If <rec>.NumeroUnique <> 0` sur un champ alphanumerique : la branche d'insertion n'etait jamais
+    prise (#555). La page Divalto « Operateurs de test » fonde la regle."""
+    s = sous_section("### Operateurs de test")
+    exiger(s, ["le type de la comparaison est déterminé par le type de la variable de gauche",
+               "; FAUX si NumeroUnique est alphanumerique (Nature=30) : vrai sur un champ vide "
+               "If MonRecord.NumeroUnique <> 0",
+               "; JUSTE -- un alphanumerique vide contient des espaces If MonRecord.NumeroUnique <> ' '",
+               "la lire au dictionnaire avant d'ecrire le test"], "section Operateurs de test")
+    return "regle de la doc, FAUX / JUSTE sur le meme champ"
+
+
+@cas("33. Essai : un alphanumerique vide compare a 0 donne vrai")
+def cas33():
+    s = sous_section("### Operateurs de test")
+    assert "Essai : une variable alphanumerique 1 tmp 20 laissee vide, If tmp <> 0 est vrai" in s, (
+        "l'essai et son resultat doivent etre ecrits")
+    e = releve()["mesures_graphe"]["affectation_comparaison"]["essai_type_de_gauche"]
+    assert "If tmp <> 0 -> vrai" in e, "le releve doit porter l'essai"
+    return "essai ecrit, page et releve"
+
+
+@cas("34. Une comparaison rend 0 ou 1 et s'affecte ; affectee a un drapeau Oui / Non, vrai ecrit Non (#934)")
+def cas34():
+    """Un code juste, `Flag = (A = B)`, a ete refuse en relecture au nom d'une regle inversee (#934)."""
+    s = sous_section("### Operateurs de test")
+    exiger(s, ["Tous les opérateurs de test rendent comme résultat une valeur de type L contenant 0 pour faux "
+               "et 1 pour vrai", "i = (j < 0)+1", "vrai ecrit 1, c'est-a-dire Non",
+               "MonRecord.MonFlag = Condition(vA = vB, Oui, Non)"], "section Operateurs de test")
+    m = releve()["mesures_graphe"]["affectation_comparaison"]["standard_x13"]
+    for phrase in ("%d affectations d'une comparaison parenthesee dans %d sources, dont %d avec =" % (
+                       m["affectations_de_comparaison"], m["sources_concernees"], m["dont_operateur_egal"]),
+                   "(%s lignes)" % "{:,}".format(m["condition_true_false"]).replace(",", " ")):
+        assert phrase in s, "chiffres du releve absents de la section : %r" % phrase
+    assert "une comparaison s'affecte" in nu(plat(os.path.join(SKILL, "SKILL.md"))), "puce du SKILL.md"
+    return "doc citee, piege du drapeau, 4 chiffres ancres au releve"
+
+
+@cas("35. Regle : `Masquer = (Param.Flag = Oui)` est juste (une comparaison vraie vaut 1)")
+def cas35():
+    s = sous_section("### Operateurs de test")
+    assert "Masquer = (Param.Flag = Oui) ; JUSTE" in s, "la forme refusee en relecture doit etre donnee JUSTE"
+    return "forme donnee juste"
+
+
+@cas("36. `Private` ne veut pas dire prive : reserve aux modules de surcharge, devant une Procedure comme "
+     "devant une Function (#937)")
+def cas36():
+    """Un partenaire a conclu d'une erreur de compilation que `private` etait interdit devant une
+    `Procedure` (#937). La documentation dit l'inverse (`[ Public ] [ Private ] procedure nom`)."""
+    s = sous_section("### `Private` ne veut pas dire")
+    exiger(s, ["une routine sans qualificateur est deja interne a son module",
+               "| Private | « n'est pas une surcharge » | module de surcharge seulement (OverWrite) |",
+               "jamais pour une surcharge (erreur 210)",
+               "Private s'ecrit aussi bien devant une Procedure que devant une Function",
+               "[ Public ] [ Private ] procedure nom", "[overwrite-pattern.md](overwrite-pattern.md)"],
+           "section Private")
+    surcharge = " ".join(lire(os.path.join(REFERENCE, "overwrite-pattern.md")).split())
+    assert "### `Public`, `Private` ou rien : le qualificateur d'une surcharge" in surcharge, (
+        "la section citee par le renvoi doit exister dans overwrite-pattern.md")
+    return "sens, place, et renvoi vers une section qui existe"
+
+
+@cas("37. Un type L se convertit par ToString avant d'entrer dans une chaine ; NoSpaces ne convertit rien (#556)")
+def cas37():
+    """Une trace `'n=' & NoSpaces(ListCount(id))` sortait vide pour une liste pleine (#556)."""
+    s = sous_section("### Un type L se convertit AVANT")
+    exiger(s, ["Trace = 'n=' & NoSpaces(ListCount(IdListe))", "Trace = 'n=' & ToString(ListCount(IdListe))",
+               "NoSpaces ne convertit rien", "141 passent par ToString ou Str, aucune par NoSpaces",
+               "[tunnels.md](tunnels.md)", "Une trace vide ne prouve pas une valeur nulle"], "section type L")
+    assert "Et une trace qui ment" in nu(plat(os.path.join(SKILL, "SKILL.md"))), "renvoi du SKILL.md"
+    return "FAUX / JUSTE, mesure, renvoi vers les tunnels"
+
+
+@cas("38. Un identifiant ne porte pas le nom d'une instruction : Erreur 94 mesuree, regle S19, entree du "
+     "catalogue des erreurs ; sans la cascade ni les cas de partenaire non reproduits (#360, #1026)")
+def cas38():
+    s = sous_section("## Un identifiant ne porte pas le nom d'une instruction")
+    exiger(s, ["Erreur 94 : <NOM> : Mot reserve du langage", "sMsg est SMSG", "page « Alphabet »", "Message",
+               "144 des 145 instructions", "regle S19", "linting-diva-code", "compiling-diva-projects",
+               "un nom courant comme Date n'en fait pas partie"], "section identifiant")
+    # La cascade qui suit dans une routine, et les deux cas qui la portaient, viennent de partenaires
+    # et n'ont pas ete reproduits ; la mesure du 2026-10-20 (variable de module) n'a pas de cascade.
+    for retire in ("cascade", "(#1026)", "(#360)"):
+        assert retire not in s, "observation de partenaire non reproduite revenue : %r" % retire
+    r = releve()["existe"]
+    assert "smsg" in r and "message" in r, "Smsg et Message doivent etre au releve"
+    return "regle mesuree, exemples, renvois S19 et Erreur 94, sans cascade"
+
+
+@cas("39. Decision : `Oui` / `Non` sont des constantes numeriques ; le test d'un drapeau alphanumerique "
+     "contre `Non` n'est pas verifie")
+def cas39():
+    s = sous_section("## Le booleen DIVA a TROIS etats")
+    exiger(s, ["Cet exemple vaut pour un drapeau numerique", "(Const Non = 1, Const Oui = 2)",
+               "ce que devient Non converti en alphanumerique n'est pas verifie"], "section booleen")
+    return "drapeau numerique, constantes du standard, reserve sur l'alphanumerique"
+
+
+@cas("40. Defaut ancien : `Str` ne normalise pas un numerique declare (doc : aucun traitement)")
+def cas40():
+    t = nu(lire(PAGE))
+    assert "Sur un numerique declare (taille, decimales), Str n'effectue aucun traitement" in t, "ligne Str$"
+    assert "aucun traitement" in releve()["existe"]["str"]["note"], "note du releve"
+    return "page et releve"
+
+
+@cas("41. Defaut ancien : les crochets sont un operateur de concatenation documente ; seule la virgule est fautive")
+def cas41():
+    s = sous_section("## Concatener")
+    exiger(s, ["Les crochets sont un opérateur spécial permettant de concaténer une liste de données",
+               "[ v1 v2 ... vn ]", "C'est la forme a virgule, celle de l'exemple FAUX ci-dessus, qui n'est pas celle de la documentation"],
+           "section Concatener")
+    assert "[ v1 v2 ... vn ]" in releve()["mesures_graphe"]["concatenation"]["crochets"], "releve"
+    return "operateur documente, forme fautive limitee a la virgule"
+
+
+
+@cas("42. Un enregistrement ne se declare pas comme une variable : `Record`, sans niveau, l'instance en dernier (#741)")
+def cas42():
+    """`1 <nom> Record ...` dans la zone de declaration d'une fonction : la page ne donnait qu'une forme,
+    `<niveau> <nom> <Nature>`, pour tout parametre (#741). La page « Record » du manuel n'a pas de niveau ;
+    le standard X.13 ne l'ecrit jamais."""
+    s = sous_section("### Un enregistrement ne se declare PAS comme une variable")
+    exiger(s, ["[public | protected] Record [KeepDataNames] dico mnemo [var]", "Record gtfdd.dhsd ART cible",
+               "Record gtfdd.dhsd ART travail ; Record local : la meme ligne", "Pas de niveau.",
+               "0 sur 92 711 declarations Record mesurees, #741", "L'instance est facultative",
+               "Parametre ou local, c'est le meme Record"], "section Record")
+    t = gras(" ".join(lire(PAGE).split()))
+    assert "Une variable (scalaire, tableau) s'y declare au format <niveau> <nom> <Nature>" in t, (
+        "le format numerote doit etre dit propre aux variables")
+    assert "record" in releve()["existe"], "Record doit etre au releve"
+    s2 = gras(" ".join(lire(os.path.join(SKILL, "SKILL.md")).split()))
+    assert "Un enregistrement (parametre ou local) ne se declare pas comme une variable" in s2, "rappel du SKILL.md"
+    tol = gras(" ".join(lire(os.path.join(REFERENCE, "tolerances-du-langage.md")).split()))
+    assert "« Un enregistrement ne se declare PAS comme une variable »" in tol, "renvoi de la page des tolerances"
+    return "grammaire, exemple, mesure, rappel, renvoi"
+
+
+@cas("43. Defaut ancien : sans ForEach, une liste se parcourt par ListBegin puis ListNext ; ListEnd prepare "
+     "un parcours a rebours par ListPrevious")
+def cas43():
+    """Le SKILL.md donnait `ListBegin/ListNext/ListEnd` comme une boucle ; `ListEnd` se positionne en fin de liste
+    sans delivrer d'element (page « ListEnd ») : il prepare un parcours a rebours par `ListPrevious`."""
+    s = gras(" ".join(lire(os.path.join(SKILL, "SKILL.md")).split()))
+    exiger(s, ["ForEach → DIVA n'en a pas, utiliser ListBegin puis ListNext",
+               "ListEnd positionne en fin de liste sans delivrer d'element : il prepare un parcours a rebours "
+               "par ListPrevious"], "puce ForEach du SKILL.md")
+    return "parcours avant, et a rebours"
+
+
+@cas("44. Regle : la convention d'un drapeau depend du champ -- 1 / 2 en general, "
+     "True / False, constantes propres au programme")
+def cas44():
+    """La page donnait `1` = non / `2` = oui comme la valeur de tout drapeau. Regle : pas de
+    regle dure, cela depend du contexte ; en general 1 = non et 2 = oui, on trouve aussi True / False, et un
+    programme peut declarer ses propres constantes (`define C_OUI = 2` dans `a5eenotejoint`)."""
+    s = sous_section("### Quelle convention pour ce drapeau ?")
+    exiger(s, ["1 pour non et 2 pour oui est le cas general, pas une regle du langage",
+               "Elle se lit au dictionnaire, dans le multichoix eventuel du champ",
+               "Const Non = 1 ; 'Non' dans un multichoix (gttcdav000.dhsp, et 17 autres sources, sur la ligne "
+               "Non ou Oui)",
+               "Const C_OUI = 2 / Const C_NON = 1",
+               "le masque a5eenotejoint.dhsf declare define C_OUI = 2, puis ecrit DOXZ.EstEnrFlg = C_OUI",
+               'Const C_Cloture_Oui = "Oui" / Const C_Cloture_Non = "Non" (ggttrf220.dhsp',
+               "| True / False | If Zoom.FlagComboZoom = FALSE, If G7.Pong = TRUE (gttz000_sql.dhsp) |",
+               "leur nature et leur valeur ne sont pas verifiees",
+               "C_CONFORME_OUI = 1, C_CONFORME_NON = 2, C_CONFORME_DEROG = 3 (cotcdcont000.dhsp) sont les etats "
+               "d'une liste",
+               "lisez au dictionnaire la Nature du champ et son multichoix eventuel",
+               "cherchez la constante qu'emploie le code qui le garnit"], "section convention")
+    t = gras(" ".join(lire(PAGE).split()))
+    exiger(t, ["pour non et 2 pour oui dans le cas general",
+               "Affecter une comparaison a un drapeau Oui / Non inverse le sens",
+               "un drapeau Oui / Non se teste contre la constante",
+               "se teste contre les valeurs de la sienne (True / False, ou les constantes que declare",
+               "Cette section decrit la convention Oui / Non, le cas general",
+               "comparez-le a une constante alphanumerique de sa convention"], "renvois de la page")
+    return "cas general, dictionnaire, autres conventions, geste a faire"
+
+
+@cas("45. `&&` concatene sans les blancs de fin : la page le dit d'apres la documentation, avec un exemple du "
+     "standard, et le releve porte la citation (#867)")
+def cas45():
+    """Un prenom compose apres un nom de longueur fixe : avec `&`, le champ arrive avec ses blancs de fin. La
+    page ne citait que `&` ; la documentation (page « Operateurs de concatenation ») donne aussi `&&`, que le
+    standard emploie pour composer un libelle d'impression."""
+    s = sous_section("### `&&` : concatener sans les blancs de fin")
+    exiger(s, ["page « Operateurs de concatenation »", "« a && j est équivalent à left(a) & j »",
+               "page « Operateurs : resume »", "« Concaténation sans espaces »",
+               "Concatene par &, il arrive avec ses blancs de fin",
+               "ppiiecr001.dhsi (standard X.13), procedure Bloc_2_Av",
+               "PINDIVIDU.NomUsage && \" \" & PINDIVIDU.Prenom"], "section &&")
+    b = releve()["mesures_graphe"]["concatenation"].get("double_esperluette") or {}
+    assert b.get("operateur") == "&&" and "a && j est équivalent à left(a) & j" in b.get("doc", "") \
+        and "Concaténation sans espaces" in b.get("doc", "") and b.get("confiance") == "direct" \
+        and "ppiiecr001.dhsi:646" in b.get("observe_dans_le_standard", ""), "releve : %s" % b
+    assert "- `&&` : concatener sans les blancs de fin" in lire(PAGE), "sommaire de la page"
+    return "doc citee par ses deux pages, exemple du standard, releve"
+
+
+@cas("46. Ce qu'un partenaire a vecu, sans reproduction, ne s'ecrit ni dans la page ni dans le releve "
+     "(#555, #934, #96, #299 ; tableau d'adresses)")
+def cas46():
+    """Les regles restent, avec leur numero d'issue en provenance ; le symptome, le cout, l'observation et le
+    constat de compilation du partenaire, non reproduits, sont retires."""
+    t = nu(plat(PAGE))
+    for retire in ("la branche d'insertion n'etait jamais prise",            # symptome (#555)
+                   "il a fait refuser en relecture du code juste",           # cout (#934)
+                   "Un partenaire a ainsi etabli",                           # constat (tableau d'adresses)
+                   "que la forme observee ne montrait"):                     # observation (#96)
+        assert retire not in t, "vecu de partenaire non reproduit revenu dans la page : %r" % retire
+    brut = lire(RELEVE)
+    for retire in ("affirmait que", "observee chez le partenaire", "OBSERVATION terrain",
+                   "observe chez un partenaire", "signales par #299"):
+        assert retire not in brut, "vecu de partenaire non reproduit revenu dans le releve : %r" % retire
+    return "page et releve sans les quatre vecus"
 
 
 # --------------------------------------------------------------------------

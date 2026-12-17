@@ -5,8 +5,8 @@
     "que les deux concordent. Une page qui derive des mesures qui la fondent est pire",
     "qu'une page sans chiffres.",
     "",
-    "Ce qui est MESURE l'est sur le corpus. Ce qui vient d'un retour partenaire est",
-    "marque comme tel. Ce qui n'est pas etabli porte une reserve explicite.",
+    "Ce qui est MESURE l'est sur le corpus. Ce qu'un partenaire a vecu et que rien ici",
+    "ne reproduit n'est pas ecrit. Ce qui n'est pas etabli porte une reserve explicite.",
     "",
     "Les scripts du plugin n'interrogent JAMAIS le corpus ni le MCP : la mesure est le",
     "travail de l'orchestrateur, le test ne fait que confronter page et releve, hors ligne."
@@ -16,7 +16,8 @@
   "date_mesure": "2026-08-30",
   "corpus": {
     "masques_dhsf": 2438,
-    "_note": "chemin volontairement absent : il depend du poste. Rejouer la mesure sur le pack du partenaire si les chiffres doivent etre reverifies."
+    "_note": "chemin volontairement absent : il depend du poste. Rejouer la mesure sur le pack du partenaire si les chiffres doivent etre reverifies.",
+    "pack": "X.13 p223a"
   },
   "esp_si_zero": {
     "_issue": "#254",
@@ -33,8 +34,8 @@
     },
     "avec_saisie_non": 22451,
     "part_saisie_non_pct": 67,
-    "regle": "esp_si_zero vit EXCLUSIVEMENT dans [param_saisie], sous cinq composants. Le placer ailleurs -- notamment dans [description] -- ne compile pas. saisie=non n'y change rien : c'est le cas dominant.",
-    "correction_du_retex": "Le RETEX #254 concluait que esp_si_zero n'est pas un attribut valide dans cette version et qu'il ne faut pas l'inclure. C'est FAUX : 33576 occurrences dans 2014 des 2438 masques. Ses suppressions (B), (C) et (D) portaient sur des formes que le standard emploie massivement. Seul son point (E) est juste -- un esp_si_zero place dans [description], ce que le corpus ne montre jamais.",
+    "regle": "esp_si_zero vit EXCLUSIVEMENT dans [param_saisie], sous cinq composants : le corpus ne le montre jamais ailleurs, notamment dans [description]. saisie=non n'y change rien : c'est le cas dominant.",
+    "correction_du_retex": "esp_si_zero est un attribut valide : 33576 occurrences dans 2014 des 2438 masques ; la conclusion contraire (#254) est FAUSSE. Les suppressions (B), (C) et (D) de #254 portaient sur des formes que le standard emploie massivement. Son point (E) porte sur une forme que le corpus ne montre jamais : un esp_si_zero place dans [description].",
     "niveau": "mesure"
   },
   "col_depl": {
@@ -61,9 +62,8 @@
     "param_tableau_total": 2817,
     "param_tableau_sans_col_depl": 1113,
     "part_sans_col_depl_pct": 40,
-    "regle_de_lint_ecartee": "Le RETEX demande un avertissement quand [param_tableau] n'a pas de col_depl. MESUREE PUIS ECARTEE : 1113 des 2817 blocs du standard n'en ont pas -- la regle produirait 1113 faux positifs sur du code livre. Meme verdict que S09 et l'angle mort CI03.",
-    "observe_partenaire": "Son absence peut figer un tableau A5PMTAB : les lignes s'affichent, mais ni le clavier ni la souris ne changent la ligne selectionnee. Aucune erreur de compilation, aucun message runtime.",
-    "non_verifie": "la semantique exacte du nombre. La distribution 1..17 est coherente avec un indice de colonne, mais rien ne l'etablit -- ni la documentation (0 occurrence), ni le corpus. Le RETEX lui-meme suggere de la clarifier aupres de Divalto.",
+    "regle_de_lint_ecartee": "Un avertissement quand [param_tableau] n'a pas de col_depl (#283) : MESURE PUIS ECARTE : 1113 des 2817 blocs du standard n'en ont pas -- la regle produirait 1113 faux positifs sur du code livre. Meme verdict que S09 et l'angle mort CI03.",
+    "non_verifie": "la semantique exacte du nombre. La distribution 1..17 est coherente avec un indice de colonne, mais rien ne l'etablit -- ni la documentation (0 occurrence), ni le corpus. A clarifier aupres de Divalto.",
     "niveau": "mesure"
   },
   "rich_edit": {
@@ -100,9 +100,27 @@
       "CHAMP_TPV_AFF": 1,
       "CHAMP_TPV_NON_SAISI": 1
     },
-    "correction_du_retex": "Le RETEX #260 donne wstyle=\"RTF_NOTE\" comme LE style du rich_edit. Il est le 4e en frequence (28 sur 355). Les trois dominants sont CHAMP_NON_SAISI, STD et CHAMP_SAISI. Le RETEX a generalise depuis le seul masque qu'il avait ouvert.",
-    "observe_partenaire": "Le composant [champ] simple ne fait pas de multiligne, meme avec une grande hauteur. Non reverifie ici : le workspace n'a pas de compilateur.",
-    "niveau": "mesure"
+    "correction_du_retex": "wstyle=\"RTF_NOTE\" n'est pas LE style du rich_edit (#260) : il est le 4e en frequence (28 sur 355). Les trois dominants sont CHAMP_NON_SAISI, STD et CHAMP_SAISI. Un seul masque ne suffit pas a en juger.",
+    "multiligne": "Aucun [champ] du standard ne porte multi_lignes= : les 3 066 lignes multi_lignes= des 2 438 masques sont toutes dans [param_onglet].",
+    "niveau": "mesure",
+    "donnee_record_mw": 287,
+    "donnee_a_quatre_composants": 330,
+    "sous_blocs_optionnels": {
+      "touches": 213,
+      "traitements": 149,
+      "aide_page": 29,
+      "info_bulle": 12
+    },
+    "attaches": {
+      "attache_lgy": 64,
+      "attache_lgx": 57,
+      "attache_y": 6,
+      "attache_x": 2,
+      "valeurs_non": 0
+    },
+    "rtf_note_contexte": "Les 28 RTF_NOTE sont sur le record mw, en mode fichier (sans mode_ecriture) ; 26 saisissables, 2 en saisie=non. Le modele recu (RTF_NOTE + saisie=non + mode_ecriture=2) ne correspond a aucun bloc du standard : la page porte la forme reelle.",
+    "ordres_confrontes": "Sous-blocs, [presentation], [description] et [param_rich_edit] : les ordres annonces par la page n'ont aucun contre-exemple dans le corpus.",
+    "releve_dans_l_editeur": "largeur en millimetres (defaut 190), format=en_croix = texte brut, mode_ecriture=2 = texte dans la donnee, couple d'ancrage complet ecrit par xwin 7.0 : libelles et comportements de l'editeur, non reverifies ici."
   },
   "widgets_de_page": {
     "_issue": "#260",
@@ -133,9 +151,9 @@
       "#259",
       "#254"
     ],
-    "regle": "suiv= et prec= chainent les pages. Une page sans successeur n'a PAS de ligne suiv= : l'omission est la fin de chaine. Un suiv=/prec= pointant une page absente ne produit AUCUNE erreur de compilation -- l'ecran meurt a l'OUVERTURE avec « page N du masque inexistante ».",
+    "regle": "suiv= et prec= chainent les pages. Une page sans successeur n'a PAS de ligne suiv= : l'omission est la fin de chaine. Un suiv=/prec= doit designer une page presente du masque.",
     "template_zoom_sql": "porte une page 12 « Identifiants » et la paire suiv=12 / prec=11 qui la chaine a la page 11. Les trois sont INDISSOCIABLES : supprimer la page 12 -- obligatoire des que la table n'a pas le socle audit -- impose de retirer AUSSI les deux liens.",
-    "decision": "Le template n'est PAS modifie : il est correct tant que la page 12 est la. C'est le controle qui manquait, et c'est ce que le RETEX #259 demande litteralement. action_validate croise desormais suiv/prec avec la liste des pages presentes.",
+    "decision": "Le template n'est PAS modifie : il est correct tant que la page 12 est la. C'est le controle qui manquait (#259). action_validate croise desormais suiv/prec avec la liste des pages presentes.",
     "niveau": "mesure"
   },
   "param_case": {
@@ -148,7 +166,7 @@
     },
     "occurrences_ailleurs": 0,
     "systematique": "OUI : 6854 [param_case] pour 6854 [case_a_cocher], et 875 pour 875 [case_a_cocher_tableau] -- un pour un. Le bloc est donc obligatoire dans ces deux composants, pas seulement autorise.",
-    "regle": "[param_case] n'est valide QUE dans [case_a_cocher] et [case_a_cocher_tableau], ou il est systematique. Zero occurrence ailleurs dans le corpus. Dans un [champ] ordinaire il fait echouer la compilation ; un [champ] avec saisie=non affiche la valeur numerique brute.",
+    "regle": "[param_case] n'est valide QUE dans [case_a_cocher] et [case_a_cocher_tableau], ou il est systematique. Zero occurrence ailleurs dans le corpus.",
     "confirme_le_retex": "Le point (A) de #254 est confirme par la mesure, et renforce : le bloc n'est pas seulement limite a ces deux composants, il y est systematique.",
     "niveau": "mesure"
   },
@@ -158,17 +176,16 @@
     "ressources_apres_la_derniere_page": 2340,
     "exceptions": 0,
     "regle": "Le bloc [ressources] (menus + toolbars) est de portee MASQUE et se place APRES la derniere [page]. Sur 2340 masques du corpus qui en portent un, 2340 le placent la : aucune exception. L'adjacence avec la derniere page est donc trompeuse par construction.",
-    "cas_vecu": "En transformant la derniere page d'un masque en pop-up, le [ressources] qui la SUIVAIT a ete pris pour un menu/toolbar propre a cette page et absorbe dans la zone remplacee : menu principal, 5 toolbars et un bouton custom disparus a l'execution. Recupere grace a un backup.",
     "garde_fou": "Le parser rend deja pages_count, widgets_total, toolbars_count et menus_count. Il manquait le compteur des ITEMS : un bouton perdu dans un toolbar conserve laisse toolbars_count inchange. Ajoute au 2026-08-30 sous le nom ressources_items_count.",
     "niveau": "mesure"
   },
   "plancher_id": {
-    "_issue": "#268",
+    "_issue": "#268, #781",
     "defaut": "compute_max_id() ne regarde que les id PRESENTS dans le fichier et ignore dernier_id, que le parser expose pourtant. Sur un masque de surcharge (dernier_id=1000000, id presents restes ceux du standard), add-column allouait donc un id STANDARD a un element ajoute en surcharge.",
-    "asymetrie_interne": "action_add_page respectait deja dernier_id_page ; action_add_field, action_add_column et action_add_groupbox ne respectaient pas dernier_id. Trois sites sur quatre, dans le MEME fichier -- motif d'asymetrie entre scripts freres.",
-    "correctif": "compute_id_floor(tree) = max(compute_max_id(tree), masque.dernier_id), utilise par les trois actions. Ni detection de surcharge, ni 1000000 code en dur : la valeur est declaree par le fichier.",
-    "pourquoi_pas_la_suggestion_du_retex": "Le RETEX proposait max(dernier_id, 1000000) quand surcharge=oui. Trois objections : le parser n'expose PAS surcharge=oui ; 1000000 code en dur duplique une convention qui vit deja dans surcharge_mask.py ; et respecter dernier_id est correct pour un masque standard aussi -- mesure sur un masque du standard : max_id_found=2623, dernier_id=2623, les deux coincident.",
-    "verifie_en_conditions_reelles": "masque a dernier_id=1000000 et id presents <= 26 : add-column alloue 1000001 (avant le correctif : 27) et met dernier_id a jour.",
+    "asymetrie_interne": "action_add_field, action_add_column et action_add_groupbox ne respectaient pas dernier_id ; action_add_page n'abaissait pas dernier_id_page, mais allouait ident_unique en dessous (vu avec #781). Le meme defaut sur les quatre actions d'un MEME fichier.",
+    "correctif": "compute_id_floor(tree) = max(compute_max_id(tree), masque.dernier_id), utilise par trois actions ; add-page fait de meme avec dernier_id_page. Depuis #781 : sur un masque qui declare surcharge=oui, le plancher ne descend pas sous la plage de la surcharge (1000000 / 100000), definie une fois dans dhsf_modify.py (PLAGE_SURCHARGE) et reprise par surcharge_mask.py.",
+    "suggestion_du_retex": "Proposee par #268 puis par #781 : max(dernier_id, 1000000) quand surcharge=oui. Ecartee en #268 : le parser n'exposait pas surcharge=oui, la valeur aurait ete dupliquee, et respecter dernier_id suffit sur un masque sain (mesure sur un masque du standard : max_id_found=2623, dernier_id=2623). Suivie depuis #781 : un masque que l'ancien defaut a abime declare un compteur sous la plage, et suivre ce compteur y continuait l'allocation dans la plage du standard, en silence. L'action le signale (avertissements).",
+    "verifie_en_conditions_reelles": "masque a dernier_id=1000000 et id presents <= 26 : add-column alloue 1000001 (avant le correctif : 27) et met dernier_id a jour. Et avec #781, sur un masque du standard X.13 passe par surcharge_mask.py : add-column, add-field et add-groupbox allouaient 137, add-page ident_unique 8 ; apres correction, 1000001 et 100001.",
     "niveau": "mesure"
   },
   "grille_et_panels": {
@@ -206,15 +223,15 @@
       "3": 156,
       "4": 2
     },
-    "regle_du_retex_NON_VERIFIEE": "Le RETEX enonce que « le total des nb_lig des pages de panels doit correspondre a la hauteur de la grille ». Mesuree sous plusieurs formes (k=8 ou 8,5 ; avec ou sans marge de 12), elle plafonne a 23 % des 336 grilles a plus ou moins 4 unites. Les ecarts positifs importants -- jusqu'a 200 unites -- montrent que des pages sont BIEN PLUS HAUTES que leur panel : le panel est une fenetre, pas un contenant exact. La formule n'est donc pas ecrite, et aucun lint n'en decoule.",
-    "ce_qui_reste_vrai": "Son SYMPTOME : ajouter un panel dans une grille sans revoir les hauteurs ecrase les panels. Et attache_lgy=oui ne dispense pas de l'ajustement -- il gere le redimensionnement de fenetre a l'execution, pas la mise en place initiale.",
-    "signale_non_traite": "La regle DHSF05 du validate de ce skill utilise nb_lig * 14, la ou la mesure donne 8 dans le contexte des panels. Les deux ne parlent peut-etre pas de la meme chose (page pleine vs page en panel). Signale, NON touche : hors perimetre, et cela merite sa propre verification.",
+    "regle_du_retex_NON_VERIFIEE": "La regle « le total des nb_lig des pages de panels doit correspondre a la hauteur de la grille » (#187), mesuree sous plusieurs formes (k=8 ou 8,5 ; avec ou sans marge de 12), elle plafonne a 23 % des 336 grilles a plus ou moins 4 unites. Les ecarts positifs importants -- jusqu'a 200 unites -- montrent que des pages sont BIEN PLUS HAUTES que leur panel : le panel est une fenetre, pas un contenant exact. La formule n'est donc pas ecrite, et aucun lint n'en decoule.",
+    "ce_qui_reste_vrai": "attache_lgy=oui ne regle pas la repartition des hauteurs dans la grille : il gere le redimensionnement de fenetre a l'execution, pas la mise en place initiale.",
+    "dhsf05_et_panels": "DHSF05 (validate de ce skill) utilise nb_lig * 9 : mesure sur les objets que la regle juge dans les pages du standard X.13 (aucun ne depasse 9 x nb_lig, 6 460 l'atteignent exactement ; l'ancienne borne nb_lig * 14 - 30 laissait passer des depassements). Le rapport 8 ci-dessus porte sur autre chose : la hauteur d'un PANEL rapportee au nb_lig de la page qu'il affiche. Pour une page affichee en panel, la meme borne 9 s'applique faute de mesure separee -- NON verifie.",
     "niveau": "mesure"
   },
   "masquage_colonne": {
     "_page": "xmesetattribut-dynamique.md",
     "_issue": "#180",
-    "_note": "Mesure sur les sources livrees du pack : 4506 .dhsp, 811 .dhsi, 267 .dhsq, 2438 .dhsf -- 8022 fichiers. Plus une lecture de ddsys.dhsd (dictionnaire systeme) fournie par l'architecte.",
+    "_note": "Mesure sur les sources livrees du pack : 4506 .dhsp, 811 .dhsi, 267 .dhsq, 2438 .dhsf -- 8022 fichiers. Plus une lecture de ddsys.dhsd (dictionnaire systeme).",
     "date": "2026-08-30",
     "deux_contextes": {
       "zoomentetetableau_programmes": 718,
@@ -235,14 +252,14 @@
         "Harmony.*": 4
       },
       "troisieme_argument_litteral": 108,
-      "correction_du_retex": "Le RETEX ecrit XmeListGetId(\"NomDuTableau\") -- UN argument, et le nom en premiere position. La mesure dit quatre arguments, le nom en TROISIEME, et une cle de masque en premier. Suivre le RETEX a la lettre donne une erreur de nombre de parametres."
+      "correction_du_retex": "La forme XmeListGetId(\"NomDuTableau\") -- UN argument, et le nom en premiere position -- est fausse. La mesure dit quatre arguments, le nom en TROISIEME, et une cle de masque en premier. La forme a un argument donne une erreur de nombre de parametres."
     },
     "numero_de_colonne": {
       "appels_get_et_set": 103,
       "second_argument_litteral": 38,
       "second_argument_variable": 65,
       "second_argument_nom": 0,
-      "confirme_le_retex": "Le 2e argument est TOUJOURS un numero, jamais un nom : la remarque du RETEX sur l'ordinal Xwin est confirmee, et aucune fonction de correspondance nom -> numero n'existe."
+      "confirme_le_retex": "Le 2e argument est TOUJOURS un numero, jamais un nom : c'est l'ordinal Xwin. Le numero s'obtient par le nom de la donnee avec XmeListGetColumnNumberByName (documentation Ywpf) ; il vaut 0 si la colonne est absente ou cachee par XmeSetAttribut."
     },
     "columninfo": {
       "source": "ddsys.dhsd, dictionnaire systeme",
@@ -259,7 +276,112 @@
       },
       "affichage_employe_par_le_standard": 0
     },
-    "non_verifie": "Les VALEURS AFFCOL_NON et AFFCOL_JAMAIS nommees par le RETEX : zero occurrence sur les 8022 sources livrees ET dans le repertoire systeme. Vraisemblablement declarees dans un module compile non livre -- meme situation que SQL_RESULTOK au. Le CHAMP Affichage, lui, est verifie. Et la difference entre Affichage et Visibilite n'est pas etablie.",
+    "non_verifie": "Les VALEURS a affecter au champ Affichage : le standard ne l'emploie jamais (affichage_employe_par_le_standard = 0 sur les 8022 sources livrees). Le CHAMP Affichage, lui, est verifie. Et la difference entre Affichage et Visibilite n'est pas etablie.",
     "niveau": "mesure"
+  },
+  "harmony_retour_traitement_avant": {
+    "_issue": "#580",
+    "page": "composant-champ.md, section [traitements]",
+    "date_mesure": "2026-10-15",
+    "sources_lues": "7790 fichiers .dhsp, .dhsf et .dhsi du pack X.13",
+    "affectations_xmenext_traitement_avant": 6013,
+    "dans_un_traitement_apres": 5047,
+    "repartition_bloc_le_plus_interne": {
+      "if": 4901,
+      "switch": 144,
+      "aucun": 2
+    },
+    "_note_aucun": "Les 2 affectations hors bloc suivent une garde (if ... preturn) ou un else mal apparie par la lecture ligne a ligne : conditionnelles de fait, lues une a une.",
+    "semantique_source": "Documentation Ywpf, page Points de reprise dans la saisie du masque : XMENEXT_TRAITEMENT_AVANT (=2) reprend la MEME donnee au test du traitement Avant ; XMENEXT_DEFAUT (=0) est la valeur par defaut.",
+    "non_verifie": "Le comportement a l'execution n'est pas rejoue ici : ce qui en est ecrit vient de la documentation (semantique_source).",
+    "niveau": "mesure"
+  },
+  "composants_a_choix_et_bouton": {
+    "_pages": [
+      "composant-groupe-radio.md",
+      "composant-case-a-cocher.md",
+      "composant-multi-choix.md",
+      "composant-bouton-graphique.md"
+    ],
+    "source": "masques .dhsf d'un pack standard X.13",
+    "date_mesure": "2026-10-14",
+    "corpus": {
+      "pack": "X.13 sp223c",
+      "fichiers_dhsf": 2443,
+      "_note": "Pack plus recent que celui des blocs dates du 2026-08-30 (X.13 p223a, 2438 masques). D'ou 6866 case_a_cocher ici contre 6854 dans param_case et widgets_de_page : les deux chiffres sont justes, chacun pour son pack."
+    },
+    "grammaire": "Relevee dans l'editeur xwin 7.0 par l'auteur des fiches, une propriete a la fois ; non reverifiee ici. Les ORDRES de sous-blocs et d'attributs annonces par les fiches ont ete confrontes au corpus, paire par paire : aucun contre-exemple, sauf la position de wpolice dans [param_bouton], corrigee.",
+    "groupe_radio": {
+      "blocs": 1724,
+      "radio_bouton": 5096,
+      "masques_porteurs": 704,
+      "aide_page_pct": 44,
+      "touches_pct": 87,
+      "traitements_pct": 74,
+      "microbol_click_8002": 1046,
+      "diva_apres": 528,
+      "radio_noms": 889,
+      "radio_info_bulle": 867,
+      "radio_sans_valeur": 6,
+      "niveau": "mesure"
+    },
+    "case_a_cocher": {
+      "blocs": 6866,
+      "masques_porteurs": 1193,
+      "valeur_2_1": 6624,
+      "valeur_2_1_pct": 96.5,
+      "info_bulle": 443,
+      "info_bulle_en_dernier": 443,
+      "microbol_click_8002": 3295,
+      "reaffichage": 3,
+      "niveau": "mesure"
+    },
+    "multi_choix": {
+      "blocs": 5966,
+      "masques_porteurs": 1218,
+      "obligatoire_non": 725,
+      "obligatoire_oui": 0,
+      "code_choix_vide": 0,
+      "esp_si_zero": 5455,
+      "microbol_click_8002": 2227,
+      "wstyle_pct": {
+        "CHAMP_SAISI": 47,
+        "CHAMP_NON_SAISI": 28,
+        "CHAMP_AFF": 12,
+        "ETAT": 5,
+        "STD": 3
+      },
+      "correction": "La fiche recue disait \"STD le reste\" : STD ne pese que 3 %, derriere ETAT (5 %).",
+      "niveau": "mesure"
+    },
+    "bouton_graphique": {
+      "blocs": 2312,
+      "masques_porteurs": 570,
+      "ecrans_de_caisse": {
+        "pvee001": 253,
+        "pveeold001": 248
+      },
+      "profils_de_traitement": {
+        "chaine_seule": 1249,
+        "warret_residuel_et_chaine": 346,
+        "arret": 586,
+        "arret_et_chaine_residuelle": 115,
+        "procedure": 11,
+        "autres": 5
+      },
+      "wtrait_chaine_porteurs": 1713,
+      "wid_ressource_egal_wnom": [
+        479,
+        480
+      ],
+      "wpolice_avant": {
+        "wdans_ordre": 10,
+        "wlocal": 18
+      },
+      "wpolice_avec_wfic1_ou_wid_ressource": 0,
+      "wfonte": 0,
+      "correction": "La fiche recue annoncait 1849 boutons dans 566 masques (2414 .dhsf scannes) et les frequences qui en decoulent. Ces chiffres ne se retrouvent sur aucun des quatre packs X.13 presents (2050 a 2312 boutons) : remplaces par la mesure. Sa position de wpolice (apres wlocal) est contredite par le corpus (avant wdans_ordre et wlocal, aucun contre-exemple).",
+      "niveau": "mesure"
+    }
   }
 }

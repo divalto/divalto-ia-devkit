@@ -9,7 +9,7 @@
 - Bloc `[BASEU]` requis
 - Bloc `[INDEXL]` final
 - Convention de nommage `index_<descriptif>`
-- Variantes position 7 -- 3 types d'index
+- Position 7 -- type d'index
 - Filtered indexes Divalto
 - Workflow complet
 - Anti-patterns
@@ -22,7 +22,7 @@ Apres avoir ajoute des champs custom via le pattern de surcharge `.dhsd` (cf. [d
 
 Cas typiques :
 
-- Index simple sur un champ custom (`Dos + miRajoutFl`)
+- Index simple sur un champ custom (`Dos + ZzRajoutFl`)
 - Index filtre sur les records ou `Ce<N>` calcule par mchk vaut une valeur particuliere
 - Index multi-champs custom + champs standard
 
@@ -42,18 +42,18 @@ Avant de surcharger un index :
 
 ## Structure d'un index custom en surcharge
 
-Un index custom se declare via un bloc `[INDEX]` dans le `<dict>u.dhsd`, **apres** les blocs `[CHAMPR]/[TABLEU]/[BASEU]`. Exemple minimal (index simple sur `Dos + miRajoutFl` de la table `ART`) :
+Un index custom se declare via un bloc `[INDEX]` dans le `<dict>u.dhsd`, **apres** les blocs `[CHAMPR]/[TABLEU]/[BASEU]`. Exemple minimal (index simple sur `Dos + ZzRajoutFl` de la table `ART`) :
 
 ```ini
 [INDEX]
 Version=1,20260512143000,USER,20260512143000,USER
-Nom=index_miRajout,Index sur miRajoutFl,1
+Nom=index_ZzRajout,Index sur ZzRajoutFl,1
 DateM=<FILETIME courant>
 CLE=GtfAt, ,Ce1,2,1,n,1,n             ; espace en position 2 + Alias= ci-dessous
-Alias=miRajout                         ; nom logique de l'index
+Alias=ZzRajout                         ; nom logique de l'index
 [CHAMPS]
 Nom=Dos,1,0,
-Nom=miRajoutFl,9,0,                    ; offset 9 = 1 + taille(Dos=8)
+Nom=ZzRajoutFl,9,0,                    ; offset 9 = 1 + taille(Dos=8)
 [/CHAMPS]
 [/INDEX]
 ```
@@ -62,7 +62,7 @@ Puis a la fin du fichier, le bloc global `[INDEXL]` :
 
 ```ini
 [INDEXL]
-Nom=GtfAt,ART,index_miRajout,0
+Nom=GtfAt,ART,index_ZzRajout,0
 [/INDEXL]
 ```
 
@@ -75,16 +75,18 @@ La position 2 de la ligne `CLE=` (= "Lettre" de l'index) accepte **deux formes**
 | Forme | Quand | Exemple |
 |-------|-------|---------|
 | Lettre A-Z / a-z | Index standard historique nomme `Index_<Lettre>` | `CLE=GtfAt,A,Ce1,2,1,n,1,n` (Index_A "Par reference") |
-| Espace (caractere `0x20`) | Index custom nomme via `Alias=` | `CLE=GtfAt, ,Ce1,2,1,n,1,n` + `Alias=miRajout` |
+| Espace (caractere `0x20`) | Index custom nomme via `Alias=` | `CLE=GtfAt, ,Ce1,2,1,n,1,n` + `Alias=ZzRajout` |
 
 Quand position 2 est un espace, la **ligne suivante** doit etre `Alias=<NomLogique>` :
 
 ```ini
 CLE=GtfAt, ,Ce1,2,1,n,1,n
-Alias=miRajout
+Alias=ZzRajout
 ```
 
-C'est cet `Alias=` qui figure ensuite dans `[INDEXL]` (cf. ci-dessous).
+L'`Alias=` porte le **nom de cle** de l'index ; `[INDEXL]` cite son **nom** (`Nom=` du bloc, qui est
+aussi le nom de l'index SQL) -- au standard X.13, 183 index nommes, l'alias seul n'est cite dans
+`[INDEXL]` par aucun (exemple : `AloGrp1_libelle` dans `gtfdd.dhsd`, nom et alias identiques).
 
 > Cette convention `<espace>` + `Alias=` n'est pas documentee dans la zone 4 standard (`dhsd-5-zones.md`). Le format de `CLE=` reste identique au standard sur les autres positions (cf. [dhsd-5-zones.md zone 4](dhsd-5-zones.md)).
 
@@ -120,12 +122,12 @@ A la fin du `<dict>u.dhsd`, un bloc `[INDEXL]/[/INDEXL]` global contient **une l
 
 ```ini
 [INDEXL]
-Nom=GtfAt,ART,index_miRajout,0
-Nom=GtfAt,ART,index_miRajoutFl_ean,0
+Nom=GtfAt,ART,index_ZzRajout,0
+Nom=GtfAt,ART,index_ZzRajoutFl_ean,0
 [/INDEXL]
 ```
 
-Format `Nom=<NomBase>,<NomTable>,<NomIndex>,<flag>` (4 valeurs, dernier toujours `0`).
+Format `Nom=<NomBase>,<NomTable>,<NomIndex>,<flag>` (4 valeurs ; dernier a `0` dans 2 994 lignes sur 2 996 au standard). `<NomIndex>` est le `Nom=` du bloc `[INDEX]`, pas son alias.
 
 Le standard a son propre `[INDEXL]` global qui mappe tous ses index ; la surcharge a son `[INDEXL]` qui contient **uniquement les nouveaux index custom**. Le merge concatene les deux a la compilation.
 
@@ -137,23 +139,26 @@ Le standard utilise `Index_<Lettre>` (PascalCase + 1 caractere alphanumerique) -
 
 Les index custom de surcharge utilisent une convention differente : `index_<NomDescriptif>` (snake_case minuscule, descriptif libre). Exemples observes :
 
-- `index_miRajout` -- index sur le champ ajoute miRajoutFl
-- `index_miRajoutFl_ean` -- index filtre sur les records ayant un EAN
+- `index_ZzRajout` -- index sur le champ ajoute ZzRajoutFl
+- `index_ZzRajoutFl_ean` -- index filtre sur les records ayant un EAN
 - `index_<entite>_<critere>` -- generaliser au cas par cas
 
 > Convention non documentee dans la zone 4 standard. Cette convention `index_<descriptif>` minuscule permet une distinction immediate visuelle entre index standard et index de surcharge.
 
 ---
 
-## Variantes position 7 -- 3 types d'index
+## Position 7 -- type d'index
 
-La position 7 de `CLE=` indique le **type d'index**. Trois valeurs observees dans le standard sur table ART (base GtfAt) :
+La position 7 de `CLE=` indique le **type d'index SQL**. Il se deduit de la composition de la cle --
+combien de tables la lettre sert, identifiant dans la cle ou non, condition -- jamais du nommage.
+Les cinq types et leurs definitions : [dhsd-5-zones.md](dhsd-5-zones.md), zone 4. Les trois qu'on
+rencontre sur la table ART (base GtfAt) :
 
-| Type | Position 7 | Particularite `[CHAMPS]` | Cas d'usage |
-|------|------------|--------------------------|-------------|
-| **Principal** | `1` | Champs metier (pas de Ce1) | Index principal de la table, pas de filtre, 1 par table |
-| **Conditionnel / filtre** | `4` | Champs metier (pas de Ce1) | **1 seule table SQL**, filtre via Ce<N> -> SQL filtered index |
-| **Avec identifiant** | `5` | **Ce1 PRESENT dans la cle** (ex: offset 9) | Plusieurs tables SQL partagent l'index, Ce1 discrimine le type |
+| Type | Position 7 | Cas d'usage |
+|------|------------|-------------|
+| **Normal** | `1` | La lettre (ou le nom) sert une seule table ; une condition d'egalite sur un sous-ensemble passe en majeur de l'index SQL. Une table en porte souvent plusieurs (425 tables en ont au moins deux au standard) |
+| **Conditionnel** | `4` | Une seule table, condition qui retient un sous-ensemble (table intermediaire SQL) ; obligatoire si l'operateur n'est pas l'egalite |
+| **Avec identifiant** | `5` | La meme lettre sert **plusieurs tables**, l'identifiant (Ce1) est dans la cle |
 
 ### Exemples standard (table ART, base GtfAt)
 
@@ -167,16 +172,16 @@ La position 7 de `CLE=` indique le **type d'index**. Trois valeurs observees dan
 
 | Cas | Position 7 | `[CHAMPS]` doit contenir Ce1 ? |
 |-----|------------|---------------------------------|
-| Index simple sur 1 table | `4` | Non |
-| Index filtre via colonne Ce<N> calculee mchk | `4` | Non |
+| Index simple sur 1 table | `1` | Non |
+| Index filtre sur un petit sous-ensemble via colonne Ce<N> calculee mchk | `4` | Non |
 | Index partage entre plusieurs tables (rare en surcharge) | `5` | Oui (Ce1 a un offset dans la cle) |
 
 **Erreur classique** : copier `5` par analogie avec un `Index_L_<X>` du standard sans verifier que cet index est partage entre plusieurs tables. Verifier **systematiquement** le contenu `[CHAMPS]` de l'index standard de reference :
 
 - `[CHAMPS]` contient `Nom=Ce1,...` -> standard de type "avec identifiant" (5), partage entre tables
-- `[CHAMPS]` ne contient pas Ce1 -> standard de type "conditionnel" (4) ou "principal" (1)
+- `[CHAMPS]` ne contient pas Ce1 -> standard de type "conditionnel" (4) ou "normal" (1)
 
-Pour un index custom **uniquement sur la table cible** (cas courant en surcharge), le type correct est **`4` conditionnel**, pas `5`.
+Pour un index custom **uniquement sur la table cible** (cas courant en surcharge), le type est **`1` normal** -- `4` seulement s'il ne doit porter que sur un petit sous-ensemble de la table -- et jamais `5`.
 
 ---
 
@@ -245,7 +250,7 @@ Surcharge d'un index custom -- sequence canonique :
 2. **Declarer `[BASEU]`** pour la base cible (avec metadonnees recopiees du standard)
 3. **Declarer `[INDEX]`** avec `CLE=<base>, ,<discriminant>,2,<valeur>,n,<type>,n` + `Alias=<nom>`
 4. **Renseigner `[CHAMPS]`** avec les colonnes a indexer, offsets cumules
-5. **Ajouter la ligne dans `[INDEXL]`** : `Nom=<base>,<table>,<alias>,0`
+5. **Ajouter la ligne dans `[INDEXL]`** : `Nom=<base>,<table>,<nom de l'index>,0` (le `Nom=` du bloc, pas l'alias)
 6. **Buildall + synchroauto** -- verifier que l'index apparait en SQL Server
 7. **Verifier l'index en SQL** : `SELECT name, has_filter, filter_definition FROM sys.indexes WHERE name = '<NomIndex>'`
 
@@ -262,7 +267,7 @@ Les 6 ecarts classiques (premiere tentative de surcharge d'index, erreurs struct
 | 1 | Plusieurs `[CHAMPR]` au lieu d'un seul global | Le 2eme `[CHAMPR]` est ignore, colonnes custom non creees | Un seul `[CHAMPR]/[/CHAMPR]` avec plusieurs `nom=U<X>` a l'interieur |
 | 2 | `[BASEU]` manquant | Index orphelin, jamais cree en base | Ajouter `[BASEU]` avec metadonnees recopiees du standard |
 | 3 | Position 2 de `CLE=` = lettre arbitraire (ex `z`) | xwin7 accepte mais index conflictuel | Utiliser un espace + ligne `Alias=<nom>` |
-| 4 | `Alias=<nom>` manquant apres `CLE=<base>, ,...` | Pas de nom logique pour `[INDEXL]` | Ajouter `Alias=<NomIndex>` immediatement apres `CLE=` |
+| 4 | `Alias=<nom>` manquant apres `CLE=<base>, ,...` | Index sans lettre ni nom de cle | Ajouter `Alias=<NomCle>` immediatement apres `CLE=` |
 | 5 | `[INDEXL]` final manquant | Index non mappe vers la base | Ajouter `[INDEXL]/[/INDEXL]` global avec une ligne par index custom |
 | 6 | Nommage `Index_<Lettre>` au lieu de `index_<descriptif>` | Conflit avec un index standard | Utiliser la convention `index_<descriptif>` (snake_case) |
 

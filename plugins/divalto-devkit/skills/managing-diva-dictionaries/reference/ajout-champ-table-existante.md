@@ -26,7 +26,7 @@ Mesure sur un dictionnaire specifique reel de **359 blocs `[CHAMP]`** :
 | `Nature=` | **359 / 359** | obligatoire |
 | `Flags=` | **359 / 359** | obligatoire |
 | `DateM=` | 124 / 359 | **facultatif** |
-| `NomOdbc=` | 47 / 359 | **facultatif** (utile si le nom SQL differe du nom DIVA) |
+| `NomOdbc=` | 47 / 359 | **facultatif** (nom pour les requetes ODBC ; la colonne SQL porte le `Nom=`) |
 
 ```ini
 [CHAMP]
@@ -67,13 +67,13 @@ Apres modification, valider : `DICT01` (chevauchement) et `DICT02` (trou) sont l
 attrapent un recalcul casse.
 
 ```
-py .claude/skills/managing-diva-dictionaries/scripts/validate_dhsd.py \
+py managing-diva-dictionaries/scripts/validate_dhsd.py \
     --path "chemin/dictionnaire.dhsd" --table MaTable
 ```
 
 > **Ne jamais editer un `.dhsd` avec un script maison.** Python en mode texte convertit les
-> CRLF en LF **a la lecture**, et la reecriture produit un fichier LF pur -- corruption
-> silencieuse que `DICT06` detecte apres coup. Passer par les scripts de ce skill ou par le
+> CRLF en LF **a la lecture** ; selon les reglages d'ecriture, le fichier ressort alors en LF
+> -- corruption silencieuse que `DICT06` detecte apres coup. Passer par les scripts de ce skill ou par le
 > skill [`writing-diva-files`](../../writing-diva-files/SKILL.md). Detail des pieges :
 > `writing-diva-files/reference/safe-methods.md`.
 
@@ -96,8 +96,8 @@ figure-t-il dans le `[TABLES]` d'un bloc `[BASE]` du dictionnaire ?
 Ce n'est pas un cas marginal : sur un dictionnaire specifique reel de 103 tables,
 **26 (25 %) ne sont rattachees a aucune base**.
 
-> **`NomOdbc` n'est PAS le critere.** Il ne dit que le nom SQL a utiliser si le nom DIVA ne
-> convient pas, il est facultatif (47 champs sur 359 mesures) et son absence ne signifie pas
+> **`NomOdbc` n'est PAS le critere.** Il ne donne que le nom des requetes ODBC (la colonne SQL
+> porte le `Nom=`), il est facultatif (47 champs sur 359 mesures) et son absence ne signifie pas
 > qu'une table n'est pas persistee. Seul le rattachement a une `[BASE]` tranche.
 
 Pour la synchronisation elle-meme, suivre le skill

@@ -27,8 +27,8 @@ Il contient le mapping des 46 champs de la table M4 (1000 octets).
 Validation :
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/validate_structure.py \
-    --path ".claude/skills/writing-isam-files/scripts/structures/structure_a5f_m4.json"
+py writing-isam-files/scripts/validate_structure.py \
+    --path "writing-isam-files/scripts/structures/structure_a5f_m4.json"
 ```
 
 ---
@@ -135,9 +135,9 @@ Certains domaines ont des plages secondaires. Elles ne sont pas couvertes ici : 
 ### Commande
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data_zoom_maentite.json" \
-    --structure-dir ".claude/skills/writing-isam-files/scripts/structures"
+    --structure-dir "writing-isam-files/scripts/structures"
 ```
 
 ### Sortie attendue
@@ -188,14 +188,14 @@ Structure pre-construite : `scripts/structures/structure_xmenuf_m2.json` (table 
 - **Ordre** : **cadre a droite** avec espaces (l'index ISAM trie octet par octet)
 - **Enchain** : prefixe `0` sur 5 chars (ex : `09490`, pas `9490`)
 - **ChoixActif / ChoixVisible** : `"2"` = oui (pas `"1"`)
-- **EnrNo** : numero unique >= 100000 pour la surcharge
+- **EnrNo** : numero unique, a prendre libre avec `allocating-menu-enrno` (plage `custom`, a partir de 100000 : aucun EnrNo du standard X.13 ne l'atteint)
 
 ### Commande
 
 ```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file "data_menu_maentite.json" \
-    --structure-dir ".claude/skills/writing-isam-files/scripts/structures"
+    --structure-dir "writing-isam-files/scripts/structures"
 ```
 
 Reference complete des champs (TypeChain, regroupements, index) : skill `creating-diva-entity`, page `reference/isam-fields.md`.

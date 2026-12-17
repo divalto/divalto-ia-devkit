@@ -103,9 +103,17 @@ def _ref_inline(claim: dict[str, Any], audience: str) -> str:
         return ""
     s = sources[0]
     path = s.get("path") or ""
+    if s.get("nature"):
+        # Constat sans fichier source : `path` porte sa provenance en clair, pas un chemin.
+        return f" _(source : {s['nature']}, {path})_" if path else f" _(source : {s['nature']})_"
     basename = Path(path).name if path else ""
     line = s.get("line")
-    status = (s.get("status") or "").replace("_", " ")
+    # Le statut interne `CONFIRME_X13` s'affiche `CONFIRME` : la version lue est dite une fois,
+    # dans la couche strategique -- un projet X.7 lisait « CONFIRME X13 » sur chaque source (#961).
+    status = (s.get("status") or "").replace("_X13", "").replace("_", " ")
+    if status == "X.12":
+        # Code historique du statut « vu dans le graphe », quelle que soit la version interrogee.
+        status = "graphe"
     enclosing = s.get("enclosing")
     parts: list[str] = []
     if basename:
@@ -206,7 +214,7 @@ def _cli() -> int:
     args = ap.parse_args()
 
     facts_path = Path(args.facts)
-    facts = json.loads(facts_path.read_text(encoding="utf-8"))
+    facts = json.loads(facts_path.read_text(encoding="utf-8-sig"))    # BOM d'un facts.json edite
 
     rendered = _render(facts, audience=args.audience)
 
@@ -217,6 +225,24 @@ def _cli() -> int:
         print("ERREUR : livrable non conforme (violations detectees) :", file=sys.stderr)
         for v in violations:
             print(f"  - {v}", file=sys.stderr)
+        # Le livrable n'est pas ecrit : un numero de ligne du rendu ne se retrouve nulle
+        # part. Rattacher chaque violation au claim du facts.json dont le texte la porte --
+        # c'est ce texte que le developpeur a edite au CP5a, et c'est lui qu'il corrige (#963).
+        # Seuls les claims RENDUS sont candidats : un claim d'un type exclu par la selection
+        # n'apparait pas dans le livrable, le nommer enverrait corriger le mauvais texte.
+        ctx = _prepare_context(facts, audience=args.audience)
+        rendus = {id(c) for c in ctx["claims"] + ctx["full_sources"]}
+        fautifs = [(c.get("id", "?"), v.split(" : ", 1)[-1])
+                   for c in facts.get("claims", []) if isinstance(c, dict) and id(c) in rendus
+                   for v in validate_livrable(str(c.get("claim") or ""), audience=args.audience)]
+        if fautifs:
+            print("Claims du facts.json a corriger (champ \"claim\") :", file=sys.stderr)
+            for cid, v in fautifs:
+                print(f"  - claim {cid} : {v}", file=sys.stderr)
+        else:
+            print("Aucun texte de claim ne porte ces violations : elles viennent d'un autre "
+                  "champ du facts.json (verdict, request, noeuds d'une chaine) ou d'un template.",
+                  file=sys.stderr)
         print("Corriger les templates Jinja2 ou le facts.json amont.", file=sys.stderr)
         return 4
 

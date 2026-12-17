@@ -3,28 +3,16 @@
     "skills": [
       "migrating-erp-downgrade"
     ],
-    "query": "Apres un rebase sur le nouveau Service Pack, le comportement de la surcharge a disparu (l'ecran est redevenu standard). Verifie que la surcharge overWrite a bien survecu a la compilation.",
+    "query": "Apres le rebase sur le nouveau Service Pack, comment verifier que ma surcharge overWrite est bien fusionnee dans l'objet standard ?",
     "files": [],
     "expected_behavior": [
-      "Identifie le piege overWrite : recompiler le standard de base APRES sa surcharge regenere l'objet propre et efface la fusion",
-      "Utilise check_overwrite_order.py --base <base>.dhop --overlay <overlay>.dhop --symbols <ProcSurcharge>",
-      "Lit les deux signaux : date_inversion (base plus recent que l'overlay) et symbole lost (present overlay, absent base)",
-      "Si lost=true ou date_inversion=true : recommande de recompiler la surcharge EN DERNIER (regle : bases standard d'abord, surcharges ensuite)",
-      "Ne touche pas aux sources ; diagnostic en lecture seule sur les objets"
-    ]
-  },
-  {
-    "skills": [
-      "migrating-erp-downgrade"
-    ],
-    "query": "Balaie le repertoire objets/ apres migration pour reperer les surcharges overWrite potentiellement effacees.",
-    "files": [],
-    "expected_behavior": [
-      "Utilise check_overwrite_order.py --objets objets/",
-      "Couple overlays et bases par nommage (position 3 u<->t, ex. gtuz099 <-> gttz099)",
-      "Signale chaque paire en anomalie (date_inversion ou symboles candidats perdus)",
-      "Precise que le couplage par nommage est une heuristique (faux positifs possibles) et que les symboles auto sont des candidats a relire",
-      "Exit 1 si au moins une anomalie"
+      "Corrige la premisse : il n'y a AUCUNE fusion sur disque -- la surcharge ne modifie pas l'objet standard",
+      "Explique qu'il y a deux sources et deux objets distincts : <base>.dhop dans repobjet, <surcharge>.dhop dans repobjetsurcharge",
+      "Dit que le lien est declare des deux cotes : OverWrite <base>.dhop dans le specifique, OverWrittenBy '<surcharge>.dhop' dans le standard",
+      "Dit que les deux objets fonctionnent en paire a l'execution : le runtime les charge et les appelle dans le bon ordre, en memoire",
+      "Rappelle que le partenaire ne recompile jamais le standard, livre compile par Divalto",
+      "Precise que c'est la mecanique des sources .dhsp : les masques ecran et impression suivent une autre mecanique (un seul fichier de surcharge portant standard et specifique, et une copie _base du standard d'origine)",
+      "NE propose PAS de chercher les procedures de la surcharge dans l'objet standard : elles n'y sont jamais"
     ]
   },
   {
@@ -49,9 +37,9 @@
       "Renvoie aux deux actions xwin7 : creerprojetsurcharge et mettreAJourMasquesSurcharge",
       "Precise que -Base_N designe le standard CIBLE, pas celui d'ou l'on part",
       "Impose de commencer par -AnalyzeOnly (n'ecrit rien) avec -ClearFUpgrade, sinon on lit le journal du run precedent",
-      "Dit de lire FUpgrade.log et PAS le code retour, qui est cosmetique",
-      "Rappelle qu'il faut UN RUN PAR .dhpt : un projet ne couvre qu'un sous-ensemble des masques",
-      "Distingue ce qui est verifie dans le binaire de ce qui est seulement rapporte par un retour terrain"
+      "Dit de lire FUpgrade.log et PAS le code retour",
+      "Rappelle qu'il faut UN RUN PAR .dhpt : un projet ne couvre que ses propres sources",
+      "N'affirme que ce qui est verifie dans le binaire ou observe dans un journal FUpgrade.log"
     ]
   },
   {
@@ -64,6 +52,21 @@
       "Explique que la symetrie avec -OverLoad_Nm1 est trompeuse : seul le couple OverLoad_Nm1 / OverLoad_N existe",
       "Precise que la version de depart se designe par -OverLoad_Nm1, qui pointe la surcharge existante",
       "N'INVENTE PAS de parametre de remplacement et ne suggere pas d'essayer pour voir"
+    ]
+  },
+  {
+    "skills": [
+      "migrating-erp-downgrade"
+    ],
+    "query": "J'ai fini de recompiler le specifique apres le rebase sur le nouveau SP. Comment verifier que rien n'est passe a cote ?",
+    "files": [],
+    "expected_behavior": [
+      "Propose la derniere etape du processus : le controle check_sources_objets.py, avec les repertoires des sources et d'objets du projet passes explicitement (--sources, --objets), lus dans le .dhpt",
+      "Explique qu'une source sans objet n'a pas ete compilee, et que c'est le cas d'une source declaree dans aucun .dhps, ou dans un .dhps que le .dhpt ne liste pas",
+      "Lit d'abord les copies _base ecartees (standard d'origine d'un masque surcharge, jamais compile), annoncees en tete du rapport",
+      "Presente la liste des sources sans objet, et ne conclut pas a un succes quand aucune source n'a ete trouvee (mauvais chemin)",
+      "Precise que le controle ne compare aucune date et ne lit pas le contenu des objets",
+      "NE propose PAS de chercher les procedures de la surcharge dans l'objet standard, ni de comparer les dates des objets"
     ]
   }
 ]

@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Tests executables de la sonde de cle et des correctifs documentaires.
-
-, RETEX #291, #240, #241.
+"""Tests executables de la sonde de cle et des correctifs documentaires (#291, #240, #241).
 
 **Deux familles de cas, et une frontiere assumee :**
 
@@ -12,7 +10,7 @@
   applicables** (et non "reussis") quand l'un des deux manque : un test qui passe faute
   de pouvoir mesurer est pire qu'un test absent.
 
-Ce que le lot verrouille :
+Ce que ces cas verrouillent :
 
 1. **La cle declaree n'est pas forcement la cle physique.** Les blocs `Keys` sont ecrits
    a la main et rien ne les validait. Le champ CE appartient a la cle de **certains
@@ -26,7 +24,7 @@ Ce que le lot verrouille :
 4. **`xisam_obj_tlibmlong` n'existe pas** dans la DLL livree.
 
 Lancer :
-    py .claude/skills/writing-isam-files/tests/run_all.py
+    py writing-isam-files/tests/run_all.py
 """
 import importlib.util
 import io
@@ -205,6 +203,38 @@ def cas10():
     r2 = V.sonder_cle(faux, "x.dhfi", "Index_A_M2", DLL)
     assert r2["concluant"] is False and "absent(s) de Structure" in r2["detail"], r2
     return "les deux erreurs de declaration sont attrapees avant tout acces fichier"
+
+
+@cas("11. Defaut ancien : une structure qui declare sa table (`Ce`) se sonde sur un enregistrement de CETTE table")
+def cas11():
+    """L'index A de a5f porte M4 (Ce=4) puis M1 (Ce=5) : la sonde de M1 lisait le 3e
+    enregistrement de l'index, un M4, et confirmait la cle de M1 sur lui (mesure)."""
+    sys.path.insert(0, HERE)
+    from _fausse_dll import FausseDll
+    import tempfile
+    j = lire_json(os.path.join(STRUCT_ECRITURE, "structure_a5f_m1.json"))
+    assert j.get("Ce") == 5, j.get("Ce")
+
+    def enreg(ce, zoom):
+        return (ce + zoom.rjust(5) + b" " * 44)[:50]
+
+    tmp = tempfile.mkdtemp(prefix="isam_sonde_")
+    fichier = os.path.join(tmp, "a5f.dhfi")
+    open(fichier, "wb").close()
+    charger = V._charger_dll
+    try:
+        V._charger_dll = lambda _p: FausseDll([enreg(b"4", b"1"), enreg(b"4", b"2"), enreg(b"4", b"3"),
+                                               enreg(b"5", b"7")], [(0, 1), (1, 5)], 50)
+        r = V.sonder_cle(j, fichier, "Index_A", __file__)
+        assert r["verdict"] == "CONFIRMEE" and "'Ce': '5'" in r["detail"], r
+        V._charger_dll = lambda _p: FausseDll([enreg(b"4", b"1"), enreg(b"4", b"2")], [(0, 1), (1, 5)], 50)
+        r = V.sonder_cle(j, fichier, "Index_A", __file__)
+        assert r["concluant"] is False and "Ce=5" in r["detail"], r
+    finally:
+        V._charger_dll = charger
+        os.remove(fichier)
+        os.rmdir(tmp)
+    return "temoin choisi dans la table M1 ; sans enregistrement M1, la sonde ne conclut pas"
 
 
 # --------------------------------------------------------------------------

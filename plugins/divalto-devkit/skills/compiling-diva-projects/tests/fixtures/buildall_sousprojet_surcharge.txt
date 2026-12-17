@@ -1,0 +1,18 @@
+[TOTAL_ERRORS]0
+[INFO]---------------Compilation. Reconstruction de tout le sous-projet monsousprojet.dhps du projet c:/specifs/monworkspace/projets/monprojet.dhpt (29/09/2026 14:21:35). Profil courant : monprofil---------------
+[INFO]Construction du plan de compilation
+[INFO]Création/Effacement des objets
+[INFO]Calcul de la liste de compilation des sources
+[INFO]Création/Effacement des objets
+[INFO]Compilations des sources
+[INFO]/specifs/monworkspace/sources/masource4.dhsp sera automatiquement recompilé
+[INFO]</specifs/monworkspace/sources/masource1.dhsp>  version : 2023-410a
+[INFO]</specifs/monworkspace/sources/masource2.dhsp>  version : 7.1a-203c
+[INFO]</specifs/monworkspace/sources/masource3.dhsp>  version : 2023-410a
+[INFO]</specifs/monworkspace/sources/monmasqueu.dhsi>  version : 2016-400
+[INFO]</specifs/monworkspace/sources/masource4.dhsp>  version : 6.1-101a
+[INFO]Vérification des fonctions
+[INFO]Mise à jour des includes
+[INFO]
+========== Erreur(s)=0   Warning(s)=0   Diva=4   Masques=1   Dictionnaires=0   Sql=0 ==========
+Durée=0:0:4

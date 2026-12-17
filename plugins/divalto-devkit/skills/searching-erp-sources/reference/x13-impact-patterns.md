@@ -11,7 +11,7 @@
 ---
 
 
-Regex de reference pour detecter l'impact (callers, dependances) dans les sources DIVA X.13.
+Regex de reference pour detecter l'impact (callers, dependances) dans les sources DIVA (motifs releves sur le standard X.13).
 
 ## Limitation de l'analyse statique DIVA
 
@@ -57,17 +57,22 @@ Exemples (plus risque de faux positifs) :
 - `FamRgltRtl.Orderby.Par_Code()`
 - `MZ.Dos.Init()`
 
-Le script `verify_x13.py` combine les patterns `Call` + `Execute` + appel fonction `X(`:
+Le script `verify_x13.py` cherche les appelants sous trois formes, et dit laquelle dans la cle
+`forme` de chaque appelant :
 
-```python
-call_pat = re.compile(
-    rf'\b(?:Call|Execute)\s+[\'"]?{re.escape(fn_name)}[\'"]?|'
-    rf'\b{re.escape(fn_name)}\s*\(',
-    re.IGNORECASE,
-)
-```
+| Ce qui est cherche | `forme` |
+|--------------------|---------|
+| `Call` / `Execute` suivi du nom, ou le nom suivi de `(` | `appel` |
+| le nom en tete d'instruction, non suivi de `=`, `:=`, `(`, `.` (procedure appelee sans parentheses : `Nom a, b`) | `appel sans parentheses` |
+| le nom entre guillemets (`GetAdressFunction(" ", "Nom", adr)`, `GetAdressProcedure`, `Xmt_Call`...) | `appel par le nom` |
 
-Cela capture les 3 formes d'appel. Les faux positifs sont acceptables (le rapport final cite le `fichier:ligne` et le developpeur juge la pertinence).
+La ligne de declaration de la fonction n'est pas rendue, ni un appel ecrit apres un `;`. Un
+**appel par le nom** est un site a lire, pas la preuve que la fonction s'execute a cet endroit :
+le nom peut etre passe a une fonction qui l'appellera plus tard (fonction de comparaison d'une
+liste, `ListMode`). Les faux positifs restent acceptables (le rapport final cite le `fichier:ligne`
+et le developpeur juge la pertinence).
+Le texte d'un appelant est rendu tronque a 200 caracteres : un appel ecrit au-dela n'y est plus
+lisible, et sa `forme` vaut alors `non lue (ligne tronquee)` -- relire la ligne dans le fichier.
 
 ## Patterns de dependance structurelle
 
@@ -111,7 +116,7 @@ Pour la section « Etude d'impact » du rapport pre-action :
 2. **Dependances structurelles** (`Module`, `HFileVersion`) -- cascade certaine en cas de modification d'interface
 3. **Surcharges declarees** (`OverWrittenBy`) -- point d'attention major
 
-Le script `verify_x13.py` remonte les 3 dans `impact.callers`. Le LLM orchestrateur (phase 4) les regroupe selon ces categories dans le rapport final.
+Le script `verify_x13.py` remonte les appels dans `impact.callers` ; `Module`, `HFileVersion` et `OverWrittenBy` ne sont pas cherches par le script. Le LLM orchestrateur (phase 4) les regroupe selon ces categories dans le rapport final.
 
 ## Ajouter un pattern
 

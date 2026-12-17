@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Tests executables du contrat de sortie de `read_multichoix.py` (RETEX #170).
 
-**7 des 9 cas tournent partout, sans DLL et sans `.dhfi`.** Les fonctions de decodage du
+**9 des 11 cas tournent partout, sans DLL et sans `.dhfi`.** Les fonctions de decodage du
 script sont **pures** : elles travaillent sur des enregistrements de 420 octets, pas sur un
 fichier. On les alimente donc avec des enregistrements **fabriques** aux offsets documentes,
 exactement comme les autres suites du plugin fabriquent leurs dictionnaires en temporaire.
@@ -29,7 +29,7 @@ Ce que la suite verrouille :
    dernier element du pipe, ce qui avait fait croire a un defaut inexistant.
 
 Lancer :
-    py .claude/skills/reading-multichoix/tests/run_all.py
+    py reading-multichoix/tests/run_all.py
 """
 import importlib.util
 import io
@@ -183,6 +183,12 @@ def cas3():
     t = lire(os.path.join(SKILL, "SKILL.md"))
     i = t.index("## Format de sortie")
     assert "UTF-8" in t[i:i + 900], "le contrat d'encodage doit figurer en tete de section"
+    # Retrait : la mise en garde sur les deux formes reste, sans le cout vecu par un partenaire
+    # (non reproduit) qui l'accompagnait.
+    plate = " ".join(t.split())
+    assert "n'a pas la meme forme selon le mode" in plate, "la mise en garde sur les deux formes a disparu"
+    assert "a coute un script" not in plate and "a un partenaire" not in plate, \
+        "le cas vecu d'un partenaire est revenu dans la mise en garde"
 
 
 # --------------------------------------------------------------------------
@@ -250,6 +256,49 @@ def cas7():
     absent = M.cmd_detail(jeu, "NC_QUI_NEXISTE_PAS")
     assert absent.get("found") is False, absent
     return "boucler --detail par Nc est inutile (N lectures ISAM pour rien)"
+
+
+@cas("10. #1024 -- `ce` est le code enregistrement (1, 2, 2...), pas la valeur : la doc le dit")
+def cas10():
+    # Issue #1024 : une liste de 4 choix sans valeur rend ce = 1, 2, 2, 2 ; lu comme un code,
+    # il fusionne les choix 2 a 4 sur la valeur 2. La valeur effective est le rang.
+    recs = [enregistrement("1" if i == 0 else "2", "RANGS", "1", choix="Choix %d" % (i + 1))
+            for i in range(4)]
+    ent = M._build_detail("RANGS", recs)["entries"]
+    assert [e["ce"] for e in ent] == ["1", "2", "2", "2"], [e["ce"] for e in ent]
+    assert all(e["valeur"] == "" for e in ent), ent
+    doc = lire(os.path.join(SKILL, "SKILL.md"))
+    i = doc.find("**`ce` n'est pas la valeur du choix.**")
+    assert i > 0, "SKILL.md doit dire que `ce` n'est pas la valeur du choix"
+    para = doc[i:doc.find("\n", i)]
+    nu = para.replace("*", "").replace("`", "")
+    assert "code enregistrement" in para and "Quand valeur est vide, la valeur d'un choix est son rang" in nu, (
+        "le paragraphe doit nommer le code enregistrement ET dire que la valeur d'un choix sans valeur est "
+        "son rang")
+    return "ce = 1,2,2,2 sur 4 choix ; la valeur d'un choix sans valeur est son rang"
+
+
+@cas("11. defaut ancien -- un seul total : les exemples --list, --all-details et --stats du SKILL.md, et la table "
+     "« Vue d'ensemble » de multichoix-types.md")
+def cas11():
+    import re
+    doc = lire(os.path.join(SKILL, "SKILL.md"))
+    totaux = [int(x) for x in re.findall(r'"total_nc": (\d+)', doc)]
+    assert len(totaux) == 3 and len(set(totaux)) == 1, "total_nc des exemples : %s" % totaux
+    total = totaux[0]
+    stats = doc[doc.index("### `--stats`"):]
+    stats = stats[:stats.index("```", stats.index("```json") + 7)]
+    lus = [(int(c), float(p)) for c, p in re.findall(r'"count": (\d+),\s*"pct": ([\d.]+)', stats)]
+    assert len(lus) == 3 and sum(c for c, _ in lus) == total, "--stats : %s pour %d Nc" % (lus, total)
+    assert all(round(100.0 * c / total, 1) == p for c, p in lus), "pourcentages de --stats : %s" % lus
+    types = lire(os.path.join(SKILL, "reference", "multichoix-types.md"))
+    lignes = re.findall(r"^\| `[134]` \| [^|]+\| (\d+) \| ([\d.]+) \|", types, re.M)
+    assert len(lignes) == 3 and sum(int(c) for c, _ in lignes) == total, (
+        "table Vue d'ensemble : %s pour %d Nc" % (lignes, total))
+    assert [(int(c), float(p)) for c, p in lignes] == lus, "la table et --stats divergent : %s / %s" % (lignes, lus)
+    assert "(%d Nc," % total in types, "l'en-tete de multichoix-types.md donne un autre total"
+    return "%d Nc partout ; --stats et la table concordent" % total
+
 
 
 # --------------------------------------------------------------------------

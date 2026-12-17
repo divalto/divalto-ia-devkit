@@ -11,7 +11,7 @@ dictionnaire de multichoix exigent `DhxIsam64.dll` et un `.dhfi` : ils se declar
 Ne jamais pointer un fichier de production, meme si les scripts ne font que lire.
 
 Lancer :
-    py .claude/skills/reading-multichoix/tests/run_all.py
+    py reading-multichoix/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """

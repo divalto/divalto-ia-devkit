@@ -10,10 +10,11 @@
       "query": "Alloue-moi un EnrNo libre dans g3f.dhfi d'Achat-Vente pour une entite metier custom que je vais creer.",
       "files": [],
       "expected_behavior": [
-        "Execute find_free_enrno.py avec --file pointant sur g3f.dhfi Achat-Vente et --range custom",
-        "Sortie JSON : free=[100000] (plage custom vide en X.13 Achat-Vente standard, max+1 sur plage vide = lo = 100000)",
-        "sources.m2_records = 1367 environ (match RETEX apres filtre Ce=2, drift possible)",
-        "sources.used_in_range = 0 (aucun EnrNo custom pre-existant)",
+        "Execute find_free_enrno.py avec --file pointant sur g3f.dhfi Achat-Vente et --range custom, et --g3fu s'il existe un g3fu.dhfi",
+        "Sortie JSON : free=[100000] sur le menu livre (aucun EnrNo du standard X.13 au-dessus de 1562)",
+        "sources.g3f.m2_records = 1365 sur le g3f.dhfi du pack X.13 (choix M2 apres filtre Ce=2)",
+        "sources.g3f.used_in_range = 0",
+        "Sans --g3fu, avertissements[] signale que le used-set ne couvre que le standard",
         "Exit code 0"
       ]
     },
@@ -26,8 +27,8 @@
       "files": [],
       "expected_behavior": [
         "Execute find_free_enrno.py avec --range standard",
-        "Sortie JSON : sources.m2_records = 1367 environ, sources.used_in_range > 1300, sources.max_used_in_range doit etre < 100000 (plage standard)",
-        "free[0] = max_used_in_range + 1"
+        "Sortie JSON : sources.g3f.m2_records = 1365 et sources.g3f.max_used_in_range = 1562 sur le g3f.dhfi du pack X.13",
+        "free[0] = premier trou de la numerotation a partir de 1 (68 sur le g3f.dhfi du pack X.13), pas le numero qui suit le plus grand"
       ]
     },
     {
@@ -39,7 +40,7 @@
       "files": [],
       "expected_behavior": [
         "Execute find_free_enrno.py avec --range custom --count 3",
-        "Sortie JSON : free = [100000, 100001, 100002] (plage custom vide au demarrage)",
+        "Sortie JSON : free = [100000, 100001, 100002] si ni g3f ni g3fu n'utilisent la plage custom",
         "len(free) = 3"
       ]
     }

@@ -5,7 +5,7 @@
 Aucun poste Divalto requis : cf. tests/README.md pour ce que chaque cas rejoue.
 
 Lancer :
-    py .claude/skills/understanding-integrator-workspace/tests/run_all.py
+    py understanding-integrator-workspace/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -16,6 +16,19 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITES = [
     "test_convention_nommage.py",
+    "test_msys_pathconv.py",
+    "test_enonces_resolution.py",
+    "test_dhfd.py",
+    "test_decoupage_lignes.py",
+    "test_fin_de_valeur.py",
+    "test_recette_sql.py",
+    "test_contrat_connexion.py",
+    "test_cheminbases.py",
+    "test_contrat_session.py",
+    "test_tables_harmony.py",
+    "test_profil_implicite.py",
+    "test_references_serveur.py",
+    "test_protocole_session.py",
 ]
 
 

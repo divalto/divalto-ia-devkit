@@ -35,7 +35,7 @@ description: >
 ```
 
 ```bash
-echo '<json ci-dessus>' | py .claude/skills/managing-diva-projects/scripts/create_subproject.py \
+echo '<json ci-dessus>' | py managing-diva-projects/scripts/create_subproject.py \
     --stdin --output "gt_zoom article.dhps"
 ```
 
@@ -44,14 +44,14 @@ Le script ajoute automatiquement `zdiva.dhsp` dans [includes] s'il est absent.
 ### Ajouter dans le projet parent
 
 ```bash
-py .claude/skills/managing-diva-projects/scripts/add_to_project.py \
+py managing-diva-projects/scripts/add_to_project.py \
     --dhpt "divalto achat-vente.dhpt" --dhps "gt_zoom article.dhps"
 ```
 
 ### Valider
 
 ```bash
-py .claude/skills/managing-diva-projects/scripts/validate_project.py \
+py managing-diva-projects/scripts/validate_project.py \
     --path "gt_zoom article.dhps" --dhpt "divalto achat-vente.dhpt"
 ```
 
@@ -119,7 +119,7 @@ qu'attend `xwin7 -sousproject`.
 ### Etape 3 -- Valider
 
 ```bash
-py .claude/skills/managing-diva-projects/scripts/validate_project.py \
+py managing-diva-projects/scripts/validate_project.py \
     --path "mon_sous_projet.dhps" --dhpt "parent.dhpt"
 ```
 
@@ -127,8 +127,8 @@ Verifications effectuees :
 - En-tete correct (`xwin-sprojet`/`xwin-s-sprojet` pour .dhps, `xwin-projet`/`xwin-s-projet` pour .dhpt)
 - Sections obligatoires presentes
 - Syntaxe `fic=` correcte ([fichiers] avec `," "`, [includes] sans)
-- `zdiva.dhsp` present dans [includes]
-- Encodage ISO-8859-1 et CRLF
+- `zdiva.dhsp` present dans [includes] -- seulement avec `--with-rules PROJ09` (convention, hors jeu par defaut)
+- Encodage (UTF-8 refuse, PROJ01) et fins de ligne (LF nu ou CR isole refuse, PROJ02), lus sur les octets du fichier -- le controle complet de l'encodage (mojibake, BOM, CRLF final) reste `verify_encoding.py` du skill `writing-diva-files`
 - Reference dans [sousprojets] du parent (si `--dhpt` fourni)
 - Aucune `.dhps` de surcharge (`<base>u.dhps`) dans [sousprojets] (PROJ17)
 
@@ -143,7 +143,7 @@ Si erreurs : corriger et re-valider.
 | Code | Severite | Regle |
 |------|----------|-------|
 | PROJ01 | error | Encodage UTF-8 interdit (ISO-8859-1 requis) |
-| PROJ02 | error | Fins de ligne LF interdites (CRLF requis) |
+| PROJ02 | error | Fins de ligne LF nu ou CR isole interdites, ou que ce soit dans le fichier (CRLF requis) |
 | PROJ03 | *consigne, non verifiee* | Ne pas utiliser Edit/Write de Claude Code sur fichiers accentues -- le hook `protect_encoding.py` l'applique, pas le validateur |
 | PROJ04 | error | **.dhps** : en-tete invalide -- attendu `xwin-sprojet` (ou `xwin-s-sprojet` pour une surcharge). Le type controle vient de l'**extension**, pas de l'en-tete |
 | PROJ05 | error | **.dhpt** : en-tete invalide -- attendu `xwin-projet` (ou `xwin-s-projet` pour une surcharge). Un code par extension : PROJ04 pour le `.dhps`, PROJ05 pour le `.dhpt` |
@@ -157,7 +157,6 @@ Si erreurs : corriger et re-valider.
 | PROJ13 | error | Sections obligatoires absentes dans .dhpt |
 | PROJ14 | error | Accent manquant dans `developpement` (profil) |
 | PROJ15 | error | Accent manquant dans `developpement_x13.txt` (implicites) |
-| PROJ16 | warning | Pas de verification d'encodage finale |
 | PROJ17 | error | `.dhps` de surcharge (`<base>u.dhps`) listee dans [sousprojets] |
 
 Detail complet : [reference/project-anti-patterns.md](reference/project-anti-patterns.md) (PROJ01-PROJ17)
@@ -177,8 +176,8 @@ Detail complet : [reference/project-anti-patterns.md](reference/project-anti-pat
 |--------|------|--------|--------|
 | `create_subproject.py` | Genere un .dhps complet | JSON (--stdin) | Fichier .dhps (--output) ou stdout |
 | `add_to_project.py` | Ajoute un .dhps dans [sousprojets] d'un .dhpt | --dhpt + --dhps | JSON resultat + .dhpt modifie |
-| `validate_project.py` | Valide structure .dhpt ou .dhps (PROJ01-PROJ17). Le type controle vient de l'**extension** ; l'en-tete est ce qu'on lui compare (PROJ04/PROJ05) | --path [--dhpt] [--with-rules PROJ09] | JSON (valid, type, type_annonce_par_entete, errors, warnings) |
-| `cleanup_communs_from_subproject.py` | Retire des entrees temporaires de `[fichiers]` (cleanup post-compilation) | --path .dhps --remove FICHIER (repetable) | JSON (removed, kept, backup) + .dhps modifie (+ .bak) |
+| `validate_project.py` | Valide structure .dhpt ou .dhps (PROJ01-PROJ17). Le type controle vient de l'**extension** ; l'en-tete est ce qu'on lui compare (PROJ04/PROJ05) | --path [--dhpt] [--with-rules PROJ09] | JSON (valid, type, type_annonce_par_entete, errors, warnings) ; exit 0 si valide (avertissements compris), 1 des qu'une erreur, 2 sans verdict (erreur d'utilisation, fichier introuvable ou illisible) |
+| `cleanup_communs_from_subproject.py` | Retire des entrees temporaires de `[fichiers]` (cleanup post-compilation) | --path .dhps --remove FICHIER (repetable) | JSON (removed, kept, backup, backup_replaced) + .dhps modifie (+ sauvegarde `<fichier>.devkit.bak`, cachee ; une copie `.bak` faite a la main n'est pas touchee) |
 
 > **Workaround [communs]** : pour le pattern "pousser temporairement
 > un `.dhsd` ou `.dhsp` de `[communs]` du `.dhpt` parent vers `[fichiers]` du
@@ -187,7 +186,7 @@ Detail complet : [reference/project-anti-patterns.md](reference/project-anti-pat
 > `cleanup_communs_from_subproject.py` pour retirer ces entrees temporaires
 > (CP6bis de `creating-diva-entity`).
 
-**Convention** : tous les scripts utilisent `py` comme lanceur, sortie JSON sur stdout, erreurs sur stderr. Exit code 0 = succes, 1 = erreur.
+**Convention** : tous les scripts utilisent `py` comme lanceur, sortie JSON sur stdout, erreurs sur stderr. Exit code 0 = succes, 1 = erreur (fichier introuvable, parametres refuses ; pour `validate_project.py`, fichier invalide), 2 = argument manquant ou inconnu (tous les scripts), et aussi : `validate_project.py` sans verdict (fichier introuvable ou illisible), `cleanup_communs_from_subproject.py` sans rien ecrire (fichier en lecture seule, sauvegarde impossible).
 
 > **Regles hors jeu par defaut** -- audit de **convention** : le constat n'est ni une
 > erreur de compilation ni un dysfonctionnement, et ne rend pas le fichier invalide.
@@ -207,7 +206,7 @@ Detail complet : [reference/project-anti-patterns.md](reference/project-anti-pat
 Les regles d'en-tete et de convention ont une suite executable, sans poste Divalto :
 
 ```
-py .claude/skills/managing-diva-projects/tests/run_all.py
+py managing-diva-projects/tests/run_all.py
 ```
 
 A lancer apres toute modification de `scripts/validate_project.py`. Chaque cas rejoue un

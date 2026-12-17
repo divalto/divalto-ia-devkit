@@ -183,8 +183,10 @@ Le positionnement **n'est pas controle par le mode**. Il est porte par `TDF.KEY`
 - `TDF.KEY[0]` = lettre d'index (ex: `A`)
 - `TDF.KEY[1..]` = valeur de cle partielle ou complete
 
-Toute lecture retourne **le premier enregistrement >= cle demandee** (**Greater-or-Equal
-implicite**). Si la cle exacte n'existe pas, la DLL glisse sur le voisin.
+Le sens depend de la fonction (mesure avec la DLL sur des copies du fichier des multi-choix) :
+`xisam_treadlong` rend **le premier enregistrement >= cle demandee** puis les suivants ;
+`xisam_tpreadlong` rend **le dernier enregistrement <= cle demandee** puis les precedents.
+Si la cle exacte n'existe pas, la DLL glisse sur un voisin.
 
 ### Iteration inverse
 
@@ -243,14 +245,14 @@ de cle apparent (cas observe sur `a5f.dhfi` 7480 records).
 | 0 | -- | Succes |
 | 2 | E_EOF / E_RECABS | Fin de fichier / enregistrement absent |
 | 3 | E_OVF | Fichier plein |
-| 9 | E_EXIST | L'enregistrement existe deja (doublon de cle) -- **PAS un garde-fou d'unicite** : sur un index non unique la DLL accepte le doublon sans emettre ce code (mesure, cf. section 9) |
+| 9 | E_EXIST | L'enregistrement existe deja (doublon de cle) -- **PAS un garde-fou d'unicite** : sur un index non unique la DLL accepte le doublon sans emettre ce code (mesure : skill `writing-isam-files`, page `reference/isam-api.md`, section 11) |
 | 12 | -- | Erreur d'acces (tache non initialisee, TDF invalide) |
 | 20 | E_ABSENT | Fichier introuvable |
 | 47 | E_SHARE | Erreur de partage |
-| 100 | -- | Fichier index / compagnon `.dhfd` absent a cote du `.dhfi` (observe) |
+| 100 | -- | Fichier de donnees / compagnon `.dhfd` absent a cote du `.dhfi` (observe) |
 
-> **Le `.dhfi` exige son compagnon `.dhfd`.** Un fichier ISAM Divalto `.dhfi` (donnees)
-> va de pair avec son fichier d'index `.dhfd`. Ouvrir un `.dhfi` **sans** son `.dhfd` a
+> **Le `.dhfi` exige son compagnon `.dhfd`.** Un fichier ISAM Divalto `.dhfi` (index)
+> va de pair avec son fichier de donnees `.dhfd`. Ouvrir un `.dhfi` **sans** son `.dhfd` a
 > cote (typiquement apres une copie ou un backup partiel qui n'a repris que le `.dhfi`)
 > fait echouer `xisam_topenlong` avec le **code 100**. Regle : **toute copie, backup ou
 > deplacement d'un `.dhfi` doit embarquer le `.dhfd` de meme nom**. (Code 100 =
@@ -291,9 +293,10 @@ Les champs texte sont paddes a droite avec des espaces jusqu'a leur taille decla
 
 ### Positionnement GE implicite (piege critique pour update/delete)
 
-Le positionnement via `TDF.KEY` n'est **jamais un match exact** : la DLL retourne
-toujours le premier enregistrement `>= cle demandee`. Si la cle cible n'existe pas,
-on se retrouve sur un voisin (potentiellement `Ce` different).
+Le positionnement via `TDF.KEY` n'est **jamais un match exact** : `xisam_tpreadlong`, la
+lecture des update et delete, rend le dernier enregistrement `<= cle demandee`. Si la cle
+cible n'existe pas, on se retrouve sur un voisin (potentiellement `Ce` different) ; si
+plusieurs enregistrements la portent, sur le dernier d'entre eux.
 
 **Danger** : JAMAIS faire un `trewritelong` / `tdeletelong` sans verification champ
 par champ apres positionnement -- sinon corruption silencieuse (un enreg voisin
@@ -326,3 +329,19 @@ Apres un crash Python mi-session (sans `xisam_end`), le slot `xisam_begin(15)` p
 - `xisam_end(15)` retourne -4 (tache non allouee)
 
 Contradictoire cote DLL. Solution appliquee dans `read_isam.py` : boucle d'acquisition sur 15, 14, 13, ..., 2, 16. Usage du slot reellement acquis pour `end`.
+
+## Chemin UNC : non supporte par la DLL
+
+`xisam_topenlong` leve `OSError: [WinError -532462766] 0xE0434352` sur un fichier designe
+par un chemin UNC (`\\serveur\partage\...`). C'est une exception Windows brute, que rien
+ne relie au chemin -- et `xisam_end` leve a son tour, masquant l'erreur d'origine. Mesure sur
+une copie designee par `\\localhost\c$\...` ; la meme lecture par le chemin local passe.
+
+Les scripts refusent donc un chemin UNC **avant d'ouvrir le fichier** -- l'ouverture est
+ce qui leve -- avec la marche a
+suivre :
+
+1. copier le couple `.dhfd` / `.dhfi` en local ;
+2. operer sur la copie ;
+3. verifier le resultat par comparaison d'octets ;
+4. recopier la paire vers la cible reseau.

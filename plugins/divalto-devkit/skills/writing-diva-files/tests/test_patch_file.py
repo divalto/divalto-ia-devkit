@@ -6,7 +6,7 @@ Chaque cas rejoue un defaut REELLEMENT survenu puis corrige (issues entre croche
 Aucun poste Divalto requis : tout se joue sur des fichiers temporaires.
 
 Lancer :
-    py .claude/skills/writing-diva-files/tests/test_patch_file.py
+    py writing-diva-files/tests/test_patch_file.py
 """
 import ctypes
 import json
@@ -22,9 +22,59 @@ SCRIPT = os.path.join(SCRIPTS, "patch_file.py")
 
 BASE = b"L1\r\nL2\r\nL3\r\n"
 
+# Pilote : ce que l'ecriture introduirait est refuse avant la sauvegarde, donc la verification
+# APRES ecriture ne peut plus echouer d'elle-meme. Pour exercer la restauration, le pilote fait
+# mentir la PREMIERE ecriture de la cible (fins de ligne LF sur le disque) et laisse passer les
+# suivantes -- la restauration. Il detourne `open`, que la version precedente du script utilise
+# aussi : le meme pilote rejoue le cas contre elle.
+PILOTE = """
+import builtins, os, runpy, sys
 
-def run(args):
-    r = subprocess.run([sys.executable, SCRIPT] + args, capture_output=True)
+SCRIPT, CIBLE = sys.argv[1], os.path.normcase(os.path.abspath(sys.argv[2]))
+_vrai_open = builtins.open
+_ecritures = [0]
+
+
+class _PremiereEcritureQuiMent:
+    def __init__(self, f):
+        self._f = f
+
+    def write(self, data):
+        _ecritures[0] += 1
+        if _ecritures[0] == 1:
+            data = bytes(data).replace(bytes([13, 10]), bytes([10]))
+        return self._f.write(data)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self._f.close()
+        return False
+
+    def __getattr__(self, nom):
+        return getattr(self._f, nom)
+
+
+def _open(fichier, mode="r", *a, **k):
+    f = _vrai_open(fichier, mode, *a, **k)
+    if (isinstance(fichier, (str, os.PathLike)) and "b" in mode and ("w" in mode or "+" in mode)
+            and os.path.normcase(os.path.abspath(os.fspath(fichier))) == CIBLE):
+        return _PremiereEcritureQuiMent(f)
+    return f
+
+
+builtins.open = _open
+sys.argv = [SCRIPT] + sys.argv[3:]
+runpy.run_path(SCRIPT, run_name="__main__")
+"""
+
+
+def run(args, pilote=None):
+    cmd = [sys.executable, SCRIPT]
+    if pilote:
+        cmd = [sys.executable, "-B", pilote, SCRIPT, args[args.index("--path") + 1]]
+    r = subprocess.run(cmd + args, capture_output=True)
     out = r.stdout.decode("utf-8", "replace")
     err = r.stderr.decode("utf-8", "replace")
     js = None
@@ -62,7 +112,7 @@ def main():
         return p
 
     try:
-        # ================= encodage (bugs racine du LOT A/B) =================
+        # ================= encodage (bugs racine) =================
         # [#312] stdin doit etre decode en UTF-8 puis reencode en ISO-8859-1
         p = cible()
         src = ecrire_utf8("in.txt", "; café 30°\r\n")
@@ -134,12 +184,13 @@ def main():
                            "--expect-content", "L3"])
         check("[#313] delete --line N accepte", octets(p) == b"L1\r\nL2\r\n", str(octets(p)))
 
-        # portee du garde-fou : hors replace/delete-par-numero, l'option est REFUSEE
+        # insert --line est garde lui aussi : un contenu attendu qui ne correspond pas -> refus
         p = cible()
         rc, js, txt = run(["--path", p, "--op", "insert", "--line", "2", "--position", "after",
                            "--expect-content", "BIDON", "--content", "NEW"])
-        check("insert + --expect-content : refus explicite (jamais ignore en silence)",
-              rc != 0 and octets(p) == BASE, "rc=%s" % rc)
+        check("insert --line + --expect-content faux : refus (numero perime), rien ecrit",
+              rc == 1 and octets(p) == BASE and "ne correspond pas" in txt, "rc=%s" % rc)
+        # portee du garde-fou : hors ciblage par numero, l'option est REFUSEE
         p = cible()
         rc, js, txt = run(["--path", p, "--op", "replace", "--anchor", "L2",
                            "--expect-content", "L2", "--content", "X"])
@@ -159,9 +210,18 @@ def main():
         p = cible()
         longue = ecrire_utf8("long.txt", "; " + "B" * 300 + "\r\n")
         rc, js, txt = run(["--path", p, "--op", "append", "--content-file", longue])
-        check("[#277] ligne > 251 : plus de verified:true, ecriture rejetee",
-              rc != 0 and js is not None and js.get("restored") is True, "rc=%s" % rc)
-        check("[#277] cible restauree a l'identique", octets(p) == BASE, str(octets(p))[:60])
+        check("[#277] ligne > 251 : plus de verified:true, ecriture refusee avant d'ecrire",
+              rc != 0 and js is not None and js.get("written") is False, "rc=%s" % rc)
+        check("[#277] cible intacte", octets(p) == BASE, str(octets(p))[:60])
+
+        # restauration : la verification apres ecriture echoue (pilote) -> sauvegarde remise
+        pilote = ecrire_utf8("pilote.py", PILOTE)
+        p = cible()
+        rc, js, txt = run(["--path", p, "--op", "append", "--content", "; ajout"], pilote=pilote)
+        check("verification apres ecriture KO : restored=True",
+              rc != 0 and js is not None and js.get("restored") is True, "rc=%s %s" % (rc, txt[:200]))
+        check("verification apres ecriture KO : cible restauree a l'identique", octets(p) == BASE,
+              str(octets(p))[:60])
 
         # le fichier restaure doit rester VISIBLE et reinscriptible (bug d'attribut cache)
         if os.name == "nt":
@@ -178,7 +238,8 @@ def main():
 
         # --no-backup : le message ne doit PAS pretendre une restauration
         p = cible()
-        rc, js, txt = run(["--path", p, "--op", "append", "--content-file", longue, "--no-backup"])
+        rc, js, txt = run(["--path", p, "--op", "append", "--content", "; ajout", "--no-backup"],
+                          pilote=pilote)
         check("--no-backup : restored=False annonce", js is not None and js.get("restored") is False)
         check("--no-backup : l'ecriture est bien conservee (dit honnetement)",
               len(octets(p)) > len(BASE))

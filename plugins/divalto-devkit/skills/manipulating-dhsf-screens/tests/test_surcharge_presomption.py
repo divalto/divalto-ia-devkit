@@ -2,12 +2,11 @@
 # -*- coding: utf-8 -*-
 """Tests executables -- `is_surcharge` est une PRESOMPTION, pas un fait.
 
-`is_dhsf_filename.py` ne recoit qu'un **nom de fichier** : il n'ouvre rien. Et un
-`.dhsf` ne porte **aucun marqueur interne** de surcharge -- verifie sur 2962 fichiers
-reels (2438 du standard X.13 + 524 d'un specifique) : zero occurrence de
-`overwrite` / `overwrittenby`. Le suffixe `u` du nom est donc le **seul** signal
-disponible ici, contrairement aux `.dhps` (dont l'en-tete `xwin-s-sprojet` est
-autoritaire).
+`is_dhsf_filename.py` ne recoit qu'un **nom de fichier** : il n'ouvre rien. Le signe
+d'une surcharge, lui, est dans le fichier -- `surcharge=oui` dans `[masque]`, qu'ecrit
+`surcharge_mask.py` et qu'aucun des 2438 masques du standard X.13 ne porte -- ou dans
+le compagnon `<nom>_base.dhsf` a cote. Le suffixe `u` du nom est donc le **seul**
+signal dont ce script dispose.
 
 La consequence est inevitable : tout nom finissant par la lettre `u` est flague, y
 compris pour des raisons purement lexicales. Les **5 masques du standard X.13** dans
@@ -19,7 +18,7 @@ presenter comme un fait etabli. Ces tests gardent cet aveu : ils echouent si
 quelqu'un retire l'avertissement ou la mention de la base de deduction.
 
 Lancer :
-    py .claude/skills/manipulating-dhsf-screens/tests/run_all.py
+    py manipulating-dhsf-screens/tests/run_all.py
 """
 import json
 import os
@@ -80,8 +79,12 @@ def main():
     avert = js.get("is_surcharge_avertissement") or ""
     check("l'avertissement nomme la base (suffixe seul)",
           "suffixe" in avert.lower(), "avert=%r" % avert[:120])
-    check("l'avertissement dit qu'aucun .dhsf ne porte de marqueur interne",
-          "marqueur interne" in avert, "avert=%r" % avert[:200])
+    # Le signe d'une surcharge est dans le fichier (aucun des 2438 masques du standard X.13
+    # ne porte `surcharge=`) : l'avertissement doit l'indiquer, pas le nier.
+    check("l'avertissement dit ou lire le signe : surcharge=oui dans [masque]",
+          "surcharge=oui dans [masque]" in avert, "avert=%r" % avert[:300])
+    check("l'avertissement ne dit plus qu'un .dhsf ne porte aucun marqueur de surcharge",
+          "aucun marqueur" not in avert, "avert=%r" % avert[:200])
     check("l'avertissement cite les contre-exemples mesures du standard",
           "rceebordereau" in avert, "avert=%r" % avert[:250])
     check("l'avertissement dit COMMENT confirmer autrement",

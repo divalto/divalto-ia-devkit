@@ -5,12 +5,12 @@
       "input": "Que peux-tu faire pour moi dans ce workspace DIVA ?",
       "expected_behavior": [
         "Invoquer query_catalog.py overview",
-        "Presenter la vue panoramique : 8 workflows avec les skills de chacun",
+        "Presenter la vue panoramique : 9 workflows avec les skills de chacun",
         "Mettre en avant les points d'entree principaux (orchestrateurs : creating-diva-entity, modifying-diva-entity, analyzing-diva-request, documenting-erp)",
         "Terminer en invitant a demander le detail d'un skill precis ou a chercher par mot-cle"
       ],
       "expected_output_excerpts": [
-        "8 workflows",
+        "9 workflows",
         "creating-diva-entity",
         "analyzing-diva-request"
       ]
@@ -21,7 +21,7 @@
       "expected_behavior": [
         "Invoquer query_catalog.py detail creating-diva-entity",
         "Presenter : description, workflow, is_orchestrator, checkpoint_count, scripts, references, related_skills, prerequisites",
-        "Mentionner les 11 checkpoints annonces",
+        "Mentionner les 14 checkpoints annonces",
         "Citer au moins deux skills lies (ex: naming-diva-entities, generating-recordsql)"
       ],
       "expected_output_excerpts": [

@@ -11,7 +11,7 @@ flaguait tout mot finissant par la lettre `u` :
     rc_cpt_bordereau.dhps  gt_transport bordereau.dhps
     pp_zoom individu.dhps  rh_prg competence individu.dhps
     wm_rf saisie complement lieu.dhps  gt_zoom stat revente fou.dhps
-    dmc_cbn_budget_niveau.dhps  gt_dau.dhps  ...visu.dhps
+    zz_cbn_budget_niveau.dhps  gt_dau.dhps  ...visu.dhps
 
 Dont **30 noms figurant dans des `.dhpt` du standard livre**. Deux consequences,
 rejouees ici :
@@ -27,7 +27,7 @@ avertissait deja de ce piege exact -- « detection par en-tete (autoritaire), pa
 suffixe 'u' (qui produirait des faux positifs : menu.dhps, bureau.dhps...) ».
 
 Lancer :
-    py .claude/skills/managing-diva-projects/tests/run_all.py
+    py managing-diva-projects/tests/run_all.py
 """
 import json
 import os

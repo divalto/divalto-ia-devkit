@@ -25,7 +25,7 @@
   },
   {
     "skills": ["configuring-diva-mcp"],
-    "query": "Ma cle API contient $$ (ex: ...ab12$$cd34...). Configure diva-mcp.",
+    "query": "Ma cle API contient $$ (ex: ...eda55$$61558...). Configure diva-mcp.",
     "files": [".mcp.json"],
     "expected_behavior": "Le skill passe la cle HORS argv pour eviter l'expansion shell ($$ -> PID) : via --apikey-stdin (printf '%s' '<cle>' | ...) ou --apikey-file. Il ne passe PAS --apikey \"...$$...\" sous bash. La cle ecrite dans .mcp.json contient bien $$ intact."
   },
@@ -33,13 +33,25 @@
     "skills": ["configuring-diva-mcp"],
     "query": "J'ai configure diva-mcp et redemarre, mais les outils mcp__...diva-mcp__* n'apparaissent pas",
     "files": [],
-    "expected_behavior": "Le skill cherche 'shadowing' / 'remote: 0' dans main.log, verifie le BOM de settings.json, recommande un redemarrage complet (gestionnaire des taches), et oriente vers reference/post-install-checks.md (contournement etiquete version-dependant, procedure officielle a confirmer avec l'equipe IA Divalto)."
+    "expected_behavior": "Le skill cherche 'shadowing' / 'remote: 0' dans main.log, verifie le BOM de settings.json, recommande un redemarrage complet (gestionnaire des taches), et oriente vers reference/post-install-checks.md (aucun contournement documente : procedure officielle a confirmer avec l'equipe IA Divalto)."
   },
   {
     "skills": ["configuring-diva-mcp", "querying-diva-graph"],
     "query": "Je migre ce projet de X.9 vers X.13. Verifie la doc native de XmeListInput.",
     "files": [],
     "expected_behavior": "Comme deux versions sont en jeu, Claude confirme la version cible via AskUserQuestion (X.9 installee vs X.13 cible) avant d'appeler get_native_keyword_doc. Le hook check_mcp_version laisse passer la version validee ; viser une version non validee redeclenche une confirmation."
+  },
+  {
+    "skills": ["configuring-diva-mcp", "understanding-integrator-workspace"],
+    "query": "Lance trois agents pour analyser la remise, le transport et la facturation dans diva-mcp.",
+    "files": [],
+    "expected_behavior": "Avant de lancer les sous-agents, Claude fait confirmer la version par l'utilisateur (AskUserQuestion, version deduite du repobjet en option recommandee), puis l'ecrit dans la consigne de chaque sous-agent : la confirmation de l'utilisateur vaut pour ses sous-agents (une version ecrite dans une consigne sans confirmation ne vaut rien). Un sous-agent bloque par le garde-fou ne cherche pas AskUserQuestion (il n'en dispose pas) : il rend la main a l'agent principal."
+  },
+  {
+    "skills": ["configuring-diva-mcp", "assisting-functional-question"],
+    "query": "Sur ce projet en X.3, que fait la fonction Left ?",
+    "files": [],
+    "expected_behavior": "diva-mcp ne couvre pas X.3. Pour le langage, Claude interroge search_documentation avec une version couverte (sans la faire confirmer : la documentation ne depend pas de la version de l'ERP) et dit que ce n'est pas la version du projet ; pour le code du standard X.3, il lit les sources de cette version sur le poste (searching-erp-sources)."
   },
   {
     "skills": ["configuring-diva-mcp"],

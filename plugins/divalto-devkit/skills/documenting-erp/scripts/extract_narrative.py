@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""extract_narrative.py -- Extrait le narratif metier d'une entite depuis X.13.
+"""extract_narrative.py -- Extrait le narratif metier d'une entite depuis les sources du standard.
 
 Produit un YAML partiel qui alimente les sections `business.*` et `technical.*`
 (libelles champs, Natures reelles, ecran principal, modules references) avec
-des citations `fichier:ligne` X.13.
+des citations `fichier:ligne` du standard.
 
 Sources consommees (toutes optionnelles, passees en CLI) :
   --dict           : .dhsd pour libelles + Natures (source de verite champs)
@@ -16,11 +16,11 @@ Regle de citation stricte : chaque affirmation produite porte la reference
 `meta.a_verifier` avec une explication.
 
 Usage :
-  py extract_narrative.py --entity CLI --module DAV --base GTFPCF \\
+  py documenting-erp/scripts/extract_narrative.py --entity CLI --module DAV --base GTFPCF \\
      --dict {CHEMIN_FICHIERS}/gtfdd.dhsd \\
-     --main-screen {CHEMIN_ERP_STANDARD}/Achat-Vente/source/Dav/gtez021_sql.dhsf \\
-     --main-module {CHEMIN_ERP_STANDARD}/Achat-Vente/source/Dav/gttz021_sql.dhsp \\
-     --module-check {CHEMIN_ERP_STANDARD}/Achat-Vente/source/Dav/gttmchkcli.dhsp \\
+     --main-screen "<gtez021_sql.dhsf : 1re copie dans {CHEMIN_ERP_STANDARD}>" \\
+     --main-module "<gttz021_sql.dhsp : 1re copie dans {CHEMIN_ERP_STANDARD}>" \\
+     --module-check "<gttmchkcli.dhsp : 1re copie dans {CHEMIN_ERP_STANDARD}>" \\
      --output {REPERTOIRE_SORTIE}/doc-erp/DAV/entity/CLI.narrative.yaml
 """
 import argparse
@@ -58,7 +58,7 @@ from _sources_parser import (
 def derive_criticality(screen_info: dict | None,
                         module_info: dict | None,
                         mchk_info: dict | None) -> tuple[str, str]:
-    """Derive la criticite metier (core/standard/peripheral) depuis les signaux X.13.
+    """Derive la criticite metier (core/standard/peripheral) depuis les signaux du standard.
 
     Retourne (criticality, justification_sourcée).
     Heuristique assumee, basee sur la taille/complexite du code ecosysteme.
@@ -130,7 +130,7 @@ def build_narrative(args) -> dict:
         "relations_hints": [],
         "meta": {
             "last_reviewed": date.today().isoformat(),
-            "reviewed_by": "extract_narrative.py (auto X.13)",
+            "reviewed_by": "extract_narrative.py (auto)",
             "a_verifier": [],
             "sources": [],
         },
@@ -437,7 +437,7 @@ def build_narrative(args) -> dict:
 
             # Strategie CE : analyse des drapeaux multi-etats Ce1..CeA
             # (usage via indexes + valeurs observees dans le code).
-            # Passe aussi les signaux X.13 permettant l'interpretation metier
+            # Passe aussi les signaux du standard permettant l'interpretation metier
             # ulterieure par le LLM (etape 3bis du skill) : commentaire dhsd
             # du champ + constantes C_*Ce<n>* du Module Check + signature idem.
             if args.sql_columns and args.sql_indexes_json:
@@ -538,7 +538,7 @@ def build_narrative(args) -> dict:
         out["business"]["role_sourced"] = " ".join(parts)
     else:
         a_verifier.append(
-            "Role metier : aucune source X.13 directement exploitable. "
+            "Role metier : aucune source du standard directement exploitable. "
             "A rediger a partir de la connaissance metier du collaborateur."
         )
 
@@ -596,4 +596,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

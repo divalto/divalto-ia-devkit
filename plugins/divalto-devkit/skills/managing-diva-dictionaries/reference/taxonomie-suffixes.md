@@ -49,7 +49,7 @@ doit donc :
 | Suffixe | Nature | Taux | Exemple |
 |---|---|---:|---|
 | `Qte` | `12,D2` | 72 % | `QteCde`, `LotQte` |
-| `Mt` | `16,D0` (signe) | 65 % | `MtHT`, `AmoMt` |
+| `Mt` | `16,D0` (decimales variables) | 65 % | `MtHT`, `AmoMt` |
 | `Nb` | `NUM_INT(2-8)` | 50 % | `NbLig`, `NbArt` |
 
 ### Correlation faible (< 50 %) -- DEMANDER la taille
@@ -83,7 +83,7 @@ doit donc :
 | `U<Table>` (seul) | BYTES(100-500) | `UGtfArt` | Reserve distributeur. Un seul par table metier. |
 | `User` | BYTES(20) ou DH ou D8 | `UserCr`, `UserCrDh`, `UserCrDt` | Audit 4 formes : `UserCr`/`UserMo` = BYTES(20), `*Dh` = DH, `*Dt` = D8, `*Ori` = NUM_INT(2). |
 | `Ce` | BYTES(1) | `Ce1`..`CeA` | Composante code enregistrement. |
-| `Full` | BYTES(20 ou 33) | `FullRef`, `FullPino` | Version complete d'un code court. |
+| `Full` | BYTES(20 ou 33) | `FullRef`, `FullPino` | Version complete d'un code court. Le plus souvent un **groupe** sans colonne SQL -- ses sous-champs en ont (216 des 217 `Full...` des tables du standard X.13 presentes dans une base X.13) : le 4e drapeau de `Flags=` tranche, pas le prefixe ([dhsd-5-zones.md](dhsd-5-zones.md)). |
 | `Pref` | BYTES(10) | `PrefPiNo` | Prefixe metier 10 octets. |
 | `Sref` | BYTES(8 ou 16) | `Sref1`, `Sref2` | Sous-reference. |
 
@@ -130,18 +130,30 @@ Exemples de suffixes FK fiables (fiabilite >= 90 % sur 2408 Check_*_Field_*) :
 | `Pay`/`Pays` | T013 | 9053 | `Gttmchkt013.dhop` | 100 % |
 | `Dev`/`Devise` | T007 | 9047 | `Gttmchkt007.dhop` | 93 % |
 | `Depo` | T017 | 9057 | `Gttmchkt017.dhop` | 97 % |
-| `Cpt` | C3 | 9055 | framework CC | 97 % |
-| `Axe` | C5 | 9056 | framework CC | 100 % |
+| `Cpt` | C3 | -- | `cctmchkc3.dhop` | 97 % |
+| `Axe` | C5 | -- | `cctmchkc5.dhop` | 100 % |
 
 Table complete : catalogue des zooms standards (source : `a5tczoom.dhsp` constantes + empirique sur le standard ERP). Consulter le skill [`allocating-zoom-numbers`](../../allocating-zoom-numbers/SKILL.md) pour la correspondance suffixe -> zoom standard.
+
+La table qui fait reference est `SUFFIX_FK_TARGET` de `scripts/suggest_nature.py` ; celle-ci en est
+un extrait. Le zoom est vide (`--`) quand le standard en a plusieurs pour la cible -- plan comptable
+(familles `C_ZOOM_Compte_*` et `C_ZOOM_CptRev_*`, par exemple `C_ZOOM_Compte_19030`) et axes (famille
+`C_ZOOM_Axe_*`, par exemple `C_ZOOM_Axe_19010`), dans `a5tczoom.dhsp` : le choisir avec le
+collaborateur. Le module de controle n'est pas toujours `Gttmchk<cible>` : `cctmchk<cible>`
+pour la comptabilite, `pvtmchkpar` pour la caisse. Les generateurs de Module Check ne reprennent pas
+cette colonne : ils lisent le module de chaque cible dans les sources du client (`--search-dir`).
+
+Cette taxonomie ne couvre qu'une vingtaine de suffixes : ce n'est pas un annuaire des tables. Pour
+savoir quelle table porte un concept (« la table des depots »), lire le dictionnaire -- les `.dhsd`
+sont livres avec les fichiers de l'ERP, pas avec les sources : `Nom=<table>,<libelle>,1` puis
+`NomOdbc=` ; leurs libelles sont en ISO-8859-1, une recherche en UTF-8 sur un mot accentue ne les
+trouve pas --, ou la recette « tables comparables » du skill `querying-diva-graph`.
 
 Le script `suggest_nature.py` retourne **les deux** couches simultanement :
 champs `nature` + `confidence` + `rule` (Nature) et `fk_target` + `fk_note` (FK).
 
 ## Sources
 
-- Conventions DIVA locales (sections "Suffixes typés sur les noms de champ" et "Suffixes foreign key")
-- Pattern FK complet, et table suffixe -> cible -> numero de zoom : skill
-  `binding-zoom-to-field`, `reference/fk-pattern.md`
-- Dataset empirique dhsd_suffix_nature (mesure d'occurrence par nature suffixe) maintenu hors skill
+- Pattern FK complet : skill `binding-zoom-to-field`, `reference/fk-pattern.md` ; table suffixe ->
+  cible -> zoom -> module : `SUFFIX_FK_TARGET` de `scripts/suggest_nature.py`
 - Script : `scripts/suggest_nature.py`

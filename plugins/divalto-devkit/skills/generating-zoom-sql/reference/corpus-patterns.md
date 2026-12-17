@@ -52,7 +52,7 @@
 
 ## 1. Taux de presence des 27 procedures canoniques
 
-Presence des 27 procedures declarees obligatoires par le skill, mesuree sur les 1 091 Zoom SQL du corpus :
+Presence des 27 procedures du gabarit, mesuree sur les 1 091 Zoom SQL du corpus (la documentation Divalto n'en rend obligatoires que ZoomDebut, ZoomApresCle et, si la creation est autorisee, ZoomApresCleCreation) :
 
 | Procedure | Presence | Taux |
 |---|---:|---:|
@@ -211,7 +211,7 @@ Statistiques de `lines_length` sur un echantillon de 10 procedures canoniques :
 | **Procedures "presque-canoniques" absentes** (`zoomentetetableau` 63 %, `zoomapresreadliste` 45 %) | Moyenne | Envisager un mode template "avec liste/tableau" |
 | **`zoomfiltreavantvaleur` / `zoomfiltreapresvaleur` optionnelles** (45 %) | Faible | Les rendre conditionnelles dans le template |
 | **Procedures custom recurrentes** (`maj_menu_boutons` 40 %, `maj_note` 16 %, `traiter_selection` 14 %) | Faible | Documenter comme extensions optionnelles plutot que generees |
-| **Doublons semantiques de nommage** (ex: `maj_menu_boutons` vs `menu_boutons_maj`) | Faible | Enrichir les conventions de nommage internes pour trancher la forme privilegiee |
+| **Doublons semantiques de nommage** (ex: `maj_menu_boutons` vs `menu_boutons_maj`) | Faible | Pas de forme privilegiee etablie |
 
 ---
 
@@ -251,7 +251,7 @@ projette des champs ou utilise des noms de table de reference :
 - `a5dd.dhsd` tables `MXmlNode`/`MDsql*` : camelCase/lowercase (imports XML).
 - `ppfdd.dhsd` : 200 camelCase + 46 lowercase (historique Paie).
 
-**Taxonomie de suffixes typés** (nom -> Nature) : voir les conventions de nommage internes,
-tableau "Suffixes typés sur les noms de champ". Pertinent pour nommer les
+**Taxonomie de suffixes typés** (nom -> Nature) : voir le skill `managing-diva-dictionaries`,
+page [reference/taxonomie-suffixes.md](../../managing-diva-dictionaries/reference/taxonomie-suffixes.md), section « Matrice canonique ». Pertinent pour nommer les
 colonnes du tableau dans le zoom : `Dt` date, `Dh` datetime, `Fl` flag,
 `Mt` montant, `Qte` quantite.

@@ -6,10 +6,11 @@ Un faux positif systematique fait ignorer le rapport entier : ces cas gardent le
 corrections, ET les detections legitimes qu'elles ne doivent pas casser.
 
 Lancer :
-    py .claude/skills/linting-diva-code/tests/test_faux_positifs.py
+    py linting-diva-code/tests/test_faux_positifs.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -196,6 +197,48 @@ def main():
         codes, _, _ = lint(f("vraidefaut2.dhsp", "Proc T()\nForEach x\nFinproc\n"))
         check("garde-fou mecanisme : L01 (ForEach) toujours actif par defaut",
               "L01" in codes, "codes=%s" % sorted(codes))
+
+        # ============ #836 : FReturn('N') seul dans un hook n'est pas un defaut ============
+        # Regle : le sens de 'N' est fixe par l'appelant ; en
+        # surcharge, un FReturn('N') seul est souvent la bonne forme. Aucune regle ne doit le
+        # signaler -- ni du jeu par defaut, ni hors defaut (toutes les regles du catalogue).
+        # Temoin : le meme hook qui rend 'O', dans le meme fichier. Tout constat que le hook 'N'
+        # porte en plus est imputable au retour, quelle que soit la ligne ou le message.
+        source = open(LINT, encoding="utf-8").read()
+        toutes = sorted(set(re.findall(r'^\s+"([A-Z]+\d+)":\s*\{"severity"', source, re.M)))
+
+        def constats_hook(hook, retour, extra):
+            _, _, out = lint(f("zzhook.dhsp", ";*\nPublic Function Char %s\nBeginf\n"
+                                              "\tFReturn(%s)\nEndf\n" % (hook, retour)), *extra)
+            i = out.find("{")
+            if i < 0:
+                return None
+            js = json.loads(out[i:])
+            return sorted((x.get("rule"), x.get("line"))
+                          for k in ("errors", "warnings", "infos", "info") for x in js.get(k) or [])
+
+        # Deux familles de hooks (_Av, _Ap) et les deux graphies du litteral ('N', "N").
+        variantes = [(hook, q) for hook in ("Zz_Controler_Av", "Zz_Selection_Ap") for q in ("'", '"')]
+        for jeu, extra in (("jeu par defaut", []),
+                           ("les %d regles du catalogue" % len(toutes), ["--rules", ",".join(toutes)])):
+            en_plus, illisibles = [], []
+            for hook, q in variantes:
+                avec_n = constats_hook(hook, q + "N" + q, extra)
+                avec_o = constats_hook(hook, q + "O" + q, extra)
+                if avec_n is None or avec_o is None:
+                    illisibles.append(hook)
+                en_plus += [(hook, q) + c for c in (avec_n or []) if c not in (avec_o or [])]
+            check("[#836] FReturn('N') seul dans un hook Function Char (_Av, _Ap ; 'N', \"N\") : aucun "
+                  "constat de plus que FReturn('O') (%s)" % jeu,
+                  not illisibles and len(toutes) > 50 and not en_plus,
+                  "en plus=%s illisibles=%s" % (en_plus, illisibles))
+        # R04 : un nom de .dhsq dont le prefixe porte un chiffre (`a5`, 39 des 267 .dhsq du standard X.13)
+        # est dans la forme ; un nom qui commence par un chiffre reste signale.
+        codes_a5, _, out_a5 = lint(f("a5zzcal.dhsq", "<DictionarySql>\n<RecordSql>\n</RecordSql>\n"))
+        check("[R04] a5zzcal.dhsq : prefixe a chiffre, pas de R04", "R04" not in codes_a5, str(sorted(codes_a5)))
+        codes_9, _, _ = lint(f("9zzcal.dhsq", "<DictionarySql>\n<RecordSql>\n</RecordSql>\n"))
+        check("[R04] garde : 9zzcal.dhsq commence par un chiffre, R04 reste signale", "R04" in codes_9,
+              str(sorted(codes_9)))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

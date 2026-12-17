@@ -1,14 +1,15 @@
 # Catalogue des callbacks A5PMTAB
 
-> **Source autoritaire** : `Standard/Version X.13/objet/proto_a5pmtab.dhsp` -- le fichier de
+> **Source autoritaire** : `proto_a5pmtab.dhsp`, livre dans le repertoire des objets du pack (comptes
+> ci-dessous releves sur un standard X.13) -- le fichier de
 > **prototypes** livre avec l'ERP. **2 151 lignes, 188 declarations** pour **180 noms distincts**
 > -- **90 suffixees** et **90 non suffixees**, appariees une a une. L'ecart de 8 vient
 > de `Defaut` et `Apres`, qui existent chacune en deux declarations : une
 > `Function Int` avec parametres **et** une `(XMT) Procedure` sans. C'est le contrat, pas une reconstitution.
 >
-> **Ne pas ecrire une signature de memoire, et ne pas la deduire.** Trois RETEX partenaires
-> se sont plantes exactement la, et les echecs se produisent **a l'execution**, sans une
-> erreur de compilation.
+> **Ne pas ecrire une signature de memoire, et ne pas la deduire.** A5PMTAB appelle la
+> callback lui-meme, a l'execution : rien, a la compilation, ne confronte sa declaration a
+> cet appel.
 
 ## La regle qui commande tout : **`Fperso` decide de la forme appelee**
 
@@ -25,16 +26,9 @@ A5PMTAB appellera la forme non suffixee, qu'il ne trouvera pas.
 
 Les deux formes ne sont pas interchangeables : **elles n'ont pas le meme nombre de
 parametres**. Mesure sur les **82 paires** de noms appariees du prototype : **75 ont
-exactement un parametre d'ecart** -- ce parametre etant `Id`.
-
-### C'est l'explication exacte de l'erreur d'appel
-
-> *« Nombre de parametres errone lors de l'appel de DEFPROCINTERRO_APRES : la fonction
-> attend 0 parametre(s) et l'appelant a place 1 parametre(s) sur la pile »*
-
-Ce message n'est pas obscur une fois la regle connue : **la forme appelee et la forme
-declaree ne correspondent pas.** Soit `Fperso` est actif et vous avez ecrit la forme non
-suffixee, soit l'inverse.
+exactement un parametre d'ecart** -- ce parametre etant `Id`. Si **la forme appelee et la
+forme declaree ne correspondent pas** -- `Fperso` actif et la forme non suffixee ecrite, ou
+l'inverse --, la callback ne recoit pas le nombre de parametres qu'A5PMTAB lui passe.
 
 ### Un ecran du standard porte les DEUX formes cote a cote
 
@@ -56,14 +50,14 @@ AP_Interroger_Tableaux(<applic>, <idTableau2>, options)
 tableau. Le nombre ne fait que **correler** : le tableau principal se passe de `Perso`, le
 secondaire en a besoin pour se distinguer.
 
-> **Correction du 2026-08-28.** La premiere version de cette page enoncait la regle comme
-> « un tableau -> non suffixee ; plusieurs tableaux -> suffixee ». **Juste dans l'effet, faux
-> dans la cause** -- et surtout, elle omettait le point actionnable : `Nom=`.
+> **« Un tableau -> non suffixee ; plusieurs tableaux -> suffixee »** : cette regle est
+> **juste dans l'effet, fausse dans la cause** -- et surtout, elle omet le point
+> actionnable : `Nom=`.
 
-**Le cas vecu** : un ecran mono-tableau fonctionnel, callbacks non suffixees ; on ajoute un
-second tableau en **reutilisant les memes hooks**. Les deux tableaux se disputent alors la
-meme serie de callbacks. **Le correctif** : donner au second tableau son `Fperso` et son
-`Nom='<X>'`, et ecrire une serie `DefProcInterro_<X>_*` dediee.
+**Ajouter un second tableau a un ecran mono-tableau** (callbacks non suffixees) en
+**reutilisant les memes hooks** : les deux tableaux se disputent la meme serie de callbacks.
+Donner au second tableau son `Fperso` et son `Nom='<X>'`, et ecrire une serie
+`DefProcInterro_<X>_*` dediee.
 
 ## `Id` est passe PAR ADRESSE -- et le fichier de prototypes ecrit le contraire
 
@@ -81,16 +75,19 @@ endf
 >
 > `objet/proto_a5pmtab.dhsp` ecrit `DefProcInterro_Apres(Id)`, **sans esperluette**, et
 > **aucune** de ses 90 callbacks non suffixees n'en porte. C'est **faux** : A5PMTAB passe
-> `Id` **par adresse** (confirme par l'architecte du workspace).
+> `Id` **par adresse**.
 >
 > **C'est le fichier dont le role est de declarer le contrat qui se trompe sur le point le
 > plus dangereux.** Les deux autres sources livrees sont, elles, correctes -- les extraits
-> de code `A5/source/ExtraitsErp/divalto_a5pmtab_*.dhsp` **et** les ecrans du standard en
+> de code `ExtraitErp/divalto_a5pmtab_*.dhsp` **et** les ecrans du standard en
 > production ecrivent bien `&Id`.
 >
 > **Consequence de methode** : sur A5PMTAB, `proto_a5pmtab.dhsp` sert a connaitre la
 > **liste** des callbacks et leur **nombre de parametres** -- pas leur mode de passage.
-> Pour le mode de passage, se referer aux extraits ou a un ecran du standard.
+> Pour le mode de passage, se referer aux extraits ou a un ecran du standard. Pour une fonction
+> qu'A5PMTAB **exporte** (`Creer_Parametre`, les `AP_*`), l'objet compile `a5pmtab.dhop` fait
+> foi : `searching-erp-sources/scripts/extract_dhop_protos.py` en lit le bloc de prototypes. Les
+> callbacks n'y sont pas : l'objet ne tranche pas le mode de passage de `Id`.
 
 Un parametre declare `Id` alors que l'appelant empile une adresse fait lire une adresse
 comme une valeur : c'est la meme famille de defaut que le `1A` de
@@ -136,6 +133,39 @@ consultation, via `AP_Interroger_Tableaux`) et `DefProcSaisie_*` (tableau en sai
 `DefProcTriAvant(Id)` · `DefProcTriApres(Id)` · `DefProcTriAvantErase(Id)` ·
 `DefProcTriSelectionNiveau(Id, &Ligne)` · `DefProcTriTraiterNiveau(Id, &Ligne)` ·
 `DefProcTriAvantNiveau(Id, &Ligne, Niveau, NivMax)` · `DefProcTriLecturElemTrie(Id, Ligne)`
+
+#### La chaine de tri : format, construction, piege du `;` en tete
+
+`InitTri` -- et les points d'entree `Tableau_Tri_<Nom>` des modules de traitement du standard,
+qui rendent le tri par defaut d'un tableau -- attendent une **liste de numeros de colonnes
+separes par `;`**. Le format est ecrit en commentaire dans le standard X.13, sur 54 callbacks
+`InitTri` de 24 fichiers (par exemple `gttcdhb600.dhsp`, lignes 146 a 151) :
+
+| Chaine | Effet |
+|---|---|
+| `'2;3-;4'` | colonnes 2, 3 et 4, la 3 en decroissant |
+| `'2+;3;5'` | `+` = croissant ; facultatif, c'est le sens par defaut |
+| `'1-#2-#3+#6-'` | arbre : colonne 1 decroissante ; niveaux 2 et 6 toujours decroissants, niveau 3 toujours croissant |
+| `'1-#2+;2#2'` | colonne 1 decroissante (niveau 2 force croissant), puis colonne 2 croissante (niveau 2 force croissant) |
+
+**Le `;` separe deux criteres ; ce n'est pas un prefixe** (#821) : aucune des quatre formes
+ci-dessus ne commence par `;`. Le moteur du tableau est protege : on n'a pas relu comment il
+traite un critere vide en tete de chaine.
+
+Construction a reprendre -- le premier critere s'**affecte**, les suivants s'**ajoutent** avec
+leur `;` (`a5ttcor001.dhsp`, lignes 118 et 121) :
+
+```diva
+ColNum = XmeListGetColumnNumberByName(<idTableau>, '<enreg>', '<donnee1>')
+ColPar = [NoSpaces(ColNum) '-']            ; 1er critere : affectation, sans ;
+ColNum = XmeListGetColumnNumberByName(<idTableau>, '<enreg>', '<donnee2>')
+ColPar &= [';' NoSpaces(ColNum) '-']       ; criteres suivants : ; puis numero
+FReturn(ColPar)
+```
+
+`XmeListGetColumnNumberByName` rend **0** si la donnee n'est pas dans le tableau, ou si elle est
+cachee par `XmeSetAttribut` (page Divalto du meme nom) : tester le numero avant de l'ajouter a la
+chaine, sinon le critere porte la colonne `0`.
 
 ### Lignes, ruptures, niveaux
 

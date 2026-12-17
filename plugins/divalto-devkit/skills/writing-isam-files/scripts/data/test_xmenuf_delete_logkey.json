@@ -1,5 +1,5 @@
 {
-    "Fichier": "{CHEMIN_FICHIERS}/g3f.dhfi",
+    "Fichier": "<arborescence specifique ({CHEMIN_SPECIFIQUE})>/g3fu.dhfi",
     "Structure": "structure_xmenuf_m2.json",
     "Key": "Index_A_M2",
     "Donnees": {"Ce": "2", "Reg": "ZZZTEST", "Ordre": "      10"}

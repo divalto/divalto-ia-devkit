@@ -58,31 +58,40 @@ Voir [dhps-structure.md](dhps-structure.md) pour le detail des conventions .dhps
 ```ini
 [general]
 nom="divalto achat-vente"
-progexec="ia.dhop"
+progexec="xx.dhop"
 date="20260203034221264799"
-util="EBX13"
+util="XX"
 filtres="??pp*;??pc*;??pm*;??pz*;??p9*"
 modeweb=3
-projetstandard=1
 ```
+
+> Cet exemple **n'ecrit pas** `projetstandard` : la cle est absente des 91 `.dhpt` reels
+> mesures, projets standard Divalto compris (cf. la table ci-dessous).
+
+> **Ce que « Obligatoire » veut dire ici** : la colonne rapporte une **mesure sur les
+> `.dhpt` reels** (91 fichiers : 85 projets standard Divalto + 6 projets de surcharge),
+> pas une exigence de xwin7. Aucun outil du devkit n'ecrit ni ne lit ces cles -- le
+> validateur de projet ne verifie que des **sections**. Une cle marquee `oui` est une cle
+> qu'on trouve partout ; en marquer une `oui` parce qu'un exemple la portait est
+> exactement l'erreur qui a mis `projetstandard` dans cette colonne.
 
 | Cle | Description | Exemple | Obligatoire |
 |-----|-------------|---------|-------------|
-| nom | Nom du projet entre guillemets | `"divalto achat-vente"` | oui |
-| progexec | Programme executable (.dhop) | `"ia.dhop"` | oui |
-| date | Horodatage 20 chiffres (format non strict, xwin7 ne valide pas) | `"20260203120000000000"` | oui |
-| util | Utilisateur createur/modificateur | `"EBX13"` | oui |
-| filtres | Patterns de filtrage (separes par `;`) | `"??pp*;??pc*"` | oui (peut etre vide) |
-| modeweb | Mode web (3 = dual web/desktop) | `3` | oui |
-| projetstandard | 1 = projet standard Divalto, 0 = projet partenaire | `1` | oui |
-| **cheminbases** | Pointe sur le dossier des **sources** standard (cf. sous-section dediee ci-dessous) | `"/../../../sources/v2026_erpx13_p223a"` | oui sur un `.dhpt` de surcharge |
+| nom | Nom du projet entre guillemets | `"divalto achat-vente"` | oui (91/91) |
+| progexec | Programme executable (.dhop) | `"ia.dhop"` | 85/91 |
+| date | Horodatage 20 chiffres (format non strict, xwin7 ne valide pas) | `"20260203120000000000"` | oui (91/91) |
+| util | Utilisateur createur/modificateur | `"XX"` | oui (91/91) |
+| filtres | Patterns de filtrage (separes par `;`) | `"??pp*;??pc*"` | 89/91 (peut etre vide) |
+| modeweb | Mode web (3 = dual web/desktop) | `3` | 90/91 |
+| ~~projetstandard~~ | **Absente de tous les `.dhpt` mesures** -- ne pas l'ecrire. La distinction standard / surcharge se lit sur `surcharge=`, presente dans la section `[general]` reelle. | — | **non (0/91)** |
+| **cheminbases** | Pointe sur le dossier des **sources** standard (cf. sous-section dediee ci-dessous) | `"/../../../sources/v2026_erpx13_p223a"` | **4/91** -- annoncee « obligatoire sur une surcharge », elle n'est presente que dans 4 fichiers sur 91 alors qu'il y a 6 surcharges. |
 | **flagrelatif** | `1` = `cheminbases` est relatif au `.dhpt` (recommande), `0` ou absent = absolu | `1` | conseille sur un `.dhpt` de surcharge |
 | **f5compile** | `1` = active la compilation incrementale F5 dans xwin7 | `1` | typiquement `1` sur un `.dhpt` de surcharge |
 | **typetransport** | Mode de transport entre xwin7 et le compilateur, observe `3` sur les surcharges fonctionnelles | `3` | typiquement `3` sur un `.dhpt` de surcharge |
 
 **Note sur `date=`** : la documentation precedente decrivait un decoupage `YYYYMMDDHHMMSSmmm999`, mais ce decoupage n'est pas applique en pratique -- l'exemple `20250925268411001599` decompose donne `MM=84` (minute > 59), impossible. xwin7 ne valide pas ce champ ; toute valeur de 20 chiffres est acceptee. Recommandation pragmatique : generer `YYYYMMDD` + 12 zeros (ex: `"20260203000000000000"`).
 
-**Convention de casse pour les noms de version ERP** : les chemins versionnes (`cheminbases`, `repobjet`, ...) doivent utiliser le format `v<annee>_erp<x>_p<patch>` **tout en minuscule** -- par exemple `v2026_erpx13_p223a` et **pas** `v2026_erpX13_p223a` (la convention sure observee terrain est lowercase, le `X` majuscule fonctionne sur certains postes mais pas sur d'autres).
+**Casse des noms de version ERP** : sans effet. Les chemins Harmony sont insensibles a la casse : `v2026_erpx13_p223a` et `v2026_erpX13_p223a` designent le meme repertoire (verifie sur un poste : chemins declares en minuscules, accedes en majuscules). Le nommage lui-meme est une convention du poste, pas une norme : `v<annee>_erp<x>_p<patch>` n'est qu'un exemple observe.
 
 #### Sous-section `cheminbases` (specifique aux `.dhpt` de surcharge)
 
@@ -114,12 +123,11 @@ Le chemin `../../../sources/v2026_erpx13_p223a` est relatif a l'emplacement du `
 xwin-s-projet      2.0
 [general]
 nom="divalto achat-venteu"
-progexec="ia.dhop"
+progexec="xx.dhop"
 date="20260527120000000000"
-util="EBX13"
+util="XX"
 filtres="??pp*;??pc*;??pm*;??pz*;??p9*"
 modeweb=3
-projetstandard=0
 cheminbases="/../../../sources/v2026_erpx13_p223a"
 flagrelatif=1
 f5compile=1
@@ -132,7 +140,7 @@ repobjetsurcharge="/specifs/<workspace>/objets/"
 repbrowse="/objets/v2026_erpx13_p223a/browse"
 repbrowsesurcharge="/specifs/<workspace>/navigation/"
 implicites="impltmp.txt"
-versioncible="X.13"
+versioncible="X.48"
 [communs]
 nom="surcharges_communes"
 [sousprojets]
@@ -143,10 +151,9 @@ nom="surcharges_communes"
 
 Conventions appliquees :
 - En-tete `xwin-s-projet` (variante surcharge)
-- `projetstandard=0` (projet partenaire, pas livre Divalto)
 - `cheminbases` relatif vers les **sources** standard (`/sources/v.../`, pas `/objets/v.../`)
 - `flagrelatif=1`, `f5compile=1`, `typetransport=3` -- les 3 cles `[general]` souvent oubliees a la generation
-- Noms de version en lowercase (`v2026_erpx13_p223a`)
+- `versioncible` est la version du runtime Divalto (mesure : `"X.48"` sur un projet X.13), **pas** la version de l'ERP : la version ERP se lit dans le segment versionne de `repobjet` / `cheminbases`
 - Pas de `.dhps` de surcharge dans `[sousprojets]` -- ils sont auto-detectes via `cheminbases` (cf. PROJ17)
 
 ### [profildefaut] (OBLIGATOIRE, peut etre vide)
@@ -172,7 +179,7 @@ versioncible="X.45"
 | nom | Nom du profil (attention accent `\xe9` en ISO-8859-1) |
 | repobjet | Chemin du repertoire objet |
 | implicites | Fichier d'implicites (attention accent) |
-| versioncible | Version cible de compilation |
+| versioncible | Version cible de compilation : celle du runtime (`"X.48"` sur un projet X.13), pas la version de l'ERP |
 
 **Attention encodage** : `développement` contient `\xe9` (e accent aigu en ISO-8859-1). Ne pas ecrire `developpement` sans accent (PROJ14, PROJ15).
 

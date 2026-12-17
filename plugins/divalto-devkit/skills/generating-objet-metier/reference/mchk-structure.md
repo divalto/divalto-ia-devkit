@@ -4,6 +4,8 @@
 
 - Sections du fichier (dans l'ordre)
 - Fonctions obligatoires par categorie
+- Fonctions qui affichent un message
+- Fonctions de reservation : le mode `f` attend par defaut
 - Conventions de nommage dans le mchk
 - Tokens Jinja2 utilises
 
@@ -63,6 +65,11 @@ Define {TABLE_MAJUSCULE}_FieldNames_Min   = '{CHAMPCLE};LIBELLE'
 Declaration_{NomVue}  RS_{NomVue}  ;instance globale
 ```
 
+`Declaration_{NomVue}` est une macro `Define`, portee par `{domaine_2l}tcficsql.dhsp` (include de
+la section 3) : elle n'existe que dans un source qui inclut ce fichier. Hors de l'objet metier, ou sans
+l'include, ecrire la forme directe `RecordSql '<fichier>.dhoq' {NomVue} <instance>` -- voir le skill
+coding-diva-advanced, page `recordsql-advanced.md`, section « Declarer une instance RecordSql » (#575).
+
 ### 6. Proto + Init_Module
 
 ```
@@ -106,6 +113,65 @@ endF
 
 ---
 
+## Fonctions qui affichent un message
+
+Certaines fonctions generees appellent `<X>_GererErreurCheck`, qui affiche un message du fichier
+de messages. Ni leur nom ni leur signature ne le disent. Les appeler dans un controle qui affiche
+ensuite son propre message produit **deux messages** a l'ecran (#361).
+
+| Fonction generee | Affiche un message ? | Quand | Test silencieux equivalent |
+|------------------|----------------------|-------|----------------------------|
+| `Seek_{NomVue}`, `SeekAndLoad_{TABLE}`, `Load_{TABLE}`, `Load_{TABLE}_Record`, `Give_{TABLE}` | non | -- | elles-memes : retour `0` = trouve |
+| `Find_{TABLE}_PK`, `Find_{TABLE}_Lib`, `Find_{TABLE}` | oui | enregistrement **non trouve** (message `--msg-non-trouve`) | `Give_{TABLE}(&enreg, cle) = 0` |
+| `Exists_{TABLE}`, `Exists_{TABLE}_Record` | oui | enregistrement **trouve** (message 9500, « existe deja ») ; retour `true` | `Give_{TABLE}(&enreg, cle) = 0` |
+
+`Exists_{TABLE}` n'est donc pas un predicat neutre : c'est le controle d'unicite avant une creation.
+Son commentaire d'en-tete (« controle d'existence simple »), repris du standard, ne le dit pas.
+Le standard X.13 suit la meme convention : sur ses Module Check, 1 195 des 1 209 `Exists_<X>`
+appellent un message dans leur corps, aucun des 1 232 `Give_<X>`.
+
+---
+
+## Fonctions de reservation : le mode `f` attend par defaut
+
+Les fonctions `Reservation_{table}_Lock/Shift/Share` et `Res_{table}_Lock/Shift/Share` generees
+transmettent leur parametre `f` a la fonction `{PREFIX_}Proc_Lock_SQL` (`_Shift_SQL`, `_Share_SQL`)
+du module, declaree dans le `*tmchk000.dhsp` du domaine. Sa valeur par defaut, `0`, **attend** :
+rien dans le nom ni dans la signature ne le dit (#643). Comportement documente dans l'en-tete de ces
+fonctions, identique dans les 17 `*tmchk000.dhsp` du standard X.13 :
+
+| `f` | Si l'entite est deja reservee |
+|-----|-------------------------------|
+| `0` (defaut genere) | la fonction reessaie : tant que l'operateur n'a pas abandonne si `err <> 0` (cas du defaut genere, `err = C_MsgErr_Res_Generique`), 10 secondes en interactif et 10 minutes en batch si `err = 0` |
+| `NoStatus` | la fonction ne rend la main que si la reservation a reussi |
+| `NoWait` | la fonction rend la main immediatement apres le premier essai, avec un retour `<> 0` |
+| `NoWaitMsg` | une boite de dialogue propose de reessayer ou d'abandonner : a n'employer que dans un traitement interactif |
+
+Constantes declarees dans `a5tc900.dhsp` : `NoStatus = 1`, `NoWait = 2`, `NoWaitMsg = 3`.
+
+**Regle.** La reservation **exclusive** d'une entite que l'utilisateur vient de designer (saisie
+d'une cle, chargement d'une ligne, lecture d'une douchette) -- un `Res_{table}_Lock` ou un
+`Reservation_{table}_Lock` -- passe `f = NoWait` et traite le retour `<> 0` (message, refus de la
+valeur). Exemple du standard : `Res_PieceEtb_Lock` (`cctmchk000.dhsp`) appelle
+`CC_Proc_Lock_SQL(..., NoWait)`. Hors traitement interactif, `NoWait` et non `NoWaitMsg`, dont la
+boite de dialogue attend une reponse.
+
+```
+If Res_{table}_Lock({ChampCle}, f = NoWait) <> 0
+	; entite deja reservee : prevenir l'utilisateur et refuser la valeur
+EndIf
+```
+
+Les autres reservations gardent le defaut genere, ou le mode du standard : un traitement par lot
+doit attendre, et le partage du dossier a l'ouverture d'un zoom attend que la reservation reussisse
+(`Res_Soc_Share(MZ.Dos, f=NoStatus)`, la forme des zooms du standard).
+
+Le Zoom SQL genere n'est pas concerne : il reserve par `Zoom.Res`, et le framework affiche
+« Fiche reservee » et annule la modification en cas d'erreur de partage (manuel Zoom SQL,
+`ZoomModification`).
+
+---
+
 ## Conventions de nommage dans le mchk
 
 | Element | Convention | Exemple |
@@ -116,6 +182,7 @@ endF
 | ChkData | `ChkData_{TABLE_MAJUSCULE}` | `ChkData_RTLFAMRGLT` |
 | Record INIT | `{table_minuscule}_INIT` | `rtlfamrglt_INIT` |
 | FieldNames_Min | `{TABLE_MAJUSCULE}_FieldNames_Min` | `RTLFAMRGLT_FieldNames_Min` |
+| Domaine de valeurs d'un champ | `GetValues_{TABLE_MAJUSCULE}_Field_{Champ}` (non generee par le template : a ajouter pour chaque champ case a cocher ou liste -- `GetValues_OuiNon()` rend 1 = Non, 2 = Oui) | `GetValues_RTLFAMRGLT_Field_ActifFl` |
 
 ---
 
@@ -148,3 +215,5 @@ Tokens derives (calcules par `generate_mchk.py`) :
 |-------|-----------|
 | `NOMVUE_MAJUSCULE` | `NomVue.upper()` |
 | `ChampCle_lower` | `ChampCle` avec 1ere lettre minuscule |
+| `CE_CHAMP`, `CE_VALEUR` | Code enregistrement de la table : ligne `CE=` du dictionnaire (`--dhsd`), sinon `--ce` ; obligatoire |
+| `MSG_NON_TROUVE` | Numero du message « non trouve » (`--msg-non-trouve`) ; obligatoire |

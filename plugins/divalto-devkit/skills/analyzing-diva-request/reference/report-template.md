@@ -13,6 +13,7 @@ Le rapport markdown produit a la phase 4 suit la structure decrite dans le skill
 | 4.1 | Appelants potentiels | evidence.impact.callers | Aucun (deterministe, borne a 15) |
 | 4.2 | Propagation des changements | -- | **Majeur** : a rediger selon le type de modif |
 | 4.3 | Surcharges existantes | -- | **Majeur** : chercher OverWrittenBy dans section 2 |
+| 4.4 | Autres points qui portent le meme controle | -- | **Majeur** : lister d'office tous les ecrans qui portent le controle |
 | 5 | Endroit ou agir | -- | **Majeur** : 1-3 propositions avec lien section 2 |
 | 6 | Pistes complementaires | Suggestions deterministes | Majeur : 3-5 items contextuels |
 | 7 | Points d'attention | Metriques | Mineur : conventions domaine |
@@ -37,9 +38,14 @@ Sources : les skills `coding-diva-advanced` (patterns de langage) et `creating-d
 Selon le type d'intervention envisage :
 
 - **Ajout de champ** : dictionnaire + masque + RecordSql + audit
-- **Modification de signature** : tous les callers de section 4.1
+- **Modification de signature** : tous les appelants -- la section 4.1 n'en est qu'une recherche bornee
+- **Cle partagee deplacee** (reservation, cache, comparaison de liste, index applicatif) : changer la signature dans le code d'un projet client (le compilateur designe chaque appel a migrer, si le nouveau parametre n'a pas de valeur d'initialisation, hors appels par le nom, sur les projets qu'il recompile) ; variante et retrait programme de l'ancienne pour une fonction publique d'add-on (#634)
 - **Suppression** : verifier qu'aucun appelant n'existe (sinon blocage)
 - **Nouveau zoom** : integration menu, zoom des zooms, constante
+- **Cle d'identite etendue** (fonction de comparaison de liste, critere de doublon) : tous les sites qui recherchent par cette cle. La fonction de comparaison est atteinte par son nom (`GetAdressFunction`), la section 4.1 ne la voit pas ; un `ListSeek` / `ListSearch` qui ne renseigne pas le champ ajoute ne trouve plus rien (recherche infructueuse). Detail : skill `building-preaction-report`, section 4.2.
+- **Valeur d'un champ fixee** (« desormais tous les X sont Y ») : sites qui testent le champ, verdict toujours vrai / toujours faux / inchange -- `workflow.md`, « Recenser avant de modifier »
+
+Detail, et comment ces listes arrivent dans le livrable (type 3 a forcer au CP5a quand il n'a pas d'appelant) : skill `building-preaction-report`, page `reference/report-sections.md`, section 4.2.
 
 ### Section 4.3 -- Surcharges existantes
 
@@ -51,9 +57,13 @@ Grep regex dans les snippets section 2 :
 
 Pour chaque match : `Fichier X surcharge par Y dans le domaine Z`. Implication : `toute modification a porter dans la surcharge aussi`.
 
+### Section 4.4 -- Autres points qui portent le meme controle
+
+Une demande qui touche un controle (unicite, doublon, existence, obligatoire) : lister d'office tous les points qui le portent -- creation ET modification, puis les autres ecrans de la table -- avec, pour chacun, la colonne que teste son `Case`. Detail : skill `building-preaction-report`, page `reference/report-sections.md`, section 4.4 (#635).
+
 ### Section 5 -- Endroit ou agir (critique)
 
-Format par proposition (1-3 max) :
+Format par proposition (1-3 max ; la borne compte les actions, pas les sites -- une proposition liste tous ses sites) :
 
 ```markdown
 ### Proposition N : <titre imperatif en 1 ligne>
@@ -66,7 +76,15 @@ Format par proposition (1-3 max) :
 
 Regle absolue : chaque proposition doit citer un exemple concret de la section 2.
 
-UC recommandations courantes :
+#### Mecanisme deja en place
+
+Si le CP4 a etabli que le comportement demande existe deja (`reference/workflow.md`, « Recenser
+avant de modifier ») : la proposition liste ses N exemplaires (fichier, signature), dit ce qu'il
+couvre deja critere par critere, presente les deux voies quand les copies ont diverge (completer
+chaque exemplaire, ou une fonction commune), chacune avec son cout, et chiffre les N sites -- pas
+« creer sur ce modele ».
+
+Recommandations courantes :
 - Creer une entite -> `creating-diva-entity`
 - Modifier une entite existante -> `modifying-diva-entity`
 - Surcharger un zoom -> `binding-zoom-to-field`
@@ -76,8 +94,8 @@ UC recommandations courantes :
 
 3-5 items parmi :
 - Requete Cypher supplementaire (advisory) avec code copier-coller
-- Grep X.13 cible avec commande complete
-- Fichier X.13 a lire en entier
+- Grep cible dans le code du workspace, avec commande complete
+- Fichier du workspace a lire en entier
 - Page de reference d'un skill du devkit a consulter
 - Skill existant a invoquer (ex : `testing-erp` pour valider visuellement)
 
@@ -93,6 +111,6 @@ En plus des elements deterministes (bornes, duree, disparus), le LLM ajoute :
 
 1. **Jamais d'invention `fichier:ligne`** : toute reference vient des JSON intermediaires
 2. **Toujours lier sections 5 et 2** : chaque proposition d'action doit citer un pattern existant
-3. **Marquage X.12/X.13 systematique** : verifier avant livraison qu'aucun `[X.12]` n'est nu
-4. **Max 3 propositions en section 5** : si plus, basculer en section 6
+3. **Marquage graphe / verifie systematique** : verifier avant livraison qu'aucun `[X.12]` n'est nu
+4. **Max 3 propositions en section 5** : si plus, basculer en section 6 -- la borne compte les actions ; une proposition liste tous ses sites
 5. **Langue francaise** : pas d'anglicismes sauf termes techniques DIVA (RecordSql, OverWrittenBy)

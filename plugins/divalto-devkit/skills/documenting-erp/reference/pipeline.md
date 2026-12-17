@@ -14,13 +14,13 @@ Source -> extraction -> assemblage -> rendu. Ce document precise chaque etape et
 ## Schema general
 
 ```
-┌─ Sources ERP X.13 (verite vivante) ─────────────────────────┐
+┌─ Sources ERP du standard (verite vivante) ──────────────────┐
 │                                                             │
 │  .dhsd (dictionnaires)         │ {CHEMIN_FICHIERS}/*.dhsd   │
-│  masques .dhsf                 │ {CHEMIN_ERP_STANDARD}/...  │
-│  modules .dhsp/.dhsq           │ {CHEMIN_ERP_STANDARD}/...  │
+│  masques .dhsf                 │ {CHEMIN_ERP_STANDARD}      │
+│  modules .dhsp/.dhsq           │ {CHEMIN_ERP_STANDARD}      │
 │  base SQL Server (export JSON) │ {CHEMIN_SCHEMA_SQL}/...    │
-│  graphe Neo4j (advisory X.12)  │ MCP diva-mcp               │
+│  graphe Neo4j (advisory)       │ MCP diva-mcp               │
 │                                                             │
 └─────────────┬───────────────────────────────────────────────┘
               │
@@ -33,7 +33,7 @@ Source -> extraction -> assemblage -> rendu. Ce document precise chaque etape et
               │
               ▼
 ┌─ Enrichissement narratif (humain + Claude) ─────────────────┐
-│  Sources autorisees : code X.13 + fragments reference/ +    │
+│  Sources autorisees : code standard + fragments reference/ +│
 │  connaissance collaborateur (jamais matiere digeree externe)│
 │  Renseigne : business.role, business.rules, business.examples│
 │  Marque : meta.a_verifier pour tout non-source              │
@@ -76,9 +76,9 @@ Server (script de dump interrogeant `information_schema.columns` et
 
 | Source                                         | Contenu extrait                 | Script                |
 |------------------------------------------------|---------------------------------|-----------------------|
-| Graphe Neo4j diva-mcp (advisory X.12)          | FK, liens programmes-entites    | extract_relations.py  |
-| Code source `.dhsp`/`.dhsq` (X.13)             | Zooms f8, Record OverWrittenBy  | extract_relations.py  |
-| Masques `.dhsf` (X.13)                         | f8=, table_associee, onglets    | Claude (lecture)      |
+| Graphe Neo4j diva-mcp (advisory)               | FK, liens programmes-entites    | extract_relations.py  |
+| Code source `.dhsp`/`.dhsq` (standard)         | Zooms f8, Record OverWrittenBy  | extract_relations.py  |
+| Masques `.dhsf` (standard)                     | f8=, table_associee, onglets    | Claude (lecture)      |
 | Heuristique sur noms de champs (DOS, ETB, CPT) | Relations probables a confirmer | extract_relations.py  |
 
 ### Narratif et metier
@@ -92,8 +92,8 @@ Server (script de dump interrogeant `information_schema.columns` et
 | Connaissance metier du collaborateur           | role, rules, examples concrets  | Collaborateur      |
 
 **Sources interdites** : `archive/*`, `raw/*`, ou toute matiere digeree non
-canonique. Un skill reste autonome chez tout collaborateur
-(cf. `.claude/skills/README.md` sections Autonomie).
+canonique. Un skill ne renvoie qu'a ce qui est livre avec lui : il reste
+autonome chez tout collaborateur.
 
 ## Extraction
 
@@ -121,20 +121,20 @@ Entree : `--entity CLI --source heuristic|neo4j|code`.
 Sortie : YAML partiel de relations : liste de `{source_entity, target_entity, type, cardinality, source_field?}`.
 
 - `heuristic` : scan des noms de champs avec table de conversion embarquee
-- `neo4j` : graphe advisory X.12 via MCP diva-mcp (si dispo)
-- `code` : scan des .dhsf/.dhsp X.13 pour `f8=` et `Record ... OverWrittenBy`
+- `neo4j` : graphe advisory de la version documentee, via MCP diva-mcp (si dispo)
+- `code` : scan des .dhsf/.dhsp du standard pour `f8=` et `Record ... OverWrittenBy`
 
 ## Enrichissement narratif
 
 Etape manuelle assistee par Claude. Pattern :
 
 1. Claude charge les `.partial.yaml` produits par les scripts.
-2. Pour chaque entite, Claude ouvre les sources X.13 (masques, modules)
+2. Pour chaque entite, Claude ouvre les sources du standard (masques, modules)
    associees et extrait role, regles, processus **avec citation fichier:ligne**.
 3. Claude propose une redaction pour `business.role`, `business.criticality`,
    `business.processes`, `business.business_rules`, `business.examples`.
 4. Collaborateur revise, valide, corrige avec sa connaissance metier.
-5. Tout contenu non sourcable depuis X.13 et non valide par le collaborateur
+5. Tout contenu non sourcable depuis le standard et non valide par le collaborateur
    est marque `[A VERIFIER]` dans `meta.a_verifier`.
 
 ## Assemblage

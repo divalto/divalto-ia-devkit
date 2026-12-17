@@ -52,7 +52,7 @@ EXTERN_ID_LABELS = {
 # l'equipe Divalto pour audit et tracabilite.
 AUDIENCES = ("externe", "interne")
 
-# Regex pour detecter les refs X.13 dans les narratifs (pour sanitize externe).
+# Regex pour detecter les refs aux sources du standard dans les narratifs (pour sanitize externe).
 # - `gttmchkart.dhsp:4454` ou `foo.dhsq:12` -> refs fichier:ligne explicites
 # - `[gttmchkart.dhsp]` ou `[gtez000_sql.dhsf]` -> citations inline entre crochets
 # - `C:/Developpements...` -> chemins absolus
@@ -64,7 +64,7 @@ _ABS_PATH_RE = re.compile(
 
 
 def _sanitize_narrative(text: str, audience: str) -> str:
-    """Retire les refs X.13 d'un texte narratif en audience externe.
+    """Retire les refs aux sources du standard d'un texte narratif en audience externe.
 
     En interne : renvoie le texte tel quel (les refs sont legitimes pour audit).
     En externe : supprime les chemins absolus, les `foo.dhsp:123`, les `[foo.dhsp]`.
@@ -73,7 +73,7 @@ def _sanitize_narrative(text: str, audience: str) -> str:
     """
     if not text or audience == "interne":
         return text
-    text = _ABS_PATH_RE.sub("la source X.13", text)
+    text = _ABS_PATH_RE.sub("la source du standard", text)
     text = _FILE_LINE_RE.sub(r"\1", text)
     text = _BRACKETED_FILE_RE.sub("", text)
     # Nettoyer les doubles espaces et les espaces orphelins devant la ponctuation
@@ -455,10 +455,10 @@ def render_entity_technical(e: dict, audience: str = "interne") -> str:
                      f"{info.get('procedures_public_count', '?')} procedures publiques)")
     # Analyse CE : drapeaux multi-etats Ce1..CeA (utilisation + valeurs).
     # Reservee a l'audience interne : le detail technique des drapeaux Ce1..CeA
-    # est utile pour le dev Divalto mais bruite le livrable distributeur (cf
-    # POC validee 2026-04-23 : absence de cette section en externe), et les
+    # est utile pour le dev Divalto mais bruite le livrable distributeur (cette
+    # section est absente en externe), et les
     # `_[A VERIFIER]_` de la colonne `description_metier` leakaient dans le
-    # livrable externe (regression signalee par Stephane 2026-04-24).
+    # livrable externe.
     ce = t.get("ce_analysis") or {}
     ce_fields = ce.get("fields") or []
     if ce_fields and audience == "interne":
@@ -466,7 +466,7 @@ def render_entity_technical(e: dict, audience: str = "interne") -> str:
         lines.append(f"**Codes d'etat Ce1..CeA (drapeaux multi-etats)** — {ce.get('summary','')}")
         lines.append("")
         lines.append("Chaque CE est un champ char(1). La description metier est redigee a partir "
-                     "des signaux X.13 (commentaire dictionnaire, constantes du Module Check, "
+                     "des signaux du standard (commentaire dictionnaire, constantes du Module Check, "
                      "regle d'activation) avec citation fichier:ligne. La colonne *Signaux* "
                      "rappelle le role technique deduit de l'usage SQL (indexes, co-colonnes).")
         lines.append("")
@@ -752,7 +752,7 @@ def collect_a_verifier(module: dict, entities: list, relations: list) -> list:
 
 
 def render_sources_annexe(module: dict, entities: list) -> str:
-    """Annexe audit : recapitulatif des sources X.13 citees dans le modele.
+    """Annexe audit : recapitulatif des sources du standard citees dans le modele.
 
     Produite uniquement en audience=interne. Permet a un auditeur de retrouver
     chaque citation (fichier:ligne) independamment du corps du livrable.
@@ -760,7 +760,7 @@ def render_sources_annexe(module: dict, entities: list) -> str:
     lines = ["## Sources consultees (audit interne)", ""]
     lines.append(
         "Cette annexe n'apparait qu'en audience `interne`. Elle recapitule les "
-        "chemins source X.13 cites dans le modele pour faciliter l'audit."
+        "chemins source cites dans le modele pour faciliter l'audit."
     )
     lines.append("")
     rows: list[tuple[str, str, str]] = []
@@ -984,4 +984,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

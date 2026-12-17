@@ -6,7 +6,7 @@ Aucun poste Divalto requis : les cas fabriquent des dictionnaires `.dhsd` minima
 en ISO-8859-1 + CRLF dans un repertoire temporaire (cf. tests/README.md).
 
 Lancer :
-    py .claude/skills/managing-diva-dictionaries/tests/run_all.py
+    py managing-diva-dictionaries/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -20,12 +20,36 @@ SUITES = [
     "test_options_table_specifique.py",
     "test_coherence_doc.py",
     "test_codes_regles.py",
+    "test_nature_decimales.py",
+    "test_ecriture_sure.py",
+    "test_page_dhsd_surcharge_synchro.py",
+    "test_table_de_surcharge.py",
+    "test_dict16_dictionnaire_propre.py",
+    "test_pas_de_verdict.py",
+    "test_filet_ecritures.py",
+    "test_ajout_index.py",
+    "test_identifiant_fichier.py",
+    "test_generateur_datem_lettre.py",
+    "test_inventorier_surcharge.py",
+    "test_colonne_sql.py",
+    "test_groupes_audit.py",
+    "test_retrouver_structure.py",
+    "test_taxonomie_fk.py",
+    "test_champ_ancre_taille_inconnue.py",
+    "test_fenetres_unions.py",
 ]
 
 
 def main():
     if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")
+
+    # Une suite posee dans tests/ et absente de SUITES ne tournerait jamais : le passage tombe et la nomme.
+    oubliees = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py") and f not in SUITES)
+    if oubliees:
+        print("ECHEC : %d suite(s) de tests/ absente(s) de SUITES, jamais lancee(s) : %s"
+              % (len(oubliees), ", ".join(oubliees)))
+        sys.exit(1)
 
     failed = []
     for suite in SUITES:

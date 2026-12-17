@@ -15,28 +15,29 @@ Deux familles de cas :
 
 Ce que ces cas gardent, et pourquoi :
 
-- **Deux des trois RETEX se trompaient.** #254 concluait que `esp_si_zero` n'est pas un
-  attribut valide ; il est employe 33 576 fois. #260 donnait `RTF_NOTE` pour LE style du
-  `rich_edit` ; c'est le 4e. Les cas 4 et 3 gardent la mesure **et** la refutation, de sorte
+- **Deux conclusions fausses sont refutees.** `esp_si_zero` est un attribut valide (#254) :
+  il est employe 33 576 fois. `RTF_NOTE` n'est pas LE style du `rich_edit` (#260) : c'est le
+  4e. Les cas 4 et 3 gardent la mesure **et** la refutation, de sorte
   que la conclusion fausse ne puisse pas revenir sous forme de prescription.
 - **Une regle de lint demandee a ete mesuree puis ECARTEE** (#283, `col_depl`). Le cas 6
-  garde le chiffre qui la refute : sans lui, un lot ulterieur la reintroduirait.
+  garde le chiffre qui la refute : sans lui, une modification ulterieure la reintroduirait.
 - **Le skill se contredisait lui-meme** : trois composants qu'il DOCUMENTE etaient absents de
   la liste blanche de son propre parser. Le cas 8 en fait un invariant -- toute page
   `composant-*.md` doit avoir son type reconnu.
 
 Style : ce fichier utilise le decorateur `@cas`, comme les suites des autres skills du
-plugin. `test_surcharge_presomption.py` emploie une forme anterieure ; l'aligner est trace
-note pour plus tard plutot que fait ici, hors perimetre.
+plugin. `test_surcharge_presomption.py` emploie une forme anterieure.
 
 Lancer :
-    py .claude/skills/manipulating-dhsf-screens/tests/run_all.py
+    py manipulating-dhsf-screens/tests/run_all.py
 """
+import atexit
 import glob
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,11 +49,18 @@ SCRIPTS = os.path.join(SKILL, "scripts")
 RELEVE = os.path.join(REF, "mesures-corpus.json")
 PAGE_STRUCT = os.path.join(REF, "dhsf-structure.md")
 PAGE_RICH = os.path.join(REF, "composant-rich-edit.md")
+PAGE_RADIO = os.path.join(REF, "composant-groupe-radio.md")
+PAGE_CASE = os.path.join(REF, "composant-case-a-cocher.md")
+PAGE_MULTI = os.path.join(REF, "composant-multi-choix.md")
+PAGE_BOUTON = os.path.join(REF, "composant-bouton-graphique.md")
 SKILL_MD = os.path.join(SKILL, "SKILL.md")
 TEMPLATE_ZOOM = os.path.join(SKILL, "templates", "template_zoom_sql.dhsf")
 
-# Pages que CE lot ecrit -- perimetre du controle structurel (cas 11).
-PAGES_DU_LOT = (PAGE_STRUCT, PAGE_RICH)
+# Fiches integrees le 2026-10-14 : grammaire relevee dans l'editeur, chiffres mesures.
+PAGES_FICHES = (PAGE_RADIO, PAGE_CASE, PAGE_MULTI, PAGE_BOUTON)
+
+# Pages de la grammaire verifiee et des fiches -- perimetre du controle structurel (cas 11).
+PAGES_DU_LOT = (PAGE_STRUCT, PAGE_RICH) + PAGES_FICHES
 
 CAS = []
 
@@ -86,16 +94,22 @@ def milliers(n):
     return "{:,}".format(n).replace(",", " ")
 
 
+def cite(n, texte):
+    """Le nombre figure-t-il dans le texte, sous l'une des deux graphies (6866 ou 6 866) ?"""
+    return any(re.search(r"(?<![\d.,])%s(?![\d.,]\d)" % re.escape(f), texte)
+               for f in {str(n), milliers(n)})
+
+
 # --------------------------------------------------------------------------
 
-@cas("1. Le releve porte sa source, sa date, et les six blocs du lot")
+@cas("1. Le releve porte sa source, sa date, et les sept blocs de la grammaire et des fiches")
 def cas1():
     r = releve()
     for cle in ("source", "version_erp", "date_mesure", "corpus"):
         assert r.get(cle), "champ '%s' manquant : un releve sans provenance ne vaut rien" % cle
     assert re.match(r"^\d{4}-\d{2}-\d{2}$", r["date_mesure"]), r["date_mesure"]
     attendus = ("esp_si_zero", "col_depl", "rich_edit", "widgets_de_page",
-                "chaine_des_pages", "param_case")
+                "chaine_des_pages", "param_case", "composants_a_choix_et_bouton")
     manquants = [b for b in attendus if b not in r]
     assert not manquants, "bloc(s) absent(s) : %s" % manquants
     assert "chemin" in r["corpus"].get("_note", "").lower(), (
@@ -126,7 +140,7 @@ def cas2():
 
 @cas("3. RTF_NOTE est remis a sa place -- 4e style, pas LE style")
 def cas3():
-    """#260 generalisait depuis le seul masque qu'il avait ouvert."""
+    """Un seul masque ne suffit pas a designer LE style (#260)."""
     t = nu(plat(PAGE_RICH))
     w = releve()["rich_edit"]["wstyle_observes"]
     ordre = sorted(w.items(), key=lambda kv: -kv[1])
@@ -141,12 +155,12 @@ def cas3():
     return "7 styles, RTF_NOTE en 4e (%d occurrences)" % w["RTF_NOTE"]
 
 
-@cas("4. esp_si_zero : regle de PLACEMENT, et la conclusion fausse du RETEX est refutee")
+@cas("4. esp_si_zero : regle de PLACEMENT, et la conclusion fausse (attribut invalide) est refutee")
 def cas4():
     """Le cas garde les deux sens.
 
     Sens 1 -- la regle juste (placement dans [param_saisie]) doit etre ecrite.
-    Sens 2 -- la conclusion du RETEX (« attribut invalide, ne pas l'inclure ») ne doit pas
+    Sens 2 -- la conclusion fausse (« attribut invalide, ne pas l'inclure ») ne doit pas
     revenir comme prescription. Elle est CITEE pour etre refutee : le controle porte donc
     sur la phrase, pas sur le fichier -- interdire la chaine partout ferait tomber le cas
     sur la refutation elle-meme.
@@ -156,7 +170,7 @@ def cas4():
     assert "param_saisie" in t, "nommer la sous-section qui l'accueille"
     assert b["occurrences_hors_param_saisie"] == 0, "le releve doit porter le zero"
     assert "0 occurrence ailleurs" in t, "dire qu'il n'apparait nulle part ailleurs"
-    assert "description" in t, "nommer le placement fautif du cas vecu"
+    assert "description" in t, "nommer le placement que le corpus ne montre jamais"
     for cle in ("occurrences", "masques_porteurs", "avec_saisie_non"):
         assert milliers(b[cle]) in t, "chiffre %s absent (%s)" % (cle, b[cle])
     assert "%d %%" % b["part_saisie_non_pct"] in t or "%d%%" % b["part_saisie_non_pct"] in t, (
@@ -178,8 +192,8 @@ def cas5():
     t = nu(plat(PAGE_STRUCT))
     b = releve()["param_case"]
     assert b["occurrences_ailleurs"] == 0, "le releve doit porter le zero"
-    # Le total et le nombre de masques etaient cites par la page sans etre confrontes au
-    # releve : le harnais de mutation l'a montre en changeant 7 729 sans faire tomber le cas.
+    # Le total et le nombre de masques cites par la page sont confrontes au releve : changer
+    # 7 729 doit faire tomber le cas.
     for cle in ("occurrences", "masques_porteurs"):
         assert milliers(b[cle]) in t, "chiffre %s absent de la page (%s)" % (cle, b[cle])
     for parent, n in b["parents_observes"].items():
@@ -187,22 +201,30 @@ def cas5():
         assert milliers(n) in t, "compte de %s absent de la page (%d)" % (parent, n)
     assert "systematique" in t, (
         "un pour un : le bloc est obligatoire, pas seulement autorise -- le dire")
-    assert "saisie=non" in t, "dire ce que fait un [champ] saisie=non"
+    # Ce qu'un [champ] fait d'un [param_case] (compilation refusee, valeur brute affichee) venait
+    # d'un partenaire (#254) et n'a pas ete reproduit : ni la page ni le releve ne l'ecrivent.
+    regle = releve()["param_case"]["regle"]
+    for retire in ("fait echouer la compilation", "valeur numerique brute"):
+        assert retire not in t and retire not in regle, "non reproduit, encore ecrit : %s" % retire
     return "%s occurrences, 2 parents, 0 ailleurs" % milliers(b["occurrences"])
 
 
-@cas("6. col_depl : le piege est ecrit, et la regle de lint est ECARTEE avec son chiffre")
+@cas("6. col_depl : facultatif, la regle de lint est ECARTEE avec son chiffre, et le symptome rapporte "
+     "(non reproduit) n'est pas ecrit")
 def cas6():
-    """#283 demandait un avertissement quand col_depl manque.
+    """Un avertissement quand col_depl manque (#283).
 
-    Mesuree puis ecartee : 40 % des [param_tableau] du standard n'en ont pas. Sans le
-    chiffre dans la page, un lot ulterieur reintroduirait la regle.
+    Mesure puis ecarte : 40 % des [param_tableau] du standard n'en ont pas. Sans le
+    chiffre dans la page, une modification ulterieure reintroduirait la regle. Le tableau
+    « fige » sans col_depl est le symptome d'un partenaire, que rien ici ne reproduit -- et que
+    les 1 113 tableaux du standard sans col_depl contredisent : il n'est pas ecrit.
     """
     t = nu(plat(PAGE_STRUCT))
     b = releve()["col_depl"]
-    assert "ni les fleches du clavier ni le clic" in t, (
-        "le symptome doit etre decrit : c'est ce qui rend le piege reconnaissable")
-    assert "Aucune erreur de compilation" in t, "dire que rien ne le signale"
+    for retire in ("ni les fleches du clavier ni le clic", "se fige", "Le tableau semble simplement fige"):
+        assert retire not in t, "symptome rapporte, non reproduit, encore ecrit : %s" % retire
+    assert "observe_partenaire" not in b, "le releve garde le symptome rapporte (observe_partenaire)"
+    assert "pas une propriete obligatoire" in t, "dire que col_depl est facultatif"
     for cle in ("occurrences", "masques_porteurs", "param_tableau_sans_col_depl",
                 "param_tableau_total"):
         assert milliers(b[cle]) in t, "chiffre %s absent (%s)" % (cle, b[cle])
@@ -213,14 +235,17 @@ def cas6():
     return "%s%% des blocs sans col_depl -> regle ecartee" % b["part_sans_col_depl_pct"]
 
 
-@cas("7. La chaine des pages : la regle, le piege silencieux, l'indissociabilite")
+@cas("7. La chaine des pages : la regle, le lien orphelin, l'indissociabilite -- sans le symptome rapporte")
 def cas7():
     t = nu(plat(PAGE_STRUCT))
     assert "n'a PAS de ligne suiv=" in t, (
         "l'omission est la fin de chaine : il n'y a pas de valeur « aucune »")
-    assert "0 erreur" in t, "dire que le lien orphelin COMPILE"
-    assert "OUVERTURE" in t, "et que ca casse a l'ouverture, pas avant"
-    assert "page N du masque inexistante" in t, "donner le message tel qu'il sort"
+    assert "doit designer une page presente du masque" in t, "la regle du lien"
+    # « 0 erreur, meurt a l'ouverture, page N du masque inexistante » : le symptome de #259,
+    # jamais reproduit ici. Ni la page ni le releve ne l'ecrivent.
+    regle = releve()["chaine_des_pages"]["regle"]
+    for retire in ("0 erreur", "OUVERTURE", "masque inexistante"):
+        assert retire not in t and retire not in regle, "symptome rapporte, encore ecrit : %s" % retire
     assert "indissociables" in t, (
         "page 12 et ses deux liens partent ensemble -- sinon on recree le defaut")
     assert "socle audit" in t, "dire QUAND la page 12 doit disparaitre"
@@ -267,6 +292,7 @@ def cas9():
     i = brut.index("numero=12")
     coupe = brut[:brut.rindex("[page]", 0, i)]
     d = tempfile.mkdtemp(prefix="dhsf_")
+    atexit.register(shutil.rmtree, d, True)   # supprime a la fin de la suite, que le cas tombe ou non
     casse = os.path.join(d, "casse.dhsf")
     io.open(casse, "w", encoding="iso-8859-1").write(coupe)
 
@@ -289,8 +315,9 @@ def cas9():
     assert rapport.get("success") is False, "un lien orphelin doit invalider le masque"
     detail = c1[0]["detail"]
     assert "12" in detail and "suiv" in detail, "le message doit nommer le lien fautif"
-    assert "OUVERTURE" in detail.upper(), (
-        "le message doit dire QUAND ca casse -- sinon on cherche a la compilation")
+    assert "Retirer la ligne suiv=" in detail, "le message doit dire quoi faire"
+    assert "OUVERTURE" not in detail.upper() and "inexistante" not in detail, (
+        "le message ne raconte plus le symptome rapporte (#259), jamais reproduit")
     return "intact : 0 violation ; casse : DHSF06 leve avec un message actionnable"
 
 
@@ -306,11 +333,11 @@ def cas10():
     return "%d non-ajouts declares, des deux cotes" % len(b)
 
 
-@cas("11. Aucune trace de poste ni d'identite dans les pages ecrites par ce lot")
+@cas("11. Aucune trace de poste ni d'identite dans les pages de la grammaire et le releve")
 def cas11():
     """Controle STRUCTUREL, pas une liste noire : ces tests sont distribues avec le skill,
-    y ecrire les noms a proteger reviendrait a les publier. La mesure de ce lot a ete faite
-    sur un pack reel -- c'est exactement le genre de lot ou un chemin absolu se glisse.
+    y ecrire les noms a proteger reviendrait a les publier. Le releve est mesure sur un pack
+    reel -- c'est exactement la ou un chemin absolu se glisse.
     """
     motifs = [
         (r"[A-Za-z]:[\\/]", "chemin absolu Windows"),
@@ -399,6 +426,7 @@ def cas13():
     brut = io.open(TEMPLATE_ZOOM, encoding="iso-8859-1", newline="").read()
     i = brut.index("numero=12")
     d = tempfile.mkdtemp(prefix="dhsf_")
+    atexit.register(shutil.rmtree, d, True)   # supprime a la fin de la suite, que le cas tombe ou non
     casse = os.path.join(d, "casse.dhsf")
     io.open(casse, "w", encoding="iso-8859-1", newline="").write(
         brut[:brut.rindex("[page]", 0, i)])
@@ -426,6 +454,120 @@ def cas13():
     assert pv["stats"]["total"] == len(pv["violations"]), (
         "les stats ne comptent pas les violations qu elles accompagnent")
     return "post_validation : %s, forme intacte" % ", ".join(codes)
+
+
+@cas("14. Les quatre fiches de composants concordent avec le releve")
+def cas14():
+    """Fiches recues avec leurs chiffres : trois sur quatre se retrouvaient sur le pack, la
+    quatrieme non. Le cas confronte chaque page a la mesure, chiffre par chiffre -- ancre sur
+    la ligne qui le porte quand le meme nombre peut apparaitre ailleurs."""
+    r = releve()["composants_a_choix_et_bouton"]
+    t = {p: nu(plat(p)) for p in PAGES_FICHES}
+    for p, cle in ((PAGE_RADIO, "groupe_radio"), (PAGE_CASE, "case_a_cocher"),
+                   (PAGE_MULTI, "multi_choix"), (PAGE_BOUTON, "bouton_graphique")):
+        for k in ("blocs", "masques_porteurs"):
+            assert cite(r[cle][k], t[p]), "%s : %s=%d absent" % (
+                os.path.basename(p), k, r[cle][k])
+    g = r["groupe_radio"]
+    for k in ("radio_bouton", "microbol_click_8002", "diva_apres", "radio_noms",
+              "radio_info_bulle"):
+        assert cite(g[k], t[PAGE_RADIO]), "groupe radio : %s=%d absent" % (k, g[k])
+    c = r["case_a_cocher"]
+    assert '"2","1" (%s%%' % c["valeur_2_1_pct"] in t[PAGE_CASE], (
+        "case : la part de la convention \"2\",\"1\" doit etre citee (%s %%)" % c["valeur_2_1_pct"])
+    assert "verifie sur les %d occurrences corpus" % c["info_bulle_en_dernier"] in t[PAGE_CASE], (
+        "case : l'info-bulle en dernier, avec son compte")
+    m = r["multi_choix"]
+    assert "%d occurrences de obligatoire=non" % m["obligatoire_non"] in t[PAGE_MULTI], (
+        "multichoix : la regle de persistance doit porter son compte")
+    w = m["wstyle_pct"]
+    assert '"ETAT" %d%%, "STD" %d%%' % (w["ETAT"], w["STD"]) in t[PAGE_MULTI], (
+        "multichoix : la queue de distribution des wstyle doit etre la mesure, pas \"le reste\"")
+    b = r["bouton_graphique"]
+    lignes = {
+        "chaine_seule": "chaine seule (wetype_trait absent)",
+        "warret_residuel_et_chaine": "warret residuel + chaine",
+        "arret": "wetype_trait=arret + warret",
+        "arret_et_chaine_residuelle": "arret + warret + chaine residuelle",
+        "procedure": "wetype_trait=procedure + wtrait_diva",
+    }
+    for k, libelle in lignes.items():
+        assert "| %s | %d |" % (libelle, b["profils_de_traitement"][k]) in t[PAGE_BOUTON], (
+            "bouton : ligne de profil %r absente ou chiffre different (%d)"
+            % (libelle, b["profils_de_traitement"][k]))
+    assert "Profil corpus (%d boutons)" % b["blocs"] in t[PAGE_BOUTON], "bouton : total du profil"
+    assert sum(b["profils_de_traitement"].values()) == b["blocs"], (
+        "releve : les profils doivent couvrir tous les boutons")
+    assert "(%d cas sur %d dans le corpus)" % tuple(b["wid_ressource_egal_wnom"]) in t[PAGE_BOUTON], (
+        "bouton : wid_ressource = wnom, avec son compte")
+    return "4 fiches, %d chiffres confrontes" % (8 + 5 + 2 + 2 + len(lignes) + 2)
+
+
+@cas("15. Bouton : les chiffres que le pack ne reproduit pas ne reviennent pas")
+def cas15():
+    """La fiche recue annoncait 1849 boutons dans 566 masques sur 2414 fichiers. Aucun des
+    quatre packs X.13 mesures ne donne ces chiffres. Le releve garde la correction ; la page
+    ne doit plus les porter, ni leurs pourcentages derives les plus visibles."""
+    t = nu(plat(PAGE_BOUTON))
+    b = releve()["composants_a_choix_et_bouton"]["bouton_graphique"]
+    assert "1849" in b["correction"], "le releve doit garder la trace de ce qui a ete corrige"
+    for ancien in ("1849", "1 849", "566 masques", "2414", "~26% des boutons",
+                   "cas nominal, 58% du corpus", "469 cas sur 470"):
+        assert ancien not in t, "chiffre non reproduit revenu dans la page : %r" % ancien
+    return "7 formes anciennes absentes, correction tracee au releve"
+
+
+@cas("16. Ordre de [param_bouton] : wpolice avant wdans_ordre et wlocal, comme le corpus")
+def cas16():
+    """La fiche recue placait wpolice apres wlocal en le declarant a confirmer. Le corpus
+    tranche : 10 et 18 cas, aucun contre-exemple. Un generateur qui suivrait l'ancien ordre
+    ecrirait des masques que l'editeur reordonne."""
+    brut = lire(PAGE_BOUTON).replace("\r\n", "\n")
+    m = re.search(r"^`wnom` > `wtexte` >(.*?)\n\n", brut, re.S | re.M)
+    assert m, "ligne d'ordre de [param_bouton] introuvable"
+    ordre = ["wnom", "wtexte"] + re.findall(r"`(\w+)`", m.group(1))
+    for apres in ("wdans_ordre", "wlocal"):
+        assert ordre.index("wpolice") < ordre.index(apres), (
+            "wpolice doit preceder %s : %s" % (apres, " > ".join(ordre)))
+    p = releve()["composants_a_choix_et_bouton"]["bouton_graphique"]["wpolice_avant"]
+    assert "%d et %d cas" % (p["wdans_ordre"], p["wlocal"]) in nu(plat(PAGE_BOUTON)), (
+        "la page doit citer la mesure qui fonde l'ordre")
+    return " > ".join(ordre[:7]) + " > ..."
+
+
+@cas("17. rich_edit : le modele de generation suit le standard, pas le modele recu")
+def cas17():
+    """Le modele recu combinait RTF_NOTE, saisie=non et mode_ecriture=2, et ecrivait des
+    attache_*=non : aucun bloc du standard n'a cette forme. Les 28 RTF_NOTE sont en mode
+    fichier, 26 saisissables, et le corpus n'a aucun attache_*=non."""
+    brut = lire(PAGE_RICH).replace("\r\n", "\n")
+    modeles = re.findall(r"```ini\n(.*?)```", brut, re.S)
+    assert modeles, "aucun modele de generation dans la page"
+    for mod in modeles:
+        assert not re.search(r"attache_\w+=non", mod), "modele avec attache_*=non"
+        if 'wstyle="RTF_NOTE"' in mod:
+            assert "saisie=non" not in mod and "mode_ecriture=2" not in mod, (
+                "modele RTF_NOTE sous une forme absente du standard")
+    r = releve()["rich_edit"]
+    assert r["attaches"]["valeurs_non"] == 0, "le releve doit porter le zero"
+    t = nu(plat(PAGE_RICH))
+    assert "aucun =non sur les %d blocs" % r["blocs"] in t, "dire que le corpus n'en a aucun"
+    assert "saisissables pour 26" in t, "dire d'ou vient la forme du modele"
+    return "%d modele(s), forme du standard" % len(modeles)
+
+
+@cas("18. Ce qui vient de l'editeur est declare non reverifie ; les chiffres renvoient au releve")
+def cas18():
+    """Le workspace n'a pas l'editeur xwin : la grammaire relevee dans l'editeur ne peut pas
+    etre reverifiee ici, seulement confrontee au corpus. Chaque fiche le dit en tete, et
+    renvoie au releve qui porte ses chiffres."""
+    for p in PAGES_FICHES + (PAGE_RICH,):
+        tete = nu(plat(p))[:700]
+        assert "pas reverifie ici" in tete, "%s : provenance non declaree en tete" % (
+            os.path.basename(p))
+        assert "mesures-corpus.json" in lire(p), "%s : aucun renvoi au releve" % (
+            os.path.basename(p))
+    return "%d pages" % (len(PAGES_FICHES) + 1)
 
 # --------------------------------------------------------------------------
 

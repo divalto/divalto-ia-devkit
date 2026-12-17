@@ -6,14 +6,17 @@ Construit le header au format documente :
     X-Api-Key: <site>-<env>@<apikey>
 
 Atomic write : ecrit dans un fichier `.tmp` adjacent puis rename. Backup `.bak` cree
-avant ecriture (s'il n'existait pas deja).
+avant ecriture, seulement s'il n'existait pas deja : un `.bak` present (celui d'une
+configuration precedente, ou une copie faite a la main) n'est jamais touche.
 
 Sortie JSON sur stdout :
 
     {
       "status":   "ok" | "error",
       "mcp_path": "<chemin>",
-      "backup":   "<chemin .bak>" | null,
+      "backup":   "<chemin .bak>" | null,      cree par CET appel : le .mcp.json d'avant
+      "backup_preexistant": "<chemin .bak>" | null,
+                  existait deja, pas touche : il ne porte PAS l'etat d'avant cet appel
       "header":   "X-Api-Key: <site>-<env>@<masque>",
       "error":    "<message si status=error>"
     }
@@ -81,8 +84,6 @@ def patch_mcp_json(mcp_path: Path, site: str, env: str, apikey: str) -> dict:
     diva["headers"]["X-Api-Key"] = f"{site}-{env}@{apikey}"
 
     return data
-
-
 def atomic_write(path: Path, content: str) -> None:
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(content, encoding="utf-8")
@@ -94,7 +95,7 @@ def resolve_apikey(args):
 
     Retourne (apikey, erreur). Lire la cle hors argv evite que le shell
     n'interprete '$$' (PID), '$VAR' ou '!' avant que Python ne la voie
-    (cause racine des cles tronquees signalee par plusieurs partenaires).
+    (mesure sous bash : "ab$$cd" arrive en ab<PID>cd).
     """
     chosen = [bool(args.apikey), bool(args.apikey_file), bool(args.apikey_stdin)]
     if sum(chosen) == 0:
@@ -140,36 +141,47 @@ def main() -> int:
         print(json.dumps({"status": "error", "error": err, "mcp_path": str(mcp_path), "backup": None, "header": None}))
         return 2
 
-    # Backup
+    # Backup. `backup` ne nomme que la copie faite par CET appel : un `.bak` deja present
+    # n'est jamais touche, et il ne porte pas l'etat d'avant cet appel -- il est rendu a part.
     backup_path = None
-    if not args.no_backup:
-        backup_path = mcp_path.with_suffix(mcp_path.suffix + ".bak")
-        if not backup_path.exists():
-            backup_path.write_text(mcp_path.read_text(encoding="utf-8"), encoding="utf-8")
+    backup_preexistant = None
+    candidat = mcp_path.with_suffix(mcp_path.suffix + ".bak")
+    if candidat.exists():
+        backup_preexistant = candidat
+    elif not args.no_backup:
+        candidat.write_text(mcp_path.read_text(encoding="utf-8"), encoding="utf-8")
+        backup_path = candidat
 
     try:
         data = patch_mcp_json(mcp_path, args.site, args.env, apikey)
     except (json.JSONDecodeError, RuntimeError) as e:
-        print(json.dumps({"status": "error", "error": str(e), "mcp_path": str(mcp_path), "backup": str(backup_path) if backup_path else None, "header": None}))
+        print(json.dumps({"status": "error", "error": str(e), "mcp_path": str(mcp_path), "backup": str(backup_path) if backup_path else None, "backup_preexistant": str(backup_preexistant) if backup_preexistant else None, "header": None}))
         return 1
 
     new_content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     atomic_write(mcp_path, new_content)
 
-    masked_header = f"X-Api-Key: {args.site}-{args.env}@{mask_apikey(apikey)}"
-    print(
-        json.dumps(
-            {
-                "status":   "ok",
-                "mcp_path": str(mcp_path),
-                "backup":   str(backup_path) if backup_path else None,
-                "header":   masked_header,
-            },
-            ensure_ascii=False,
-        )
-    )
+    # La copie doit porter la valeur COMPLETE de l'en-tete, pas la cle nue : c'est
+    # elle que le hook remet telle quelle dans le fichier. Mesure : passer `apikey`
+    # ici faisait perdre le prefixe `<site>-<env>@` a la premiere mise a jour, et le
+    # serveur refusait une cle amputee.
+    # La cle reste dans CE fichier, et rien n'en est copie ailleurs. A la prochaine
+    # mise a jour, le hook `sync_mcp_key.py` la reprendra dans ce repertoire de version,
+    # que Claude Code conserve a cote du nouveau.
+    print(json.dumps({
+        "status":   "ok",
+        "mcp_path": str(mcp_path),
+        "backup":   str(backup_path) if backup_path else None,
+        "backup_preexistant": str(backup_preexistant) if backup_preexistant else None,
+        "header":   f"X-Api-Key: {args.site}-{args.env}@{mask_apikey(apikey)}",
+    }, ensure_ascii=False))
     return 0
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

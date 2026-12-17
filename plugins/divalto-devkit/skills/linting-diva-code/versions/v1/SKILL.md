@@ -22,7 +22,7 @@ description: >
 ## Utilisation rapide
 
 ```
-py .claude/skills/linting-diva-code/scripts/lint_diva.py --path "chemin/fichier.dhsp"
+py linting-diva-code/scripts/lint_diva.py --path "chemin/fichier.dhsp"
 ```
 
 Sortie JSON : `{file, type, errors[], warnings[], summary: {total, errors, warnings}}`
@@ -92,7 +92,7 @@ Generer (script) → Valider (lint_diva.py) → Corriger (LLM) → Re-valider
 
 ## References
 
-- **Regles syntaxe + langage** : Voir [reference/rules-syntax.md](reference/rules-syntax.md)
-- **Regles architecture zoom + mchk** : Voir [reference/rules-architecture.md](reference/rules-architecture.md)
-- **Regles RecordSql** : Voir [reference/rules-recordsql.md](reference/rules-recordsql.md)
-- **Regles projet + dict + masque** : Voir [reference/rules-project.md](reference/rules-project.md)
+- **Regles syntaxe + langage** : Voir [rules-syntax.md](rules-syntax.md)
+- **Regles architecture zoom + mchk** : Voir [rules-architecture.md](rules-architecture.md)
+- **Regles RecordSql** : Voir [rules-recordsql.md](rules-recordsql.md)
+- **Regles projet + dict + masque** : Voir [rules-project.md](rules-project.md)

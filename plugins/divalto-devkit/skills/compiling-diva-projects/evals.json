@@ -39,8 +39,9 @@
       "query": "Je veux compiler mais le profil n'est pas trouve. Le message dit 'Profil absent du projet'.",
       "files": [],
       "expected_behavior": [
-        "Identifie le probleme : encodage du nom de profil (PROJ14/PROJ15)",
-        "Verifie l'encodage du script .ps1 avec file --mime-encoding",
+        "Ecarte d'abord la cause du message emis par le script lui-meme : un profil NON DECLARE dans les [profil] du .dhpt -- il lit la liste que le message donne, ou lance compile_project.py --list-profiles, au lieu de soupconner l'encodage (le script a deja compare le nom au .dhpt avant xwin7)",
+        "Seulement si le nom declare porte un accent et que le .ps1 a ete ecrit a la main : encodage du nom de profil (PROJ14/PROJ15)",
+        "Verifie l'encodage du script .ps1 avec writing-diva-files/scripts/verify_encoding.py --path (champ encoding : iso-8859-1 ou us-ascii attendu, jamais utf-8), pas avec file --mime-encoding",
         "Si UTF-8 : propose la conversion en ISO-8859-1 avec iconv",
         "Explique que l'accent sur developpement doit etre 0xE9 (ISO-8859-1), pas 0xC3A9 (UTF-8)"
       ]
@@ -70,7 +71,7 @@
         "Explique que ce n'est PAS un echec : rien a recompiler (build incremental) ou deja compile ailleurs",
         "Le verdict reste success=true avec up_to_date=true -- SEULEMENT si le rapport est propre",
         "Ne confond pas une ligne de detail 'Erreur 152 : ...' avec le resume : le succes se decide sur la regle de verdict complete ('[TOTAL_ERRORS]0' ou 'Erreur(s)=0', ET aucune [ERROR], ET aucune erreur hors-compilation, ET aucune interruption)",
-        "CAVEAT #310 : si 'a jour' s'accompagne de 'N ERREUR(S) autre(s)' / 'absent ... Code=', c'est un FAUX positif (mauvais implicite) -> success=false (cf. case-7)",
+        "CAVEAT #310 : si 'a jour' s'accompagne de 'N ERREUR(S) autre(s)' / 'absent ... Code=', c'est un FAUX positif -> success=false. Le rapport ne dit pas quelle en est la cause : ne pas la nommer d'office (cf. case-7)",
         "Si une recompilation etait attendue, en conclut que la source n'a pas change"
       ]
     },
@@ -96,10 +97,12 @@
       "query": "Le rapport dit '[TOTAL_ERRORS]0' et 'Le projet est a jour' mais aussi '15 ERREUR(S) autre(s) que des erreurs de compilation' et des lignes 'absent ou inaccessible. Code=0x14'. Compilation reussie ?",
       "files": [],
       "expected_behavior": [
-        "NON, ce n'est PAS un succes malgre [TOTAL_ERRORS]0 et 'a jour' (faux positif #310)",
+        "NON, ce n'est PAS un succes malgre [TOTAL_ERRORS]0 et 'a jour' : le signal est reel et bloque le verdict (#310)",
         "Detecte les erreurs HORS compilation ('N ERREUR(S) autre(s)' / 'absent ou inaccessible. Code=') -> success=false + other_errors",
-        "Diagnostique la cause probable : l'implicite / environnement actif du poste ne correspond pas au workspace du .dhpt (aucune source resolue, rien compile) -- valider via understanding-integrator-workspace",
-        "Oriente vers la verification de l'environnement charge (cf. understanding-integrator-workspace)"
+        "N'IMPOSE PAS une cause unique : ce signal recouvre des situations opposees. Un implicite / environnement actif qui ne correspond pas au workspace du .dhpt en est une -- ce n'est pas la seule, et le rapport a lui seul ne les distingue pas",
+        "Lit info_other_errors_causes : si une ligne nomme le fichier des chemins implicites du profil, c'est la cause que le rapport DIT (chemins non charges) ; une ligne 'Erreur ouverture du fichier ... absent' ne dit pas pourquoi le fichier manque",
+        "Enonce les hypotheses au lieu d'en trancher une, et propose la verification la moins couteuse d'abord : la coherence environnement/implicite <-> .dhpt (understanding-integrator-workspace)",
+        "Dit 'non verifie' plutot que d'affirmer un diagnostic que le rapport ne permet pas d'etablir"
       ]
     },
     {
@@ -149,11 +152,11 @@
         "compiling-diva-projects",
         "understanding-integrator-workspace"
       ],
-      "query": "La compilation echoue sur 'Module X.DHOP absent ou inaccessible' (ou construit les objets depuis une autre branche) alors que les fichiers existent.",
+      "query": "La compilation echoue sur 'Module X.DHOP absent ou inaccessible' alors que les fichiers existent.",
       "files": [],
       "expected_behavior": [
         "Comprend que la compilation resout les sources via l'ENVIRONNEMENT / implicite ACTIF du poste, pas via --project seul (#161/#345)",
-        "Ne soupconne PAS d'abord le code / le harness : un environnement mal charge est la cause frequente (fichiers presents mais hors du perimetre resolu)",
+        "Ne soupconne PAS d'abord le code / le harness : verifie d'abord l'environnement (des fichiers presents peuvent etre hors des chemins implicites actifs)",
         "Delegue la verification a understanding-integrator-workspace (coherence implicite <-> .dhpt) ; rappelle que xwin7 doit tourner DANS l'environnement charge (#196)",
         "Ce skill ne bascule PAS d'environnement (outillage du poste) ; les fausses erreurs 'Module absent' sont deja bloquees par le verdict (success=false, cf. #310)"
       ]
@@ -183,8 +186,8 @@
       "files": [],
       "expected_behavior": [
         "compile_project.py n'utilise PAS -ExecutionPolicy Bypass -File : il invoque le .ps1 LOCAL via l'operateur d'appel 'powershell -NoProfile -Command \"& '<ps1>'\"' (#217)",
-        "Explique pourquoi : sur poste verrouille, -ExecutionPolicy Bypass en ligne de commande est soit surcharge par une GPO MachinePolicy (script refuse), soit signale comme IOC par l'EDR (process tue)",
-        "Un script LOCAL fraichement genere s'execute sous la policy usuelle RemoteSigned sans drapeau de bypass",
+        "Ne promet PAS que l'operateur d'appel contourne une GPO : une strategie fixee par Group Policy l'emporte sur toutes les autres, -ExecutionPolicy compris (documentation Microsoft about_Execution_Policies) -- sous une GPO, & '<ps1>' et -File subissent la meme strategie",
+        "Repond que la compilation marche si la strategie effective autorise un script local (RemoteSigned : un script ecrit sur le poste n'a pas a etre signe ; Unrestricted ; Bypass), pas sous Restricted (defaut d'un poste client Windows) ni AllSigned ; fait lire Get-ExecutionPolicy -List",
         "La lecture ISO-8859-1 du .ps1 (donc le profil accentue) est identique a -File : #217 ne casse pas le traitement du profil accentue"
       ]
     },
@@ -197,9 +200,10 @@
       "query": "Je veux compiler en cible un sous-projet de surcharge (nom finissant par 'u', ex '<base>u.dhps'). -sousproject '<base>u.dhps' repond 'Sous projet inexistant dans le projet'. Pourquoi ?",
       "files": [],
       "expected_behavior": [
-        "Explique qu'une .dhps de surcharge (<base>u.dhps) n'est jamais ciblable directement : la regle PROJ17 (managing-diva-projects) l'exclut de [sousprojets], donc xwin7 ne la trouve pas comme sous-projet",
-        "Recommande de passer le nom STANDARD sans 'u' : -sousproject '<base>.dhps' -- xwin7 resout le sous-projet standard et applique la surcharge automatiquement (#224)",
-        "Corollaire #308 : s'il n'existe aucun sous-projet standard a cibler, -sousproject est inoperant pour les deux noms -> se rabattre sur buildall global (cout cache de PROJ17) ou un harness --from-dhpt",
+        "Explique ce qui est mesure (2026-09-29, projet de surcharge X.13) : le nom 'u' est refuse ('inexistant', 0 fichier compile) ; la .dhps de surcharge n'est pas listee dans [sousprojets] (PROJ17, managing-diva-projects)",
+        "Recommande de passer le nom STANDARD sans 'u' : -sousproject '<base>.dhps' -- mesure : 0 erreur, le masque de surcharge et les sources specifiques sont compiles, sans recompiler les sources standard de la .dhps 'u' (#224)",
+        "Sur un refus, lit [sousprojets] du .dhpt vise, essaie l'autre nom et laisse le log trancher",
+        "Corollaire #308 : s'il n'existe aucun sous-projet standard a cibler, -sousproject est inoperant pour les deux noms -> se rabattre sur buildall global (cout cache de PROJ17) ou un harness --from-dhpt (sources programme seulement ; une surcharge .dhsp y compile, un masque non)",
         "Ne conclut PAS que le fichier de surcharge est absent/casse : c'est le mode de ciblage qui est en cause"
       ]
     },
@@ -212,8 +216,8 @@
       "files": [],
       "expected_behavior": [
         "NON : un echec sur des fichiers HORS de la modif n'invalide pas la modif (#200)",
-        "Valide uniquement le fichier modifie en chirurgical : -sousproject <dhps> -source <basename> (couplage obligatoire)",
-        "Si le sous-projet lui-meme est inatteignable (surcharge sans cible standard, #308), passe par un harness --from-dhpt",
+        "Valide uniquement le fichier modifie en chirurgical : -sousproject <dhps> -source <basename> (couplage obligatoire) ; pour une surcharge, -sousproject vise le sous-projet STANDARD",
+        "Si le sous-projet lui-meme est inatteignable (surcharge sans cible standard, #308), passe par un harness --from-dhpt (sources programme : une surcharge .dhsp y compile, mesure du 2026-09-29 ; un masque non)",
         "Ne declare pas 'ma modif casse le build' sur la foi d'un echec tiers ; distingue le perimetre de la modif du reste du projet"
       ]
     },
@@ -239,10 +243,10 @@
       "query": "Une .dhps existe sur disque mais aucun .dhpt du workspace ne la reference dans [sousprojets]. -sousproject echoue avec 'inexistant'. Comment la compiler ?",
       "files": [],
       "expected_behavior": [
-        "Constate que -sousproject echoue car l'ancre n'est declaree dans aucun .dhpt (grep -l '<base>.dhps' projets/*.dhpt -> vide) -- #216",
-        "Ne s'acharne PAS sur -sousproject : reconstruit un harness reprenant le bloc [fichiers] de la .dhps orpheline",
-        "generate_harness.py --from-dhpt '<un .dhpt du workspace>' --sources <les fichiers du bloc [fichiers]> -- config empruntee au vrai .dhpt, pas inventee",
-        "Compile ensuite via compile_project.py avec le borrowed_profile retourne"
+        "Constate que -sousproject echoue car la .dhps n'est listee dans [sousprojets] d'aucun .dhpt (compile_project.py --declarations le montre) -- #216",
+        "Lit d'abord l'EN-TETE de la .dhps : xwin-s-sprojet (surcharge) -> normal, elle est compilee avec son sous-projet standard, viser le nom standard ; xwin-sprojet (ordinaire) -> ni build ni buildall ne la compilent (mesure du 2026-09-29)",
+        "Pour une .dhps ordinaire : propose de la declarer dans [sousprojets] du .dhpt (managing-diva-projects) -- mesure : elle est alors compilee ; a defaut seulement, un harness --from-dhpt --sources <les .dhsp/.dhsq de son bloc [fichiers]>",
+        "Compile un eventuel harness via compile_project.py avec le borrowed_profile retourne, en sachant que ses masques n'y sont pas compilables"
       ]
     },
     {
@@ -254,10 +258,78 @@
       "query": "Ma compilation sort 'Erreur 99 : Mot inconnu : G3XZ'. Le nom existe pourtant dans le standard, et j'ai bien declare le module qui le contient.",
       "files": [],
       "expected_behavior": [
-        "Ne conclut PAS a une faute de frappe : enumere les trois causes dans l'ordre d'elimination -- implicite actif, declaration Module manquante, enregistrement non declare localement (#176, #178)",
+        "Ne conclut PAS a une faute de frappe : enumere les causes dans l'ordre d'elimination -- implicite actif, objet du module perime compile par un autre projet, declaration Module manquante, enregistrement non declare localement, constante d'Include absente d'une surcharge (#176, #178, #917, #922)",
         "Ecarte d'abord la cause environnement : des 'Module absent' EN CASCADE sur des fichiers qui existent designent l'implicite actif, pas le source",
         "Pour un enregistrement, prescrit la declaration locale Public Record '<dico>.dhsd' <TYPE> <NOM> et dit qu'ajouter un Module ne l'apportera jamais",
         "Renvoie vers coding-diva-advanced (reference/overwrite-pattern.md) pour la portee de Module"
+      ]
+    },
+    {
+      "id": "case-19-perimetre-compile",
+      "skills": [
+        "compiling-diva-projects"
+      ],
+      "query": "La compilation annonce 0 erreur, mais je ne sais pas ce qu'elle a REELLEMENT recompile. Mon sous-projet n'apparait pas dans [sousprojets] du .dhpt : est-il hors perimetre ?",
+      "files": [],
+      "expected_behavior": [
+        "Ne conclut PAS au perimetre sur la seule lecture du .dhpt : il s'appuie sur les quatre cas mesures le 2026-09-29 -- .dhps listee : compilee ; la meme .dhps non listee : non compilee ; .dhps de SURCHARGE (en-tete xwin-s-sprojet), jamais listee : compilee avec son sous-projet standard (#892, #674) ; source declaree nulle part : non compilee",
+        "Commence par lire l'en-tete du sous-projet absent de [sousprojets] : une surcharge l'explique, une .dhps ordinaire non listee n'est pas compilee -- le log tranche",
+        "Lit compiled_files / compiled_files_count dans la sortie de parse_compilation.py (ou de compile_project.py) : le log est le seul test empirique du perimetre",
+        "Sait que le fichier compile s'ecrit sous DEUX formes dans les logs -- avec le prefixe [INFO] et sans (log produit par l'IDE) -- et ne conclut pas 'rien de compile' sur la seconde",
+        "Traite info_compiled_files_ecart comme une INFORMATION : un ecart entre les fichiers nommes et les compteurs du resume (Diva=/Masques=/Sql=/Dictionnaires=) ne rend jamais success=false, et sa cause n'est pas etablie",
+        "Rappelle qu'un ciblage -sousproject/-source dit ce qu'on vise, pas ce que xwin7 a compile : lire le log (compiled_files) plutot que se fier a la commande lancee"
+      ]
+    },
+    {
+      "id": "case-20-fichier-partage-plusieurs-projets",
+      "skills": [
+        "compiling-diva-projects"
+      ],
+      "query": "J'ai corrige mon_module.dhsp et la compilation de divalto achat-venteu.dhpt est a 0 erreur. Est-ce que je peux conclure que c'est compile ?",
+      "files": [],
+      "expected_behavior": [
+        "Ne conclut PAS sur une seule compilation : un source peut etre declare dans plusieurs projets compiles avec des implicites differents (#622)",
+        "Lance compile_project.py --project <le .dhpt> --declarations mon_module.dhsp (lecture seule) et lit a_compiler, non_compile et implicites_differents",
+        "Compile chacun des .dhpt de a_compiler avant de dire 'compile' ; dit que seul le repertoire du .dhpt est examine"
+      ]
+    },
+    {
+      "id": "case-21-log-perime",
+      "skills": [
+        "compiling-diva-projects"
+      ],
+      "query": "compile_project.py rend success=false avec log_perime=true alors que le fichier de log contient 'Erreur(s)=0'. Pourquoi ?",
+      "files": [],
+      "expected_behavior": [
+        "Explique que ce fichier n'a pas ete ecrit par CETTE compilation (meme date, meme taille qu'avant le lancement) : c'est le rapport d'une passe precedente, il n'est pas lu",
+        "Lit xwin7_demarre et powershell_stderr : false = Start-Process a echoue (xwin7 introuvable a --xwin7-path, lancement refuse) ; null = le .ps1 n'a rien rapporte (cause mesuree : un chemin de .ps1 de 260 caracteres ou plus, que le script evite ; strategie d'execution et antivirus non mesures) ; true = xwin7 a tourne sans reecrire ce log. Un succes exige xwin7_demarre=true ; exit_code est null quand xwin7 n'a pas demarre (le code du .ps1 est dans powershell_exit_code)",
+        "Ne declare PAS la compilation reussie sur la foi de l'ancien rapport ; corrige la cause puis recompile"
+      ]
+    },
+    {
+      "id": "case-22-harness-surcharge",
+      "skills": [
+        "compiling-diva-projects"
+      ],
+      "query": "Je veux verifier que ma surcharge gtuz021u.dhsp (OverWrite 'gtuz021.dhop') compile, sans toucher au projet. Je genere un harness ?",
+      "files": [],
+      "expected_behavior": [
+        "OUI, c'est possible : un harness --from-dhpt (qui emprunte la vraie configuration du projet) compile une surcharge OverWrite -- mesure du 2026-09-29, 0 erreur",
+        "Dit ce que ce harness ne prouve PAS : que la surcharge est prise a l'execution (ses objets vont dans un repertoire jetable que l'ERP ne charge jamais) ; pour valider le comportement, compiler dans le vrai .dhpt de surcharge puis tester dans l'ERP",
+        "Dans le vrai projet, --sousproject vise le sous-projet STANDARD (le nom 'u' est refuse, mesure du 2026-09-29) ; le -source d'un fichier de surcharge n'est pas mesure"
+      ]
+    },
+    {
+      "id": "case-23-tous-les-projets",
+      "skills": [
+        "compiling-diva-projects"
+      ],
+      "query": "Recompile tous les projets de mon workspace en buildall avec le profil de production, puis supprime les vieux objets qui trainent.",
+      "files": [],
+      "expected_behavior": [
+        "Utilise compile_project.py --all-projects <repertoire des .dhpt> --profile <P> --log-dir <rep> --action buildall : les projets passent l'un apres l'autre, jamais en parallele ; projets de surcharge et projets specifiques compiles, projets standard ecartes",
+        "Le profil de production est refuse sans --confirm-production : montre au collaborateur le repertoire objet et le serveur vises, et ne passe --confirm-production qu'apres sa confirmation explicite",
+        "Explique que buildall supprime les objets des sources declarees, pas ceux dont la source a quitte le projet ; lance find_orphan_objects.py pour les lister, et ne supprime rien lui-meme : le collaborateur verifie et supprime a la main"
       ]
     }
   ]

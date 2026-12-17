@@ -35,26 +35,31 @@ ce skill produit le livrable markdown destine au developpeur qui consomme l'anal
 **Separation fond / forme** (principe premier) :
 
 - Le `facts.json` (fond) contient toutes les refs aux sources : path absolu, line,
-  status X.12/X.13, snippet, enclosing. Machine-lisible, auditable.
+  status X.12/X.13, snippet, enclosing. Un constat etabli hors fichier source
+  (documentation du langage, observation du developpeur) y entre aussi : sa source
+  porte `nature` (`documentation` ou `constat`) et sa provenance en clair dans `path`.
 - Le livrable `.md` (forme) **n'affiche aucune de ces refs**. Il se lit seul,
   sans que le lecteur ait besoin de consulter d'autres documents. Un auditeur
-  qui souhaite verifier une affirmation ouvre `facts.json` ou lance le skill
-  `reviewing-preaction-facts` -- pas le livrable.
+  qui souhaite verifier une affirmation ouvre `facts.json` -- pas le livrable --,
+  ou rend la couche interne (`--audience interne`), qui liste les sources.
 
 ---
 
 ## Utilisation rapide
 
 ```
-py .claude/skills/rendering-preaction-livrable/scripts/render_livrable.py \
-    --facts output/preaction-<slug>-<date>.facts.json \
-    --output-dir output
+py rendering-preaction-livrable/scripts/render_livrable.py \
+    --facts "{REPERTOIRE_SORTIE}/preaction-<slug>-<date>.facts.json" \
+    --output-dir "{REPERTOIRE_SORTIE}"
 ```
 
-Sortie : `output/preaction-<slug>-<date>.md` (UTF-8 + LF).
+Sortie : `{REPERTOIRE_SORTIE}/preaction-<slug>-<date>.md` (UTF-8 + LF). `{REPERTOIRE_SORTIE}` est le chemin
+**absolu** d'un dossier du workspace du collaborateur, jamais un chemin relatif ni un dossier sous le plugin : la
+commande se lance depuis le repertoire des skills du plugin, une sortie relative y atterrirait.
 
-Le rendu echoue si le livrable contient un path absolu ou une balise X.12/X.13
-(code retour 4). Dans ce cas, corriger le template ou le facts.json et relancer.
+Le rendu echoue si le livrable contient un path absolu, une balise X.12/X.13 ou une
+ref `fichier:ligne` (code retour 4) ; rien n'est ecrit. Le message nomme le claim du
+facts.json qui porte la violation : corriger son champ `claim` et relancer.
 
 ---
 
@@ -111,7 +116,7 @@ Une couche complete sans claims est omise silencieusement (pas de section vide).
 
 ## Validator anti-regression
 
-Le script `render_livrable.py` execute `validate_report(livrable)` avant d'ecrire
+Le script `render_livrable.py` execute `validate_livrable(livrable)` avant d'ecrire
 le fichier. La liste des patterns interdits comprend :
 
 **Patterns communs** (heritage de `build_report.py`) :
@@ -127,9 +132,11 @@ le fichier. La liste des patterns interdits comprend :
 - Chemin absolu Windows (`C:/Developpements`, `c:\`) : **interdit dans le livrable**
 - Marqueur `[X.12]` / `[CONFIRME X.13]` / `[DISPARU X.13]` / `[NOUVEAU X.13]` :
   **interdit dans le livrable**
+- Ref `fichier:ligne` (`gtppctm310.dhsp:123`) : **interdite dans le livrable**
 
 Si le validator detecte une violation, le rendu echoue (exit 4) avec la liste
-des violations. Corriger le template correspondant et relancer.
+des violations, puis les claims du facts.json qui les portent (`claim C3 : ...`).
+Corriger ces claims -- ou le template si aucun claim n'est nomme -- et relancer.
 
 ---
 
@@ -141,19 +148,22 @@ scripts/templates/livrable.md.j2                    # squelette (3 includes)
 scripts/templates/couches/strategique.md.j2
 scripts/templates/couches/tactique.md.j2
 scripts/templates/couches/technique.md.j2
-scripts/tests/test_render.py                        # tests golden
-scripts/tests/fixtures/*.facts.json                 # fixtures d'entree
+scripts/tests/test_render.py                        # tests golden, refus du rendu par la commande
 ```
+
+La fixture d'entree est celle du skill amont :
+`building-preaction-report/scripts/tests/fixtures/ticket-contremarque.facts.json`.
 
 ### Lancer les tests
 
 ```
-cd .claude/skills/rendering-preaction-livrable/scripts
+cd rendering-preaction-livrable/scripts
 py -m unittest tests.test_render -v
 ```
 
 Couverture : rendu nominal (3 couches presentes, structure correcte) + assertions
-anti-ref (grep sur livrable rendu).
+anti-ref (grep sur livrable rendu) + refus par la commande (claim nomme, rien d'ecrit)
++ constat hors fichier (provenance en couche interne seulement).
 
 ---
 
@@ -161,5 +171,5 @@ anti-ref (grep sur livrable rendu).
 
 - [reference/layering-preaction.md](reference/layering-preaction.md) -- regles
   de routage claim -> couche, audiences, duree de lecture.
-- `.claude/skills/building-preaction-report/SKILL.md` -- skill amont qui produit
+- `building-preaction-report/SKILL.md` -- skill amont qui produit
   le facts.json.

@@ -15,7 +15,7 @@ Collecter avec le collaborateur la liste des champs metier de la table, avec pou
 3. **Appel `suggest_nature.py`** pour deduire la Nature automatiquement :
 
 ```
-py .claude/skills/managing-diva-dictionaries/scripts/suggest_nature.py \
+py managing-diva-dictionaries/scripts/suggest_nature.py \
     --name "{nom_champ}"
 # Retourne : { "nature": "...", "confidence": 0.xx, "rule": "...", "alternatives": [...], "note": "..." }
 ```
@@ -27,7 +27,7 @@ py .claude/skills/managing-diva-dictionaries/scripts/suggest_nature.py \
 
 5. **Socle audit canonique** : ajoute automatiquement par `generate_dhsd_block.py`, ne pas les redemander : `Ce1`, `Dos`, `UserCr`, `UserMo`, `UserCrDh`, `UserMoDh`.
 
-6. **A ne pas proposer** : ni `UserTrace` (obsolete, 0 occurrence X.13), ni duplicate d'un champ canonique.
+6. **A ne pas proposer** : ni `UserTrace` (groupe de `UserCrDh` et `UserMoDh`, que le socle porte deja directement), ni duplicate d'un champ canonique.
 
 ## Checkpoint CP3bis -- Definition des champs metier
 
@@ -35,5 +35,6 @@ Presenter au collaborateur :
 - Liste complete des champs metier proposes avec : nom, Nature, taille, description, regle de deduction (suffixe/prefixe/canonique), confiance.
 - Champs canoniques qui seront ajoutes automatiquement.
 - Champ `U<Table>` (reserve distributeur) dont la taille est libre (100/200/500).
+- Pour un champ case a cocher ou a liste de valeurs : l'objet metier et le masque deja generes ne le connaissent pas (proprietes, domaine de valeurs, case a cocher) -- les lister au collaborateur : skill `modifying-diva-entity`, `reference/modification-checklist.md`, « Les quatre maillons d'un champ a domaine de valeurs ».
 
 Attendre validation explicite avant de generer les blocs dictionnaire.

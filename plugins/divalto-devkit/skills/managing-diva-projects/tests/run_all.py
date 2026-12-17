@@ -6,7 +6,7 @@ Aucun poste Divalto requis : les cas fabriquent des fichiers projet minimaux en
 ISO-8859-1 + CRLF dans un repertoire temporaire (cf. tests/README.md).
 
 Lancer :
-    py .claude/skills/managing-diva-projects/tests/run_all.py
+    py managing-diva-projects/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -19,6 +19,9 @@ SUITES = [
     "test_entete_et_conventions.py",
     "test_surcharge_par_entete.py",
     "test_codes_regles.py",
+    "test_pas_de_verdict.py",
+    "test_decoupage_lignes.py",
+    "test_sauvegarde_projet.py",
 ]
 
 

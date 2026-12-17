@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Lance les 2 suites de tests du skill reviewing-erp-doc.
+"""Lance les suites de tests du skill reviewing-erp-doc (liste SUITES).
 
-Aucun ERP, aucune base SQL, aucune dependance externe : les detecteurs consomment un IR
-en JSON, et la fixture en fournit un vrai (cf. tests/README.md). `ingest_deliverable.py`
-n'est pas couvert -- il exige `pyyaml`.
+Aucun ERP, aucune base SQL : les detecteurs consomment un IR en JSON, et la fixture en
+fournit un vrai (cf. tests/README.md). `build_review.py` exige Jinja2 (requirements.txt
+du plugin). `ingest_deliverable.py` n'est pas couvert -- il exige `pyyaml`.
 
 Lancer :
-    py .claude/skills/reviewing-erp-doc/tests/run_all.py
+    py reviewing-erp-doc/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -19,6 +19,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SUITES = [
     "test_detecteurs.py",
     "test_e4_heuristiques.py",
+    "test_decoupage_lignes.py",
+    "test_fenetres_unions.py",
+    "test_index_et_casse.py",
+    "test_build_review.py",
 ]
 
 

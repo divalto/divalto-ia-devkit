@@ -1,7 +1,7 @@
 """Tests unitaires sur les fragments Jinja et le validator.
 
-Objectif : attraper hors-ligne les regressions de rendu identifiees dans le RETEX
-Session 2 (2026-04-18) avant qu'elles n'atteignent le collaborateur. En particulier :
+Objectif : attraper hors-ligne les regressions de rendu connues avant qu'elles
+n'atteignent le collaborateur. En particulier :
 - Bugs Mermaid (balises HTML non rendues : <code>, <em>)
 - Italique casse par angle brackets (_..._ avec <champ>)
 - Fragments de phrase apres label de bullet (Observe : qui active...)
@@ -52,10 +52,10 @@ class TestChainOfBlame(unittest.TestCase):
     def test_nominal_5_nodes(self):
         """Cas nominal : UI -> fn -> fn_noline -> action -> gap. Doit rendre 5 noeuds."""
         ctx = self._chain_ctx([
-            {"kind": "ui", "label": "Supprimer la ligne de commande fournisseur et le lien de contremarque"},
-            {"kind": "fn", "name": "Supprimer_LienContremarque", "file": "gtppctm310.dhsp", "line": 224,
-             "file_uri": "file:///C:/x/gtppctm310.dhsp"},
-            {"kind": "fn_noline", "name": "ActionERP_Contremarque_Fournisseur_SupprLienCtm",
+            {"kind": "ui", "label": "Arbitrage fournisseur"},
+            {"kind": "fn", "name": "ActionERP_Contremarque_Fournisseur_SupprLienCtm", "file": "gttmaction.dhsp",
+             "line": 567, "file_uri": "file:///C:/x/gttmaction.dhsp"},
+            {"kind": "fn_noline", "name": "ActionERP_Contremarque",
              "file": "gttmaction.dhsp", "file_uri": "file:///C:/x/gttmaction.dhsp"},
             {"kind": "action", "const": "C_Action_Ctm_Lien_Suppr", "file": None, "line": None,
              "name": "A5_Action_Generer_Action"},
@@ -151,7 +151,7 @@ class TestChainOfBlame(unittest.TestCase):
 
 
 class TestValidatorExtended(unittest.TestCase):
-    """Validator etendu (_FORBIDDEN_PATTERNS Session 2)."""
+    """Validator etendu (_FORBIDDEN_PATTERNS : fragments, stubs, italique casse)."""
 
     def test_catches_fragment_pronom_relatif(self):
         """Detecte '**Observe** : qui active...' (fragment sans sujet)."""
@@ -227,14 +227,18 @@ class TestValidatorExtended(unittest.TestCase):
         violations = validate_report(md)
         self.assertEqual([], violations)
 
-    def test_accepte_rapport_final(self):
-        """Le rapport final reel doit passer sans violation."""
-        final = SCRIPTS_DIR.parent.parent.parent.parent / "output" / "UC100-refactor-final-20260418.md"
-        if not final.exists():
-            self.skipTest(f"Rapport final introuvable : {final}")
-        md = final.read_text(encoding="utf-8")
+    def test_accepte_rapport_complet(self):
+        """Un rapport complet, rendu depuis les fixtures du pipeline, passe sans violation."""
+        import json
+        import build_report
+        fixtures = Path(__file__).resolve().parent / "fixtures"
+        entrees = [json.loads((fixtures / f"pipeline-ticket.{n}.json").read_text(encoding="utf-8"))
+                   for n in ("request", "candidates", "evidence")]
+        ctx = build_report.prepare_context(*entrees, "20260101", erp_root=[str(fixtures)])
+        md = build_report.render(ctx)
+        self.assertGreater(len(md.splitlines()), 20, "rapport rendu quasi vide")
         violations = validate_report(md)
-        self.assertEqual([], violations, f"Rapport final non publishable : {violations}")
+        self.assertEqual([], violations, f"Rapport complet non publishable : {violations}")
 
 
 class TestReformulerAnomalie(unittest.TestCase):
@@ -561,7 +565,8 @@ class TestPreflightCheck(unittest.TestCase):
 
     def _ok_candidates(self):
         return {
-            "functions": [{"name": "Supprimer_LienContremarque", "program": "gtppctm310.dhsp", "line": 224}],
+            "functions": [{"name": "ActionERP_Contremarque_Fournisseur_SupprLienCtm", "program": "gttmaction.dhsp",
+                           "line": 567}],
             "programs": [],
             "relations": {"callers_of": []},
             "neo4j_status": "available",
@@ -570,8 +575,8 @@ class TestPreflightCheck(unittest.TestCase):
     def _ok_evidence(self):
         return {
             "confirmed": [{
-                "targeted_symbol": "Supprimer_LienContremarque",
-                "context_sample": {"enclosing_block": {"name": "Supprimer_LienContremarque"}},
+                "targeted_symbol": "ActionERP_Contremarque_Fournisseur_SupprLienCtm",
+                "context_sample": {"enclosing_block": {"name": "ActionERP_Contremarque_Fournisseur_SupprLienCtm"}},
             }],
             "new_findings": [],
         }

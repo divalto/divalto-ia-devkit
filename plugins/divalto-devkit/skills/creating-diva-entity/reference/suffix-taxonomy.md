@@ -43,7 +43,7 @@ Pour les suffixes non-ambigus, `suggest_nature.py` deduit automatiquement la Nat
 Appel :
 
 ```
-py .claude/skills/managing-diva-dictionaries/scripts/suggest_nature.py --name "{nom_champ}"
+py managing-diva-dictionaries/scripts/suggest_nature.py --name "{nom_champ}"
 ```
 
 Retourne `{ "nature": "...", "confidence": 0.xx, "rule": "...", "alternatives": [...] }`.

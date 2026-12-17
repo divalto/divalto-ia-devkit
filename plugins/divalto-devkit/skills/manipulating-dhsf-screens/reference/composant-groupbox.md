@@ -120,7 +120,7 @@ Si le groupbox est declare APRES ses enfants, il est dessine par-dessus et **mas
 
 ## Pilotage dynamique
 
-~16% des groupbox declarent un `noms=` pour pilotage runtime via `XmeSetAttribut` (ex: cacher/afficher tout un bloc selon le profil utilisateur). Voir [xmesetattribut-dynamique.md](xmesetattribut-dynamique.md) -- attribut typique : `AN_VISIBILITE`.
+~6 % des groupbox (601 sur 10 787 au standard X.13) declarent un `noms=` pour pilotage runtime via `XmeSetAttribut` (ex: cacher/afficher tout un bloc selon le profil utilisateur). Voir [xmesetattribut-dynamique.md](xmesetattribut-dynamique.md) -- attribut typique : `AN_VISIBILITE`.
 
 ---
 

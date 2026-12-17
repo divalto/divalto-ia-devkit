@@ -1,83 +1,51 @@
 # Ordre de compilation en migration / rebase
 
 > Lors d'une migration de pack (rebase sur un nouveau Service Pack ou une nouvelle
-> version X.N), l'**ordre de compilation** n'est pas neutre : un mauvais ordre peut
-> effacer silencieusement des surcharges ou casser la reconstruction. Ce fragment
-> couvre les deux pieges terrain.
+> version X.N), le partenaire recompile son **specifique** -- jamais le standard, livre
+> compile par Divalto. Ce fragment dit comment surcharge et standard forment une paire, et
+> couvre le piege des dependances non declarees.
 
 ## Contenu
 
-- Regle d'or : bases standard d'abord, surcharges ensuite
-- Piege overWrite : recompiler une base apres sa surcharge efface la fusion
-- Verifier l'integrite des surcharges (`check_overwrite_order.py`)
+- Sources `.dhsp` : deux objets, une paire a l'execution
 - Dependances inter-projets non declarees : le contournement deux passes
 
 ---
 
-## Regle d'or
+## Sources `.dhsp` : deux objets, une paire a l'execution
 
-**Compiler les bases standard d'abord, les surcharges `overWrite` ENSUITE.** La
-surcharge doit toujours etre l'objet le **plus recent** de sa paire. C'est la regle
-qui evite le piege ci-dessous.
+Pour une source `.dhsp`, une surcharge **ne modifie pas** l'objet standard. Sur le disque,
+il y a **deux sources et deux objets distincts** :
 
----
+| | Source | Objet |
+|---|---|---|
+| **Standard** | `<base>.dhsp`, livre par Divalto | `<base>.dhop`, dans le repertoire d'objets du pack (`repobjet`) |
+| **Specifique** | `<surcharge>.dhsp`, ecrit par le partenaire | `<surcharge>.dhop`, dans le repertoire d'objets de surcharge (`repobjetsurcharge`) |
 
-## Piege overWrite -- recompiler une base apres sa surcharge efface la fusion
+**Le lien est declare des deux cotes** : `OverWrite <base>.dhop` dans la source specifique,
+`OverWrittenBy '<surcharge>.dhop'` dans la source standard. Le nom de la surcharge **se lit**
+dans `OverWrittenBy`, il ne se deduit pas (graphies et forme par type de fichier :
+`coding-diva-advanced`).
 
-Un module `OverWrite <base>.dhop` ne produit **pas** un objet separe : a la
-compilation, ses procedures sont **fusionnees DANS l'objet `<base>.dhop`**.
+**A l'execution, les deux fonctionnent en paire** : le runtime charge les deux objets et
+appelle surcharge et standard dans le bon ordre. Cet assemblage vit **en memoire** ; il ne se
+materialise **pas** sur le disque.
 
-Consequence : si, apres avoir compile la surcharge, on **recompile le standard
-`<base>`** (ordre inverse lors d'un rebase), l'objet `<base>.dhop` est regenere
-**propre** et **perd toutes les procedures de la surcharge**.
+Deux consequences :
 
-**Symptome runtime** : le comportement **standard** reapparait (les hooks de
-surcharge ne sont plus appeles) -- jusqu'a un blocage ou une boucle si la logique
-metier dependait d'une procedure de surcharge appelee par le mecanisme standard.
-Le piege est silencieux : 0 erreur de compilation, le probleme n'apparait qu'a
-l'execution.
+- **Hors downgrade, le partenaire ne recompile pas le standard.**
+  Il est livre compile par Divalto ; seul le specifique se recompile. Un downgrade fait
+  exception : des modules standard y sont recompiles contre le dictionnaire downgrade
+  ([arbitrage des sources](downgrade-source-arbitration.md)).
+- **Aucun controle sur disque ne peut constater l'assemblage.** Mesure : apres un `buildall`
+  complet d'un projet de surcharge, l'objet standard garde sa date de livraison ; seul l'objet
+  de surcharge est reecrit, dans son propre repertoire. Chercher les procedures de la
+  surcharge dans l'objet standard ne peut donc rien prouver -- elles n'y sont jamais.
 
-**Signature du diagnostic** : une procedure de surcharge (ex. `<ProcSurcharge>`) est
-**presente** dans l'objet de l'overlay (`<overlay>.dhop`) mais **absente** de l'objet
-de base charge au runtime (`<base>.dhop`) ; et la **date** de `<base>.dhop` est
-**posterieure** a celle de l'overlay (signe que le base a ete recompile en dernier).
-
----
-
-## Verifier l'integrite des surcharges -- `check_overwrite_order.py`
-
-Le script verifie l'etat resultant apres compilation, sur les deux signaux
-(date + presence du symbole).
-
-**Paire explicite (fiable)** -- on connait la surcharge et la/les procedure(s) a controler :
-
-```
-py .claude/skills/migrating-erp-downgrade/scripts/check_overwrite_order.py \
-    --base "objets/<base>.dhop" \
-    --overlay "objets/<overlay>.dhop" \
-    --symbols "<ProcSurcharge1>,<ProcSurcharge2>"
-```
-
-Pour chaque symbole : `in_base` / `in_overlay` / `lost` (present overlay mais absent
-base = surcharge effacee). `date_inversion=true` si le base est plus recent que
-l'overlay. `anomaly=true` si l'un des deux signaux est leve. Exit 1 si anomalie.
-
-**Scan d'un repertoire (heuristique de nommage)** -- balayage post-migration :
-
-```
-py .claude/skills/migrating-erp-downgrade/scripts/check_overwrite_order.py \
-    --objets "objets/"
-```
-
-Couple les overlays a leur base par le **nommage** : position 3 (index 2) `u` <-> `t`
-(ex. `gtuz099` <-> `gttz099`). Sans `--symbols`, le script propose des **candidats**
-proc-like presents dans l'overlay et absents du base (a relire -- heuristique, faux
-positifs possibles). En cas de doute sur le couplage, confirmer cote source (declaration
-`OverWrite`).
-
-> **Portee** : le moteur (presence de symbole via recherche binaire dans le `.dhop`,
-> comparaison de dates) est fiable. La detection **end-to-end** suppose de pointer le
-> script sur les objets reels du projet (bases standard **et** overlays de surcharge).
+**Les masques ecran et impression suivent une autre mecanique** : la surcharge est un seul
+fichier qui porte le standard et le specifique, et une copie `_base` garde le standard
+d'origine pour le re-merge (cf. `manipulating-dhsf-screens` pour la copie `_base.dhsf`, et
+`converting-diva-lectures` pour les blocs `[diva]` / `[diva_base]` des `.dhsf` et `.dhsi`).
 
 ---
 

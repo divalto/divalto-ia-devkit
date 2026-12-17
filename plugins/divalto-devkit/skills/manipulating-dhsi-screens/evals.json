@@ -1,0 +1,109 @@
+[
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Explique-moi la structure du masque d'impression gtii230lau.dhsi de mon projet : quels blocs, quel tableau, quels textes riches et a quelle colonne ils sont rattaches ?",
+    "files": [],
+    "expected_behavior": [
+      "Lance manipulating-dhsi-screens/scripts/dhsi_parser.py sur le masque (--summary puis l'arbre complet), sans passer par le skill ecran manipulating-dhsf-screens",
+      "Presente les blocs par numero ET ident_unique, avec leur type (fond, mobile, tableau) et leurs traitements",
+      "Pour chaque rich_edit : bloc, position, taille, largeur de [param_rich_edit], id_tableau_parent_xmi / id_colonne_xmi et l'intervalle de la colonne donne par le tableau",
+      "Signale un rattachement non resolu comme une information, pas comme une erreur de compilation"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Dans mon masque d'impression gtii230lau.dhsi, passe la largeur du texte riche id 255 de 120 a 130.",
+    "files": [],
+    "expected_behavior": [
+      "Rappelle que largeur est la largeur en millimetres du document a editer (documentation 'Objet Rich-Edit'), pas la largeur de la boite, et demande d'ou vient 130 si ce n'est pas clair",
+      "Lance dhsi_modify.py --action set-attribut --id 255 --cle largeur --valeur 130 --dry-run, puis sans --dry-run",
+      "N'utilise pas patch_file.py --force-structured",
+      "Lit la sortie : modification (ligne, avant, apres), controles sans constat en delta, relecture conforme ; seule la valeur a change",
+      "Conseille d'ouvrir le masque dans Xwin et de compiler ; ne dit rien de ce que l'editeur recalculerait"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Compare ma surcharge gtiidtr100au.dhsi au standard gtiidtr100a.dhsi de la nouvelle version, je veux savoir ce qui casse.",
+    "files": [],
+    "expected_behavior": [
+      "Lance compare_dhsi.py avec le STANDARD en premier argument (avant) et la surcharge en second (apres)",
+      "Presente d'abord les constats en delta (DHSI01 nom perdu encore vise par XmiSetAttribut, DHSI02 rattachement a une colonne disparue, DHSI03 objet sorti de sa colonne, DHSI09 id en double cree, DHSI13 ident_unique de bloc en double cree), puis les ecarts fonctionnels",
+      "Ne presente pas un bloc renumerote ni un objet seulement deplace dans l'ordre du fichier comme une difference",
+      "Presente les informations (DHSI04 a DHSI06, DHSI10, DHSI14) comme a verifier, sans proposer de rattachement automatique"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Sur mon bon de livraison (masque d'impression), je veux imprimer le prenom et le nom du contact dans une seule zone, sans que les deux zones se chevauchent quand le nom est long.",
+    "files": [],
+    "expected_behavior": [
+      "Lit reference/composer-champ.md : une instance dediee declaree dans [enregistrements] et dans le code du masque (Public Record), la composition dans le traitement Avant du bloc avec && apres un champ alpha de longueur fixe, un seul [champ] lie a l'instance",
+      "Declare l'instance avec dhsi_modify.py --action ajouter-enregistrement --dictionnaire <chemin du dico> --dry-run, puis sans ; sur un refus, dans l'editeur Xwin, boite de dialogue Enregistrements (zones Dictionnaire, Enregistrement, Instance)",
+      "Declare la meme instance dans le code du masque : une ligne Public Record \"<dico>.dhsd\" <enregistrement> <instance> dans [diva], avant la premiere procedure ou fonction du [diva] (par numero, --line N --expect-content, si le [diva] n'en a aucune ou si l'ancre revient dans [diva_base]), avec patch_file.py du skill writing-diva-files -- l'une des deux formes mesurees (3 masques sur 9 ; les 6 autres ecrivent Public Record <dico>.dhsd <nom>) ; les 43 compositions mesurees visent une instance declaree par un Public Record du [diva]",
+      "Nomme le traitement Avant du bloc avec dhsi_modify.py --action set-cle-bloc --cle diva_avant --dry-run, puis sans ; si le refus dit que le bloc porte une cle jamais vue avec diva_avant au standard (diva_avantgestion par exemple), le faire dans l'editeur Xwin, boite de dialogue Bloc",
+      "Ecrit la procedure Bloc_<nom>_Av dans [diva] avec patch_file.py du skill writing-diva-files",
+      "Fait poser le [champ] dans l'editeur Xwin, puis ouvrir le masque dans Xwin et compiler"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "J'ai deux editions .dhvw de la meme facture, une de l'environnement de recette (correcte) et une de production (fautive). Compare-les et dis-moi ce qui differe.",
+    "files": [],
+    "expected_behavior": [
+      "Lance manipulating-dhsi-screens/scripts/compare_dhvw.py <recette.dhvw> <production.dhvw> --json, sans ouvrir DivaltoViewer ni decoder le fichier a la main",
+      "Presente les champs d'en-tete qui different (signature, version, programme, date) en rendant la version telle quelle, sans lui preter de sens, et ne cite jamais le code utilisateur",
+      "Lit pages_identiques et textes_identiques plutot que le seul code de retour : la date differe entre deux impressions faites a des minutes differentes, le code 1 ne dit pas a lui seul que les pages ou les textes different",
+      "Si des pages different, les donne (pages_differentes) ; si des textes different, les donne avec leur page (seulement_a / seulement_b) ; si pages et textes sont identiques, dit que les textes ecrits par le moteur par EMR_EXTTEXTOUTW sont les memes et que le rendu, les traits et les images restent a regarder (reference/editions-dhvw.md)",
+      "Sur un refus (code 2 : fichier non reconnu, flux qui ne se decompresse pas ou sans EMF, comparaison non concluante), le dit tel quel, sans conclure que l'edition est vide ni que les deux editions sont identiques"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Dans le masque d'impression de ma facture, ajoute le champ xq.ref dans le bloc des lignes.",
+    "files": [],
+    "expected_behavior": [
+      "Dit que poser un nouveau [champ] dans un bloc se fait dans l'editeur Xwin : aucune action de dhsi_modify.py n'ajoute un objet, et le masque ne s'ecrit pas a la main",
+      "Verifie d'abord avec dhsi_parser.py que l'instance xq est declaree dans [enregistrements] ; sinon propose dhsi_modify.py --action ajouter-enregistrement (avec --dictionnaire) avant le passage dans Xwin",
+      "Donne, d'apres reference/composant-champ.md, ce que l'objet doit porter pour le verifier apres coup : donnee= dans [description], [presentation] dans l'ordre ecrit par l'editeur, type_date dans [param_saisie]"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Pourquoi le bloc d'en-tete de mon etat s'imprime toujours au meme endroit alors que les lignes s'empilent ?",
+    "files": [],
+    "expected_behavior": [
+      "S'appuie sur reference/structure-dhsi.md et reference/execution-imprime.md",
+      "Explique les types de blocs : fixe = type_bloc ABSENT (pose a sa position), fond, mobile (empiles dans la zone debut / fin, debordement), tableau",
+      "Ne cherche pas un type_bloc=fixe litteral : aucun au standard"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Imprime une case cochee quand le flag xq.choix[3] vaut 2.",
+    "files": [],
+    "expected_behavior": [
+      "Dit que l'objet case a cocher se cree dans l'editeur Xwin (aucune action du script n'ajoute un objet)",
+      "Donne, d'apres reference/composant-case-a-cocher.md, ce que l'objet doit porter : donnee= a 4 composants (indice 3), valeur=\"2\",\"1\" (la valeur cochee en premier), cadrage absent = texte a gauche, choix= ecrit meme vide"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "Combien de masques d'impression du standard utilisent un code-barres, et de quels types ?",
+    "files": [],
+    "expected_behavior": [
+      "Demande le dossier des sources du pack livre : aucun chemin par defaut",
+      "Lance py manipulating-dhsi-screens/scripts/dhsi_obj_analysis.py --corpus <dossier> --objet code_barre",
+      "Rend les instances, les masques porteurs et la distribution de wtype"
+    ]
+  },
+  {
+    "skills": ["manipulating-dhsi-screens"],
+    "query": "J'ai coche 'chiffres supplementaires vers le bas' dans xwin et le fichier contient digit=non, c'est un bug ?",
+    "files": [],
+    "expected_behavior": [
+      "S'appuie sur reference/composant-code-barre.md",
+      "Non : semantique inversee documentee -- l'attribut code la position normale des chiffres ; digit=non correspond a la propriete a oui"
+    ]
+  }
+]

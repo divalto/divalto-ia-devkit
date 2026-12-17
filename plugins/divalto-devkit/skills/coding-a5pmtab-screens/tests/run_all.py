@@ -12,7 +12,7 @@ garantissent pas : que le releve soit a jour. Cela se refait a la main, en rejou
 requetes contre le graphe et en relisant les sources livrees.
 
 Lancer :
-    py .claude/skills/coding-a5pmtab-screens/tests/run_all.py
+    py coding-a5pmtab-screens/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """

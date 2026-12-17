@@ -6,8 +6,8 @@
     "query": "Liste les codes et libellés d'erreur du fichier gtferr.dhfi, et donne-moi le libellé du code 1183.",
     "expected_behavior": [
       "Localiser gtferr.dhfi (convention objets/, mais via understanding-integrator-workspace si ailleurs)",
-      "Exécute manage_error_messages.py --list (lecture via reading-isam-files, PAS de regex sur octets)",
-      "Sortie {total_codes, codes:[{code, message}]} ; total complet (~4700 sur gtferr réel, pas le sous-compte 2182 d'une regex naïve)",
+      "Exécute manage_error_messages.py --list (lecture ISAM par la copie locale scripts/_read_isam.py, sans --read-isam-script, PAS de regex sur octets)",
+      "Sortie {total_codes, codes:[{code, message}]} ; total complet (~4700 sur gtferr réel, sans le sous-comptage d'une regex naïve)",
       "Pour le code précis : --check 1183 → {found:true, message} ; les $N du libellé sont des paramètres runtime"
     ]
   },
@@ -17,8 +17,9 @@
     ],
     "query": "J'ai ajouté un GererErreurCheck(30050) dans mon objet métier mais aucun texte ne s'affiche. Comment vérifier et corriger ?",
     "expected_behavior": [
-      "Vérifier d'abord si le code existe : --check 30050 (exit 1 / found:false s'il est absent)",
-      "Si absent : il faut ajouter le message dans le XXferr spécifique du partenaire (modifiable)",
+      "Vérifier d'abord si le code existe : --check 30050, et lire etat (pas seulement found)",
+      "etat 'hors index' (exit 3) : le message est dans les données (.dhfd) mais pas dans l'index → NE PAS l'ajouter (doublon), régénérer les clés (Xreof) et livrer les deux fichiers",
+      "etat 'absent' (exit 1) seulement : il faut ajouter le message dans le XXferr spécifique du partenaire (modifiable)",
       "Procédure SÛRE : backup .dhfi+.dhfd, puis ajout via l'IHM standard des messages applicatifs (atomique, non scriptable), puis --check 30050 pour vérifier",
       "Ne JAMAIS écrire le binaire en direct (write_isam) : enregistrements à longueur variable → corruption (cf. writing-isam-files)"
     ]
@@ -29,9 +30,10 @@
     ],
     "query": "Je prépare un downgrade. Compare les codes erreur de mon pack courant avec le standard cible pour ne rien perdre.",
     "expected_behavior": [
-      "Exécute --diff <courant>/gtferr.dhfi <standard>/gtferr.dhfi (lecture seule via reading-isam-files)",
+      "Exécute --diff <courant>/gtferr.dhfi <standard>/gtferr.dhfi (lecture seule, ISAM par la copie locale du skill)",
       "Sortie count_a/count_b/common/only_in_a/only_in_b",
       "only_in_a (présent chez moi, absent du standard) = codes CUSTOM à PRESERVER → fusion, jamais d'adoption aveugle du standard",
+      "hors_index_a (présent dans les données de A, absent de son index) : only_in_a ne les voit pas, à préserver aussi",
       "Rappeler qu'un code custom trouvé dans un fichier STANDARD = violation de norme (le custom doit vivre dans le XXferr propre)",
       "Cross-ref migrating-erp-downgrade (même logique d'arbitrage)"
     ]

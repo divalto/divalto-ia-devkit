@@ -21,14 +21,13 @@ Sortie JSON :
 Exit codes :
     0 = valide (0 erreur)
     1 = invalide (erreurs trouvees)
-    2 = erreur interne
+    2 = pas de verdict (erreur d'utilisation, fichier introuvable ou illisible, erreur interne)
 """
 
 import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 
 
@@ -147,43 +146,71 @@ def parse_sections(lines):
     return sections
 
 
-def check_encoding(file_path):
-    """Verifie l'encodage du fichier avec file --mime-encoding."""
+def _apercu(lignes, n=10):
+    """Les n premiers numeros de ligne, puis le nombre restant."""
+    tete = ", ".join(str(x) for x in lignes[:n])
+    return tete + (" (+%d)" % (len(lignes) - n) if len(lignes) > n else "")
+
+
+def fins_de_ligne(raw):
+    """({"CRLF": n, "LF": n, "CR": n}, [lignes en LF nu], [lignes portant un CR isole]).
+
+    Comptage octet par octet, recopie de `verify_encoding.py` (skill writing-diva-files) :
+    les deux CLI sont autonomes. Un CR non suivi de LF est un CR isole, y compris le CR en
+    trop d'un `CR CR LF`.
+    """
+    crlf, lf_lignes, cr_lignes, ligne = 0, [], [], 1
+    for i, b in enumerate(raw):
+        if b == 0x0A:
+            if i > 0 and raw[i - 1] == 0x0D:
+                crlf += 1
+            else:
+                lf_lignes.append(ligne)
+            ligne += 1
+        elif b == 0x0D and (i + 1 >= len(raw) or raw[i + 1] != 0x0A):
+            if not cr_lignes or cr_lignes[-1] != ligne:
+                cr_lignes.append(ligne)
+    return ({"CRLF": crlf, "LF": len(lf_lignes), "CR": raw.count(b"\r") - crlf},
+            lf_lignes, cr_lignes)
+
+
+def check_encoding(raw):
+    """PROJ01 et PROJ02, lus sur les octets du fichier.
+
+    Pas de `file --mime-encoding` : absent d'un poste Windows nu, il n'examine que les
+    64 premiers Kio. PROJ01 : le fichier decode entierement en UTF-8 et porte au moins un
+    octet >= 0x80. PROJ02 : un LF nu ou un CR isole, ou qu'il soit. Le reste du controle
+    d'encodage (mojibake, BOM, CRLF final) est celui de `verify_encoding.py` (skill
+    writing-diva-files).
+    """
     errors = []
     warnings = []
 
-    try:
-        result = subprocess.run(
-            ["file", "--mime-encoding", file_path],
-            capture_output=True, text=True, timeout=5
-        )
-        output = result.stdout.strip().lower()
-
-        if "utf-8" in output:
+    if any(b >= 0x80 for b in raw):
+        try:
+            raw.decode("utf-8")
             errors.append({
                 "rule": "PROJ01",
                 "severity": "error",
-                "message": f"Encodage UTF-8 detecte (attendu ISO-8859-1) : {output}"
+                "message": "Encodage UTF-8 detecte (attendu ISO-8859-1) : le fichier decode "
+                           "entierement en UTF-8 et porte des octets >= 0x80"
             })
-    except Exception:
-        warnings.append({
-            "rule": "PROJ16",
-            "severity": "warning",
-            "message": "Impossible de verifier l'encodage avec file --mime-encoding"
-        })
+        except UnicodeDecodeError:
+            pass
 
-    # Verifier CRLF
-    try:
-        with open(file_path, "rb") as f:
-            raw = f.read()
-        if b"\r\n" not in raw and b"\n" in raw:
-            errors.append({
-                "rule": "PROJ02",
-                "severity": "error",
-                "message": "Fins de ligne LF detectees (attendu CRLF)"
-            })
-    except Exception:
-        pass
+    comptes, lf_lignes, cr_lignes = fins_de_ligne(raw)
+    if lf_lignes or cr_lignes:
+        detail = "%d CRLF, %d LF nu(s), %d CR isole(s)" % (
+            comptes["CRLF"], comptes["LF"], comptes["CR"])
+        if lf_lignes:
+            detail += " ; LF nu ligne(s) " + _apercu(lf_lignes)
+        if cr_lignes:
+            detail += " ; CR isole ligne(s) " + _apercu(cr_lignes)
+        errors.append({
+            "rule": "PROJ02",
+            "severity": "error",
+            "message": "Fins de ligne non CRLF (%s) : attendu 100 %% CRLF" % detail
+        })
 
     return errors, warnings
 
@@ -448,14 +475,20 @@ def main():
                   file=sys.stderr)
             en_plus -= inconnues
 
-    if not os.path.exists(args.path):
+    if not os.path.isfile(args.path):
         print(f"Erreur : fichier introuvable : {args.path}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(2)
+    # Le .dhpt parent illisible n'est pas un projet invalide (PROJ08) : pas de verdict.
+    if args.dhpt and not os.path.isfile(args.dhpt):
+        print(f"Erreur : .dhpt parent introuvable : {args.dhpt}", file=sys.stderr)
+        sys.exit(2)
 
     # Lire le fichier
     try:
         with open(args.path, "r", encoding="iso-8859-1") as f:
             content = f.read()
+        with open(args.path, "rb") as f:
+            raw = f.read()
     except Exception as e:
         print(f"Erreur lecture : {e}", file=sys.stderr)
         sys.exit(2)
@@ -483,7 +516,7 @@ def main():
                                          header_type, en_plus)
 
     # Validation encodage
-    enc_errors, enc_warnings = check_encoding(args.path)
+    enc_errors, enc_warnings = check_encoding(raw)
     errors.extend(enc_errors)
     warnings.extend(enc_warnings)
 
@@ -537,4 +570,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

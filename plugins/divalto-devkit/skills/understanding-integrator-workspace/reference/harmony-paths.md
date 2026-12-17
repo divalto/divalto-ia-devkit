@@ -8,16 +8,17 @@ Les chemins du fichier implicite (et plus generalement de tous les fichiers Diva
 
 Le skill manipule exclusivement les **alias harmony** ; il ne pose aucune presomption sur la racine filesystem reelle (lettre de lecteur, nom de dossier d'integrateur, etc.) -- celle-ci varie d'un poste a l'autre.
 
-## Precedence de resolution (hors `/divalto/`)
+## Quelle table des chemins (hors `/divalto/`)
 
-Pour tout chemin harmony qui ne commence pas par `/divalto/`, la resolution suit un ordre **strict** :
+Un poste a **une** table des chemins, pas deux qui se completent. Doc Harmony (« Fichiers de configuration des serveurs et des chemins Harmony ») : les fichiers texte `divaltopath.cfg` et `divaltoserver.cfg` sont la solution preconisee, fconfig est « consideree comme obsolete », et « Lorsque ces fichiers sont presents, le fichier Fconfig.dhfi n'est plus utilise. Les deux fichiers doivent alors obligatoirement exister. »
 
-| Etape | Source consultee | Regle | Si trouve | Si absent |
-|-------|------------------|-------|-----------|-----------|
-| 1 | `<DIVA_ROOT>/sys/divaltopath.cfg` | R-3 | retourner la resolution | passer a l'etape 2 |
-| 2 | `<DIVA_ROOT>/sys/fconfig.dhfi` (cle E) | R-4 | retourner la resolution | appliquer P-A : demander au collaborateur |
+| Dans `<DIVA_ROOT>/sys/` | Table des chemins | Regle |
+|-------------------------|-------------------|-------|
+| `divaltopath.cfg` **et** `divaltoserver.cfg` presents | `divaltopath.cfg` seul -- un alias absent n'est **pas** cherche dans fconfig (Harmony ne le resoudra pas) | R-3 |
+| les deux absents | `fconfig.dhfd` (cle E : enregistrements `Y`) seul | R-4 |
+| un seul des deux present | parametrage a corriger (la doc exige les deux) ; fconfig n'est pas consulte | erreur de l'audit |
 
-**`divaltopath.cfg` fait foi en priorite**. `fconfig` n'est consulte QUE si l'alias est absent du `.cfg`. Si les deux divergeaient sur un meme alias (cas non observe pour l'instant), `divaltopath.cfg` l'emporte -- mais signaler le conflit au collaborateur (P-B) au lieu de proceder silencieusement.
+Le `.cfg` peut etre vide s'il n'y a pas de chemin specifique (doc). L'audit et les scripts appliquent cette regle (`tables_harmony` de `scripts/_resolver.py`) ; un alias introuvable dans la table du poste -> P-A : demander au collaborateur.
 
 **Cas particulier `/divalto/...`** : exclu de cette chaine. Mecanisme distinct -- la racine d'installation Divalto se decouvre via R-5 (registre Windows).
 
@@ -37,50 +38,52 @@ Pour tout chemin harmony qui ne commence pas par `/divalto/`, la resolution suit
   3. **Extraire l'alias** du chemin harmony : premier segment apres le `/` initial (ex: `/specifs/<workspace>/fichiers/` -> alias = `specifs`).
   4. **Chercher l'entree** dans `divaltopath.cfg` dont `NAME` correspond a l'alias (insensible a la casse).
   5. **Substituer** : remplacer `/<alias>/` par la valeur de `<PATH>` (en preservant le separateur trailing si necessaire).
-  6. Si **aucune entree** ne correspond a l'alias : NE PAS inventer (P-A), passer en R-4 (fallback `fconfig`).
+  6. Si **aucune entree** ne correspond a l'alias : NE PAS inventer (P-A), et ne pas chercher dans fconfig -- les `.cfg` presents, Harmony ne le lit plus. L'alias n'est pas resolu : le signaler au collaborateur.
 - **Sortie** : Chemin absolu Windows.
 - **Garde-fou** :
-  - **P-A** : si l'alias n'est pas dans `divaltopath.cfg`, ne pas inventer une racine plausible -- passer en R-4.
+  - **P-A** : si l'alias n'est pas dans `divaltopath.cfg`, ne pas inventer une racine plausible.
   - **P-B** : meme si l'alias est trouve, presenter la resolution au collaborateur pour confirmation, surtout si le chemin resultant ne correspond pas a ce qui existe sur disque.
-  - **Fallback `divaltopath.cfg` absent** : si le fichier lui-meme n'existe pas dans `<DIVA_ROOT>/sys/`, signaler au collaborateur et demander ou se trouve la table de resolution. Ne JAMAIS proceder a une resolution heuristique sans cette table.
+  - **`divaltopath.cfg` absent** : si `divaltoserver.cfg` l'est aussi, la table est fconfig (R-4) ; sinon le parametrage est a corriger (voir « Quelle table des chemins »). Ne JAMAIS proceder a une resolution heuristique sans table.
 
-### Aliases typiquement presents
+### Exemples d'alias
 
 | NAME | Type de PATH |
 |------|--------------|
 | `specifs` | racine `Specifs/` du partenaire (contient les workspaces) |
+| `sources` | racine des sources du standard livre (contient les versions `v<YEAR>_erpX<N>_<patch>`) |
 | `fichiers` | racine `fichiers/` du partenaire (contient `v<version>/` du standard) |
 | `objets` | racine `objets/` du partenaire (contient les `.dhof`/`.dhoq` du standard) |
 | `liasses`, `point de vente` | racines standard generiques |
 | `vx12`, `vx13`, `vx2`, `vx9` | chemins standard generiques `Version X.<n>` -- a ne pas confondre avec les versions partenaire-locales `v<YEAR>_erpX<N>_<patch>` qui vivent sous l'alias `sources` |
 
-L'alias `sources` est typiquement **absent** de `divaltopath.cfg` -- il est resolu par R-4 (fconfig).
-L'alias `divalto` est aussi absent (et le sera toujours) -- mecanisme distinct via R-5.
+Aucun alias n'a de place attitree : `sources`, comme n'importe quel autre chemin, peut etre declare dans `divaltopath.cfg` ou dans fconfig, selon le poste -- il n'y a pas de regle. Ce qui decide, c'est la table du poste : quand les `.cfg` sont presents, un alias qui manque a `divaltopath.cfg` n'est **pas** rattrape par fconfig, Harmony ne le resout pas. Le signaler au collaborateur.
+L'alias `divalto` est absent (et le sera toujours) -- mecanisme distinct via R-5.
 
 ---
 
-## R-4 -- Resoudre un alias absent de `divaltopath.cfg` via `fconfig` cle E (fallback)
+## R-4 -- Resoudre un alias via `fconfig` cle E (quand les deux `.cfg` sont absents)
 
-> **Pre-requis strict** : R-4 ne s'execute QUE si R-3 a echoue (alias absent de `divaltopath.cfg`). NE JAMAIS consulter `fconfig` AVANT d'avoir epuise `divaltopath.cfg`.
+> **Pre-requis strict** : R-4 ne s'execute QUE si `divaltopath.cfg` **et** `divaltoserver.cfg` sont tous deux absents de `<DIVA_ROOT>/sys/`. Des qu'ils sont presents, Harmony ne lit plus fconfig : NE JAMAIS l'utiliser pour completer un `.cfg`.
 
-- **Question** : Quand R-3 ne trouve pas l'alias dans `divaltopath.cfg`, comment combler le trou ?
-- **Entree** : L'alias non resolu (ex: `sources`) + le chemin de `fconfig.dhfi` (via R-5 `CheminFpartd` du registre, ou compose `<DIVA_ROOT>/sys/fconfig.dhfi`).
+- **Question** : Sur un poste sans fichiers `.cfg`, comment resoudre un alias ?
+- **Entree** : L'alias a resoudre + le chemin de `fconfig.dhfd` (via R-5 `CheminFpartd` du registre, ou compose `<DIVA_ROOT>/sys/fconfig.dhfd` -- les scripts font de meme).
 - **Procedure** :
-  1. **Localiser `fconfig.dhfi`** dans `<DIVA_ROOT>/sys/` (paire ISAM : `fconfig.dhfi` = donnees + index, `fconfig.dhfd` = dictionnaire). Le `.dhfd` peut contenir les enregistrements visibles en clair, mais l'outil propre est le skill ISAM.
-  2. **Lire en parcours sequentiel sur la cle E** via le skill `reading-isam-files`. Limitation actuelle : pas de `structure_fconfig.json` dans `<PLUGIN>/skills/reading-isam-files/scripts/structures/` -- a defaut, lecture brute du `.dhfd` (les enregistrements alias-de-chemin sont prefixes par le byte `0x19` / `^Y`).
+  1. **Localiser `fconfig.dhfd`** dans `<DIVA_ROOT>/sys/`. Mesure : les enregistrements sont dans le `.dhfd` ; `fconfig.dhfi` est l'autre fichier de la paire ISAM.
+  2. **Lire les enregistrements du `.dhfd`** : une signature, un en-tete de 1024 octets, puis des enregistrements [longueur sur 2 octets gros-boutiens][donnees] jusqu'a la fin exacte du fichier (mesure sur 14 fichiers `.dhfd` d'un poste) ; le premier octet des donnees donne le type. Les alias de chemin sont les enregistrements de type `Y` (mesure : 350 octets), l'alias de +1 a +32, le chemin a partir de +33. **Ne pas chercher les octets `^Y`** : le `^` (0x5E) est l'octet bas de la longueur (350 = 0x015E), pas un marqueur -- un enregistrement d'une autre longueur y echappe. `scripts/_resolver.py` lit ainsi.
   3. **Filtrer les enregistrements de type "alias de chemin"** : suivent le format `<alias_padde> <chemin_absolu>`. Les autres types (imprimantes `P001`-`P016`, bases SQL, serveurs xlan) doivent etre ignores pour cette regle.
   4. **Chercher** l'entree dont `NAME` correspond a l'alias.
   5. **Substituer** comme en R-3.
-  6. Si **aucune entree** ne correspond : NE PAS inventer (P-A). Signaler au collaborateur que l'alias n'est ni dans `divaltopath.cfg` ni dans `fconfig`, et demander la regle de resolution effective.
+  6. Si **aucune entree** ne correspond : NE PAS inventer (P-A). Signaler au collaborateur que l'alias n'est pas dans `fconfig`, et demander la regle de resolution effective.
+  7. Si l'alias figure **deux fois avec des chemins differents** : refus -- on ne choisit pas au hasard, comme en R-8. Demander le bon chemin. Deux fois le meme chemin n'est pas une ambiguite.
 - **Sortie** : Chemin absolu Windows (comme R-3).
 - **Garde-fou** :
-  - **P-A** : pas d'invention si absent des deux sources.
-  - **P-B** : confirmer la resolution avec le collaborateur si elle differe de ce que `divaltopath.cfg` aurait donne.
-  - **Outil ISAM** : passer par le skill `reading-isam-files`, ne pas appeler directement `read_isam.py` (regle generale CLAUDE.md).
+  - **P-A** : pas d'invention si l'alias est absent de fconfig.
+  - **P-B** : confirmer la resolution avec le collaborateur.
+  - **Lecture** : par `scripts/_resolver.py`, enregistrement par enregistrement -- `reading-isam-files` n'a pas de structure pour `fconfig`. Un `fconfig.dhfd` absent, verrouille par un autre programme, illisible ou hors format est **refuse avec un message**, et le refus remonte jusqu'a la sortie des scripts (`find_canonical_file.py`, `check_workspace_coherence.py`) : jamais « alias non trouve » pour un fichier qui n'a pas ete lu.
 
-### Note de coherence cfg ↔ fconfig
+### Note : un fconfig a cote des `.cfg`
 
-Les enregistrements alias-de-chemin de `fconfig` portent en general les memes alias que `divaltopath.cfg`. Le `.cfg` est probablement un cache texte du sous-ensemble pertinent de la table fconfig. En cas de divergence -> P-B (signaler, pas trancher silencieusement).
+Les `.cfg` remplacent fconfig : le bouton « Export dans .cfg » du zoom des chemins ou des serveurs les cree a partir d'un fconfig existant (doc Harmony). Un fconfig peut rester sur le poste ensuite ; les `.cfg` presents, il n'est plus lu, et une divergence avec eux ne change rien a la resolution.
 
 ---
 
@@ -119,9 +122,9 @@ HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Divalto\divalto.ini\System
 
 R-5 court-circuite la dependance de R-4 a `<DIVA_ROOT>` -- le chemin de `fconfig.dhfd` peut etre lu directement du registre (`CheminFpartd`), sans avoir a composer `<DIVA_ROOT> + /sys/fconfig.dhfd`. Si jamais les deux divergent (cas exotique), le registre fait foi puisque c'est ce que xwin7 utilise au runtime.
 
-### Fallback -- poste sans registre Divalto (cas courant, portable / non-standard)
+### Fallback -- poste sans registre Divalto
 
-L'absence de cle registre Divalto n'est **pas** exotique : c'est frequent sur les postes **portables** ou installes **hors installeur standard** (constate terrain). `_resolver.py --discover` echoue alors (pas de cle) -- ce n'est **pas** une impasse :
+Un poste peut ne porter aucune cle registre Divalto. `_resolver.py --discover` echoue alors (pas de cle) -- ce n'est **pas** une impasse :
 
 1. **Deduire `<DIVA_ROOT>` et les alias depuis la structure physique du disque** (ex. la racine du poste qui porte `Standard/`, `Objets/`, `sys/`) -- repartir de l'**arborescence reelle**, jamais d'un chemin devine.
 2. **P-B obligatoire** : presenter au collaborateur les valeurs deduites (racine, alias) et **attendre confirmation** avant usage. La structure physique **varie d'un poste a l'autre** -- ne presumer aucune racine ni convention.
@@ -175,7 +178,7 @@ ou via `xDivaltoMajIni.exe`, puis redemarrage.
 
 | Tache | Application |
 |-------|-------------|
-| **Creer le compagnon `<base>_base.dhsf`** d'une surcharge masque (et autres `_base`) | Source = R-13 sur le nom du standard (`<base>_sql.dhsf`). |
+| **Creer le compagnon `<base>_base.dhsf`** d'une surcharge masque (et autres `_base`) | Surcharge **neuve** : source = R-13 sur le nom du standard (`<base>_sql.dhsf`). Surcharge **existante** : le compagnon doit etre le standard sur lequel elle a ete construite -- celui dont l'horodatage d'en-tete vaut le `date_modif_base` de la surcharge. Si le premier hit R-13 ne le porte pas, le dire au collaborateur avant de copier : copier un autre standard, c'est rafraichir le compagnon sans rejouer le merge (cf. skill `manipulating-dhsf-screens`, [dhsf-overwrite-pattern.md](../../manipulating-dhsf-screens/reference/dhsf-overwrite-pattern.md), section « Controler un couple surcharge / compagnon »). |
 | **Cross-checker une surcharge dictionnaire** (`validate_dhsd.py --dhsd-standard <std>`) | `<std>` = R-13 sur le nom du `.dhsd` standard (ex: `gtfdd.dhsd`). |
 | **Lire le contenu d'un masque/source standard pour reference** (debug, comprehension de pattern) | R-13 sur le nom du fichier. |
 | **Identifier la version d'ERP que le workspace cible** | R-13 produit un chemin dont le segment versionne (ex: `v<YEAR>_erpX<N>_<patch>`) donne la version sans ambiguite. |
@@ -195,3 +198,25 @@ Pour les autres types d'artefacts, le canal de resolution est different et passe
 | Fichiers de navigation / browse | Champs `repbrowse` / `repbrowsesurcharge` du profil (R-15) |
 
 Quand je cherche un fichier, identifier d'abord son **type** pour choisir le **canal** correct.
+
+## Depuis Git Bash, un chemin harmony n'arrive pas intact
+
+La couche MSYS prefixe tout argument commencant par `/` par la racine d'installation de
+Git. Comme **tous** les chemins harmony commencent par `/`, aucun n'arrive tel quel :
+
+```
+py _resolver.py --harmony-path "/specifs/zz/ws/sources/"
+-> recu : C:/Users/<login>/AppData/Local/Programs/Git/specifs/zz/ws/sources/
+```
+
+Le resolveur le detecte et dit quel chemin vous avez tape. Trois sorties, toutes mesurees
+sur un poste :
+
+| Sortie | Effet |
+|---|---|
+| **PowerShell** | l'argument passe intact. Le plus simple. |
+| `MSYS2_ARG_CONV_EXCL="*"` devant la commande | argument intact, chemin du script intact |
+| `MSYS_NO_PATHCONV=1` | argument intact, mais un chemin de script ecrit en POSIX (`/c/...`) n'est plus converti -> « can't open file » |
+
+Ce qui **ne marche pas**, mesure aussi : cibler l'option (`MSYS2_ARG_CONV_EXCL="--harmony-path"`).
+L'exclusion porte sur l'argument qui contient le motif, pas sur le suivant.

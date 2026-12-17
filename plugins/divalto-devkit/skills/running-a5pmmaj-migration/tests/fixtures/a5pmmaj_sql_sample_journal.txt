@@ -1,0 +1,37 @@
+20/10/2026 11:08:54                      *** Début du programme de migration ***
+20/10/2026 11:08:54                     Initialisations
+20/10/2026 11:08:54                     *** Nouvelle migration ***
+20/10/2026 11:08:54                      Migration d'une version X.5  vers une version 223
+20/10/2026 11:08:54                     Chemin du dossier des dictionnaires actuels : /divalto/MA_BASE/
+20/10/2026 11:08:54                     Chemin du dossier des nouveaux dictionnaires : /divalto/migration/MA_BASE/install/erpdivalto
+20/10/2026 11:08:54                     Chemin du dossier contenant le fichier paramètre pour les scripts (InstallationSql.txt) : /divalto/migration/MA_BASE/install/erpdivalto
+20/10/2026 11:08:54                     Base BI : Non
+20/10/2026 11:08:54                     Chargement du fichier paramètre /divalto/migration/MA_BASE/install/erpdivalto/installationSql.txt
+20/10/2026 11:10:17                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx6
+20/10/2026 11:10:18                     Script /objets/v2026_erpx13_sp223c/gt_19059.sql exécuté avec succès
+20/10/2026 11:10:27                     Script /objets/v2026_erpx13_sp223c/cc_16623.sql exécuté avec succès
+20/10/2026 11:10:50                     Script /objets/v2026_erpx13_sp223c/gm_20165.sql exécuté avec succès
+20/10/2026 11:15:49                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx7
+20/10/2026 11:15:51                     Script /objets/v2026_erpx13_sp223c/pp_majcepaie.sql exécuté avec succès
+20/10/2026 11:16:17                     Script /objets/v2026_erpx13_sp223c/mo_22418.sql exécuté avec succès
+20/10/2026 11:18:35                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx8
+20/10/2026 11:18:46                     Script /objets/v2026_erpx13_sp223c/rc_23396.sql exécuté avec succès
+20/10/2026 11:19:27                     Script /objets/v2026_erpx13_sp223c/gt_27554.sql exécuté avec succès
+20/10/2026 11:21:18                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx9
+20/10/2026 11:21:57                     Script /objets/v2026_erpx13_sp223c/cc_27084.sql exécuté avec succès
+20/10/2026 11:23:53                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx10
+20/10/2026 11:24:24                     Script /objets/v2026_erpx13_sp223c/a5_25596.sql exécuté avec succès
+20/10/2026 11:24:52                     Script /objets/v2026_erpx13_sp223c/gt_28593.sql exécuté avec succès
+20/10/2026 11:26:27                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx11
+20/10/2026 11:26:48                     Script /objets/v2026_erpx13_sp223c/gt_29545.sql exécuté avec succès
+20/10/2026 11:27:24                     mise à niveau de la compatibilité SQL exécuté avec succès
+20/10/2026 11:34:38                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx12
+20/10/2026 11:34:43                     Script /objets/v2026_erpx13_sp223c/gt_2477.sql exécuté avec succès
+20/10/2026 11:35:05                     Script /objets/v2026_erpx13_sp223c/gt_4439.sql exécuté avec succès
+20/10/2026 11:35:33                     mise à niveau de la compatibilité SQL exécuté avec succès
+20/10/2026 11:37:26                     Synchronisation réussie vers /divalto/migration/ma_base/install/erpdivalto/versionx13
+20/10/2026 11:37:36                     Script /objets/v2026_erpx13_sp223c/rc_22017.sql exécuté avec succès
+20/10/2026 11:37:57                     Script /objets/v2026_erpx13_sp223c/maj_cp_doublon.sql exécuté avec succès
+20/10/2026 11:38:18                     mise à niveau de la compatibilité SQL exécuté avec succès
+20/10/2026 11:38:19                     Migration terminée avec succès
+20/10/2026 11:38:19                      *** Fin du programme de migration ***

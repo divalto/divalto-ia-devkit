@@ -8,13 +8,13 @@ Meme principe que les autres suites du skill : l'orchestrateur LLM interroge le 
 consigne dans `reference/keywords-verifies.json`, la suite verifie **hors ligne** que les
 pages et le releve concordent. Les scripts du plugin n'appellent jamais le MCP.
 
-Ce que ce lot a appris, et que les cas gardent :
+Ce que les cas gardent :
 
 - La page `overwrite-pattern.md` **inversait le sens de la dependance** entre les deux
   modules qu'elle donnait en exemple, alors que le bloc de code juste au-dessus etait
   juste. Le cas 10 tombe sur l'etat d'avant, dans les deux sens : il exige la bonne phrase
   **et** interdit la mauvaise.
-- Deux des quatre RETEX proposaient un **diagnostic** en plus de leur observation. Celui de
+- Deux des quatre issues proposaient un **diagnostic** en plus de leur observation. Celui de
   #319 est une regle juste par correlation : 100 % du standard ecrit l'extension, donc le
   nom nu « ne fonctionne pas ». La mesure ne dit pas ca. Le cas 4 garde les **deux** sens :
   la mise en garde doit etre presente, et l'affirmation d'echec doit rester absente.
@@ -25,7 +25,7 @@ Ce que ce lot a appris, et que les cas gardent :
   skill, et y ecrire les noms qu'on veut proteger les publierait.
 
 Lancer :
-    py .claude/skills/coding-diva-advanced/tests/run_all.py
+    py coding-diva-advanced/tests/run_all.py
 """
 import json
 import os
@@ -34,7 +34,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from _communs import lire, nu, plat  # noqa: E402  (helpers partages, cf. _communs.py)
+from _communs import bloc, lire, nu, plat  # noqa: E402  (helpers partages, cf. _communs.py)
 
 SKILL = os.path.abspath(os.path.join(HERE, ".."))
 SKILLS = os.path.abspath(os.path.join(SKILL, ".."))
@@ -44,7 +44,7 @@ RELEVE = os.path.join(SKILL, "reference", "keywords-verifies.json")
 PAGE_ERR = os.path.join(SKILLS, "compiling-diva-projects", "reference",
                         "compilation-errors.md")
 
-# Pages que CE lot ecrit -- perimetre du controle d'anonymisation (cas 13).
+# Pages gardees par le controle d'anonymisation (cas 13).
 PAGES_DU_LOT = (PAGE_TUN, PAGE_SUR)
 
 CAS = []
@@ -68,7 +68,7 @@ def milliers(n):
 
 # --------------------------------------------------------------------------
 
-@cas("1. Le releve porte les trois blocs de mesures du lot, dates et rattaches a leur page")
+@cas("1. Le releve porte les trois blocs de mesures de ces pages, dates et rattaches a leur page")
 def cas1():
     m = releve()["mesures_graphe"]
     attendus = {
@@ -90,7 +90,7 @@ def cas1():
 
 @cas("2. tunnels.md ENONCE la regle .dhop, au lieu de la suivre en silence")
 def cas2():
-    """Avant ce lot la page ecrivait deja ProgramCall(\"MONPROG.dhop\") dans son exemple.
+    """La page ecrivait deja ProgramCall(\"MONPROG.dhop\") dans son exemple.
 
     Un exemple conforme n'est pas une regle : le lecteur qui ecrit le nom nu n'a rien
     a quoi se raccrocher. Le cas exige donc une PHRASE, pas la seule presence de
@@ -129,7 +129,7 @@ def cas4():
     Sens 1 -- la mise en garde doit etre la : sans elle, le lecteur comprend que la forme
     nue plante, ce que personne n'a mesure.
     Sens 2 -- l'affirmation d'echec doit rester absente. C'est le sens qui tombe si
-    quelqu'un « simplifie » la page en reprenant la formulation du RETEX.
+    quelqu'un « simplifie » la page en reprenant la formulation de #319.
     """
     t = nu(plat(PAGE_TUN))
     assert "Ce qui n'est pas etabli" in t, "la limite de la preuve doit etre ecrite"
@@ -140,8 +140,8 @@ def cas4():
         assert interdit not in t.lower(), (
             "la page affirme un echec non mesure : %r" % interdit)
     # Controle fin : toute PHRASE qui parle du nom nu doit porter sa reserve.
-    # Une premiere version interdisait la chaine « le nom nu echoue » n'importe ou dans la
-    # page -- et tombait sur la mise en garde elle-meme (« Ce qui n'est pas etabli : que le
+    # Interdire la chaine « le nom nu echoue » n'importe ou dans la
+    # page ferait tomber le cas sur la mise en garde elle-meme (« Ce qui n'est pas etabli : que le
     # nom nu echoue »). Un controle qui interdit de NOMMER ce qu'on refute est inutilisable.
     reserves = ("n'est pas etabli", "pas un theoreme", "personne ne l'a mesure",
                 "non mesure", "n'est pas verifie")
@@ -182,7 +182,7 @@ def cas6():
 
 @cas("7. Tunnel est donne pour un CODE, et l'effet reel de TRUE est dit")
 def cas7():
-    """Le point que le RETEX avait faux.
+    """Le point faux de l'issue.
 
     Ecrire `Tunnel = TRUE` n'echoue pas : le champ est un `2,0`, donc TRUE y ecrit 1, qui
     est un code d'action valide. Dire « ca ne marche pas » serait plus rassurant et plus
@@ -252,59 +252,122 @@ def cas10():
     assert bon in t, "la page doit dire le bon sens de la dependance"
     assert mauvais not in t, "la page porte encore le sens inverse"
     assert "gtpmpce ne declare meme pas gttmpce" in t, (
-        "le cas reel du RETEX : dans SON sens, la dependance n'existe pas du tout")
+        "le cas reel rapporte : dans SON sens, la dependance n'existe pas du tout")
     assert "gttt545" in t and b["gttt545"], "citer le programme du standard qui fait les deux"
     return "sens correct, cas reel documente"
 
 
-@cas("11. Module n'apporte pas les enregistrements -- regle, mesure et niveau de preuve")
+@cas("11. Un enregistrement se declare dans le programme qui l'utilise -- convention mesuree, rien de rapporte")
 def cas11():
+    """La convention est mesuree (manuel, 1 306 declarations locales) ; le comportement du
+    compilateur -- qu'un `Module` n'apporte aucun enregistrement -- venait d'une Erreur 99
+    relevee par un partenaire, non reproduite : rien de non confirme ne s'ecrit. La page
+    disait aussi « le workspace n'a pas de compilateur », faux chez le partenaire."""
     b = releve()["mesures_graphe"]["portee_module_donnees"]
     t = nu(plat(PAGE_SUR))
-    assert "n'apporte aucun enregistrement" in t, "enoncer la regle"
+    assert "chaque programme declare lui-meme l'enregistrement qu'il utilise" in t, "enoncer la convention"
     assert "Public Record 'GTFDD.dhsd' XZ G3XZ" in t, "montrer la forme correcte"
     for cle in ("declarations_record_xz", "programmes_declarant_xz"):
         assert milliers(b[cle]) in t, "chiffre %s absent de la page (%d)" % (cle, b[cle])
     assert "Zoom" in t and "RowInfo" in t, (
         "la corroboration par le manuel : la convention vaut pour d'autres enregistrements")
-    assert "observe en production" in t, (
-        "le non-franchissement de la frontiere de module n'est pas reproduit ici")
-    assert "n'a pas de compilateur" in t, "dire POURQUOI ce n'est pas reproduit"
-    assert "observe_non_reproduit" in b, "le releve doit porter la meme reserve"
-    return "regle, %s declarations / %s programmes, preuve qualifiee" % (
+    for retire in ("observe en production", "n'a pas de compilateur", "n'apporte aucun enregistrement"):
+        assert retire not in t, "constat de partenaire non reproduit revenu dans la page : %r" % retire
+    assert "observe_non_reproduit" not in b, "le releve porte encore le constat non reproduit"
+    # Sous toutes ses formes, et dans le sommaire du SKILL.md, qui le resumait en paraphrase.
+    for page in (PAGE_SUR, os.path.join(SKILL, "SKILL.md")):
+        revenu = CONSTAT_RETIRE.search(_sans_accents(nu(plat(page))))
+        assert not revenu, "constat non reproduit revenu dans %s : %r" % (
+            os.path.basename(page), revenu.group(0))
+    return "convention, %s declarations / %s programmes, sans constat rapporte" % (
         milliers(b["declarations_record_xz"]), milliers(b["programmes_declarant_xz"]))
 
 
-@cas("12. compiling-diva-projects distingue les trois causes de l'Erreur 99")
+def _sans_accents(texte):
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", texte) if not unicodedata.combining(c))
+
+
+def _bloc_erreur_99(brut):
+    """La section `### ... Erreur 99 : Mot inconnu ...` de la page, jusqu'a la section suivante."""
+    m = re.search(r"(?ms)^### [^\n]*Erreur 99 : Mot inconnu.*?(?=^### |\Z)", brut)
+    return m.group(0) if m else ""
+
+
+_NOMBRES = {"deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "six": 6, "sept": 7, "huit": 8}
+
+# Les causes de l'Erreur 99, chacune reconnue par son SENS (deux motifs dans la meme ligne de
+# tableau, ou dans la meme phrase de l'encadre). Ajoutees pour #917 et #922 : l'objet
+# perime d'un module compile par un autre projet, et la constante d'Include absente d'une surcharge.
+CAUSES_99 = {
+    "implicite actif": (r"implicite", r"actif|projet"),
+    "objet perime d'un autre projet": (r"perime", r"autre projet"),
+    "Module manquant": (r"\bModule\b", r"manquant"),
+    "enregistrement non declare": (r"enregistrement", r"non declare"),
+    "constante d'Include dans une surcharge": (r"constante", r"Include[^|]*surcharge|surcharge[^|]*Include"),
+}
+
+
+# Le constat retire (« Module n'apporte aucun enregistrement », Erreur 99 relevee par un
+# partenaire, non reproduite), sous les formes qu'il a prises dans les pages du plugin.
+CONSTAT_RETIRE = re.compile(
+    r"aucun enregistrement|apparaitre un enregistrement|sans effet sur les enregistrements"
+    r"|n.apporte (?:pas|aucun|jamais)[^.]{0,40}enregistrement", re.I)
+
+
+def _causes(texte):
+    t = _sans_accents(texte)
+    return {nom for nom, (a, b) in CAUSES_99.items()
+            if re.search(a, t, re.I) and re.search(b, t, re.I)}
+
+
+@cas("12. compiling-diva-projects distingue les causes de l'Erreur 99 -- sans compte faux")
 def cas12():
     """La correction touche un AUTRE skill : c'est la que le partenaire rencontre le mur.
 
-    Sans la distinction, un lecteur ajoute un `Module` pour resoudre un enregistrement --
-    et ne comprend pas pourquoi ca ne change rien.
+    Sans la distinction, un lecteur cherche un `Module` pour resoudre un enregistrement, alors
+    que la convention mesuree est de le declarer dans son programme. Le constat de partenaire
+    non reproduit (« `Module` n'apporte aucun enregistrement ») est sorti de la page, sous
+    toutes ses formes : `CONSTAT_RETIRE` le refuse. Ce cas a fige « trois causes » pendant que
+    deux autres etaient connues (#922, puis #917) : un compte ecrit en toutes lettres redevient
+    faux des qu'une cause s'ajoute. Il n'exige donc plus un nombre ; il exige que tout nombre
+    ecrit s'accorde avec le tableau, ligne par ligne, et que chaque cause soit la, par son sens.
     """
     assert os.path.isfile(PAGE_ERR), "page absente : %s" % PAGE_ERR
-    brut = lire(PAGE_ERR)
-    t = nu(plat(PAGE_ERR))
-    assert "Erreur 99 : Mot inconnu" in t, "la page doit traiter le message tel qu'il sort"
-    assert "trois causes" in t.lower(), "annoncer qu'il y en a plusieurs"
-    # Le mot « trois » ne suffit pas : une premiere version de ce cas etait satisfaite par
-    # le seul titre de section, et survivait a la suppression de l'enumeration. On compte
-    # donc les lignes du tableau, et on verifie qu'elles s'accordent avec le mot.
-    rangs = [n for n in ("1", "2", "3", "4", "5")
-             if ("| %s |" % n) in brut or ("| **%s** |" % n) in brut]
-    assert rangs == ["1", "2", "3"], (
-        "le tableau des causes porte les rangs %s, la page en annonce trois" % rangs)
-    assert "implicite actif" in t, "cause 1 -- environnement"
-    assert "Module\" dans votre source" in t or "dans votre source" in t, (
-        "cause 2 -- declaration Module manquante")
-    assert "Public Record" in t, "cause 3 -- enregistrement non declare"
-    assert "n'apporte que des fonctions et des procedures" in t, (
-        "dire ce que Module apporte, sinon on confond les causes 2 et 3")
+    bloc99 = _bloc_erreur_99(lire(PAGE_ERR))
+    assert bloc99, "la page doit traiter le message tel qu'il sort (section Erreur 99 : Mot inconnu)"
+    lignes = [l for l in bloc99.splitlines() if re.match(r"\|\s*\**\d+\**\s*\|", l)]
+    vues = [n for n, l in enumerate(lignes, 1) if _causes(l)]
+    assert len(vues) == len(lignes) and len(lignes) >= len(CAUSES_99), (
+        "tableau des causes : %d lignes, %d reconnues" % (len(lignes), len(vues)))
+    trouvees = set().union(*[_causes(l) for l in lignes])
+    assert trouvees == set(CAUSES_99), "causes absentes du tableau : %s" % sorted(set(CAUSES_99) - trouvees)
+    for mot, n in _NOMBRES.items():
+        if re.search(r"\b%s causes\b" % mot, _sans_accents(bloc99), re.I):
+            assert n == len(lignes), "la page annonce %s causes, le tableau en porte %d" % (mot, len(lignes))
+    t = nu(" ".join(bloc99.split()))
     assert "pas transitif" in t, "rappeler la non-transitivite au point d'usage"
+    page_err = _sans_accents(nu(" ".join(lire(PAGE_ERR).split())))
+    revenu = CONSTAT_RETIRE.search(page_err)
+    assert not revenu, "constat de partenaire non reproduit revenu dans la page : %r" % revenu.group(0)
+    # Ancre sur la phrase, pas sur « se declare dans le programme qui l'utilise » seul : le titre de
+    # section cite en renvoi le porte aussi, et laissait passer une page qui ne l'enonce plus.
+    assert re.search(r"un enregistrement, lui, se declare dans le programme qui l.utilise : c.est la convention",
+                     _sans_accents(t), re.I), "fonder la distinction 3 / 4 sur la convention mesuree"
+    assert "n'apporte que des fonctions et des procedures" not in t, (
+        "faux : l'objet d'un module porte aussi ses Public Structure (#594)")
+    assert re.search(r"Public Structure", t) and re.search(r"redefini", _sans_accents(t)), (
+        "dire les deux faits : l'objet porte la structure, le programme la redefinit pour l'utiliser")
     assert "coding-diva-advanced" in t, "renvoyer vers la page qui detaille"
-    cible = os.path.join(SKILL, "reference", "overwrite-pattern.md")
-    assert os.path.isfile(cible), "le renvoi pointe une page inexistante"
-    return "3 causes distinguees, renvoi resolu"
+    # L'encadre d'overwrite-pattern.md renvoie au tri : il doit nommer les memes causes, sans compte.
+    encadre = bloc(lire(PAGE_SUR), "> **Le meme message")
+    assert encadre, "encadre « Le meme message » absent d'overwrite-pattern.md"
+    assert _causes(encadre) == set(CAUSES_99), (
+        "l'encadre ne nomme pas les memes causes : manque %s" % sorted(set(CAUSES_99) - _causes(encadre)))
+    for mot in _NOMBRES:
+        assert not re.search(r"\b%s causes\b" % mot, _sans_accents(encadre), re.I), (
+            "l'encadre ecrit un compte (« %s causes ») que rien ne confronte au tableau" % mot)
+    return "%d causes, chacune reconnue ; encadre aligne ; aucun compte faux" % len(lignes)
 
 
 @cas("13. Aucune trace de poste ni d'identite dans les pages touchees")
@@ -315,12 +378,8 @@ def cas13():
     reviendrait a les publier. On interdit donc les FORMES -- chemin absolu, chemin UNC,
     adresse mail -- qui sont les vecteurs par lesquels ces noms arrivent.
 
-    Perimetre : les pages que CE lot ecrit. `compilation-errors.md` en est exclue -- elle
-    porte deja, hors de ce lot, un chemin d'installation absolu du produit (prerequis
-    xwin7). C'est un ecart reel a la convention « pas de chemin absolu » du workspace, mais
-    il n'a rien a voir avec #176/#178 : il est renvoye au chantier de purge du plugin
-    plutot que corrige au passage. L'elargir a cette page ici la ferait echouer sur un
-    defaut que ce lot n'a ni introduit ni mandat de traiter.
+    Perimetre : les pages de #176/#178. `compilation-errors.md` en est exclue : elle peut
+    porter le chemin d'installation du produit (prerequis xwin7), hors de ce controle.
     """
     motifs = [
         (r"[A-Za-z]:[\\/]", "chemin absolu Windows"),

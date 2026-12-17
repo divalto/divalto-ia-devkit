@@ -20,8 +20,9 @@ Modifications appliquees a `<base>u.dhsf` dans la section `[masque]` :
 - REMPLACE `dernier_id_page=<N>` par `dernier_id_page=100000`
 
 Si une propriete existe deja avec une valeur differente (cas surcharge
-preexistante), elle est mise a jour. Si elle est absente, elle est ajoutee
-en tete du bloc `[masque]` (apres la ligne `[masque]`).
+preexistante), elle est mise a jour en gardant l'indentation de sa ligne. Si elle
+est absente, elle est ajoutee en tete du bloc `[masque]` (apres la ligne
+`[masque]`), avec l'indentation des autres proprietes du bloc.
 
 Migration `[diva]` -> `[diva_base]` (2026-05-27) :
 - L'ancien bloc `[diva]...[/diva]` du standard est renomme en `[diva_base]...[/diva]`
@@ -29,27 +30,37 @@ Migration `[diva]` -> `[diva_base]` (2026-05-27) :
   lowercase** des records depuis la section `[enregistrements]` du masque
   (extensions `.dhsd` -> `Public Record`, `.dhoq`/`.dhsq` -> `Public RecordSql`).
 - Sans cette migration, la compilation echoue avec erreur 210 sur les
-  `Public Procedure` du `[diva]` standard preserve dans le masque user
-  (biais invalide par un constat ulterieur).
+  `Public Procedure` du `[diva]` standard preserve dans le masque user.
 
-Ergonomie sortie AGL -- aspects cosmetiques DIFFERES (validation empirique attendue) :
-La comparaison bit-a-bit avec la sortie AGL revele 5 divergences cosmetiques,
-fonctionnellement equivalentes mais source de bruit SVN au premier `Save` AGL :
+Ergonomie sortie AGL -- aspects cosmetiques non traites :
+La comparaison bit-a-bit avec la sortie AGL revelait 5 divergences cosmetiques,
+fonctionnellement equivalentes mais source de bruit SVN au premier `Save` AGL (la 5e
+est traitee) :
 1. `;>xwin4obj <ver> <timestamp>` -- la sortie AGL met la date de la modif vs
    la date du standard (le script copie la valeur standard tel quel)
 2. `utilisateur` -- la sortie AGL met le user de la session vs le user du standard
 3. `date_modification` -- la sortie AGL met la date courante vs la date du standard
 4. Ordre des 3 proprietes surcharge dans `[masque]` -- AGL disperse (apres
    `dernier_id` / `dernier_id_page`) ; ce script les groupe en tete
-5. Indentation -- AGL met un espace de tete devant `dernier_id` / `dernier_id_page`
-Ces 5 points sont REPORTES a un SC futur cible -- le partenaire a confirme
-qu'ils sont cosmetiques (le compilateur s'en moque). Quand l'AGL re-ouvre le
-fichier produit par ce script, il re-normalise sans erreur.
+5. Indentation -- AGL met un espace de tete devant `dernier_id` / `dernier_id_page`.
+   TRAITEE : ce n'etait pas cosmetique pour le skill lui-meme (#781), voir
+   `apply_surcharge_modifications`. L'indentation que l'AGL donne aux trois proprietes
+   ajoutees n'est pas mesuree : le pack standard ne contient aucune surcharge.
+Les points 1 a 4 ne sont pas traites par ce script : le fichier produit les garde
+sous la forme decrite ci-dessus.
+
+Refus -- une surcharge de surcharge n'est pas produite (exit 1, rien n'est ecrit) :
+- `--niveau` autre que 1 ;
+- un masque donne qui est deja une surcharge : `surcharge=`, `date_modif_base=` ou
+  `niveau_surcharge=` dans `[masque]`, ou un `[diva_base]` non vide. Aucun des 2 438 masques du
+  standard X.13 n'en porte un (leur unique `[diva_base]` est vide).
+La structure d'une surcharge de niveau 2 (son `[diva_base]`, sa plage d'id) n'est pas etablie.
+Sur une surcharge, le script sortait en 0 avec deux `[diva_base]` (un seul est attendu, cf.
+`_strip_empty_diva_base`) et `dernier_id` ramene a 1000000, sous le compteur qu'elle portait
+(1000002 -> 1000000).
 
 Usage :
     py surcharge_mask.py --standard <chemin_standard.dhsf> --output-dir <dest>
-    py surcharge_mask.py --standard <chemin>.dhsf --output-dir <dest> --niveau 2
-    py surcharge_mask.py --standard <chemin>.dhsf --output-dir <dest> --user EBX13
 
 Sortie JSON (stdout) :
     {
@@ -69,7 +80,8 @@ Sortie JSON (stdout) :
 
 Exit codes :
     0 = succes
-    1 = erreur utilisateur (standard introuvable, nom invalide, ...)
+    1 = erreur utilisateur (standard introuvable, nom invalide, masque deja surcharge,
+        --niveau autre que 1, ...)
     2 = erreur interne
 """
 
@@ -81,6 +93,10 @@ import os
 import re
 import sys
 from pathlib import Path
+
+# La relecture est partagee par les ecrivains du skill : elle vit dans dhsf_modify.py.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dhsf_modify import PLAGE_SURCHARGE, relire_ecriture  # noqa: E402
 
 
 # En-tete xwin4obj : ;>xwin4obj   7.0   <TIMESTAMP>
@@ -95,17 +111,19 @@ PROP_REGEX = {
     "niveau_surcharge":re.compile(r"^(niveau_surcharge\s*=\s*)\d+", re.IGNORECASE),
 }
 
-# Valeurs cibles pour la surcharge
-TARGET_DERNIER_ID = 1000000
-TARGET_DERNIER_ID_PAGE = 100000
+# Valeurs cibles pour la surcharge : la plage que dhsf_modify.py fait respecter ensuite.
+TARGET_DERNIER_ID = PLAGE_SURCHARGE["dernier_id"]
+TARGET_DERNIER_ID_PAGE = PLAGE_SURCHARGE["dernier_id_page"]
 
 
 def read_dhsf(path: Path) -> bytes:
     return path.read_bytes()
 
 
-def write_dhsf(path: Path, raw: bytes) -> None:
+def write_dhsf(path: Path, raw: bytes) -> dict:
+    """Ecrit puis RELIT : rend le dict de relecture, qui fonde le verdict du script."""
     path.write_bytes(raw)
+    return relire_ecriture(path, raw)
 
 
 def extract_standard_timestamp(content: str) -> str | None:
@@ -194,13 +212,53 @@ def derive_diva_from_enregistrements(content: str) -> list[str]:
     return derived
 
 
+# Les cles qu'une surcharge porte dans [masque] et qu'aucun masque du standard X.13 ne porte
+# (0 sur 2 438). `module_surcharge=`, que 181 masques du standard portent, n'en est pas une.
+_CLE_DE_SURCHARGE_RE = re.compile(r"^\s*(surcharge|date_modif_base|niveau_surcharge)\s*=",
+                                  re.IGNORECASE)
+
+
+def signes_de_surcharge(content: str) -> list[str]:
+    """Ce qui, dans le masque donne, dit qu'il est deja une surcharge (liste vide sinon).
+
+    Une cle de surcharge dans `[masque]`, a toute indentation, ou un `[diva_base]` non vide
+    (une ligne qui n'est ni blanche ni un commentaire). Le nom du fichier n'en fait pas partie :
+    des masques du standard finissent par `u` sans etre des surcharges.
+    """
+    lines = content.split("\r\n")
+    signes: list[str] = []
+    in_masque = False
+    for line in lines:
+        s = line.strip()
+        if s.lower() == "[masque]":
+            in_masque = True
+            continue
+        if in_masque and s.startswith("[") and s.endswith("]"):
+            break
+        if in_masque:
+            m = _CLE_DE_SURCHARGE_RE.match(line)
+            if m:
+                signes.append("%s= dans [masque]" % m.group(1).lower())
+    i, n = 0, len(lines)
+    while i < n:
+        if lines[i].strip().lower() == "[diva_base]":
+            j = i + 1
+            while j < n and lines[j].strip().lower() != "[/diva]":
+                j += 1
+            if any(b.strip() and not b.strip().startswith(";") for b in lines[i + 1:j]):
+                signes.append("[diva_base] non vide (ligne %d)" % (i + 1))
+                break
+            i = j
+        i += 1
+    return signes
+
+
 def _strip_empty_diva_base(lines: list[str]) -> tuple[list[str], int]:
     """Retire les blocs `[diva_base]...[/diva]` VIDES (placeholder du standard non
     surcharge : le template/standard se termine par un `[diva_base]\\n[/diva]` vide).
 
     Sans ca, le renommage `[diva]` -> `[diva_base]` de migrate_diva_to_base cree un
-    `[diva_base]` en DOUBLE (placeholder vide + bloc renomme) : le compilateur ignore
-    le bloc porteur des procedures -> 'Procedure non definie' (RETEX #14 / #95).
+    `[diva_base]` en DOUBLE (placeholder vide + bloc renomme) (#14, #95).
 
     Un bloc est considere VIDE s'il ne contient que des lignes blanches ou des
     commentaires (`;...`). Les blocs non vides (deja surcharges) sont preserves.
@@ -319,6 +377,15 @@ def apply_surcharge_modifications(
     if end is None:
         end = len(lines)
 
+    # Indentation des proprietes : celle du bloc lui-meme (une espace sur tous les masques
+    # du standard X.13). En colonne 0, la section devenait illisible au parser du skill, et
+    # add-field / add-column / add-page / add-groupbox allouaient dans la plage du standard (#781).
+    indent = ""
+    for i in range(start + 1, end):
+        if lines[i].strip() and not lines[i].strip().startswith(";"):
+            indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+            break
+
     # Trouver les proprietes existantes et leurs index
     existing: dict[str, int] = {}
     for i in range(start + 1, end):
@@ -341,7 +408,7 @@ def apply_surcharge_modifications(
         if key in existing:
             idx = existing[key]
             old = lines[idx]
-            lines[idx] = new_line
+            lines[idx] = old[:len(old) - len(old.lstrip())] + new_line
             modifications.append({
                 "propriete": key, "action": "remplace",
                 "avant": old.strip(), "apres": new_line,
@@ -351,7 +418,7 @@ def apply_surcharge_modifications(
     insert_offset = start + 1
     for key, (new_line, _action) in targets.items():
         if key not in existing:
-            lines.insert(insert_offset, new_line)
+            lines.insert(insert_offset, indent + new_line)
             modifications.append({
                 "propriete": key, "action": "ajoute",
                 "avant": None, "apres": new_line,
@@ -367,9 +434,18 @@ def main() -> None:
     )
     parser.add_argument("--standard", required=True, help="Chemin du .dhsf standard a surcharger")
     parser.add_argument("--output-dir", required=True, help="Repertoire de sortie (typiquement <projet>/sources)")
-    parser.add_argument("--niveau", type=int, default=1, help="Niveau de surcharge (1 par defaut, 2 = surcharge de surcharge)")
+    parser.add_argument("--niveau", type=int, default=1, help="Niveau de surcharge : seul 1 est produit (une surcharge de surcharge est refusee, exit 1)")
     parser.add_argument("--force", action="store_true", help="Ecraser les fichiers cibles s'ils existent")
     args = parser.parse_args()
+
+    if args.niveau != 1:
+        print(
+            f"ERREUR : --niveau {args.niveau} refuse, rien n'est ecrit : seul le niveau 1 (surcharge "
+            "d'un masque standard) est produit. La structure d'une surcharge de surcharge -- son "
+            "[diva_base], sa plage d'id -- n'est pas etablie.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     standard_path = Path(args.standard)
     output_dir = Path(args.output_dir)
@@ -393,12 +469,27 @@ def main() -> None:
     # Verifier l'extension et la regle pos 3 = 'e'
     if not standard_path.name.lower().endswith(".dhsf"):
         print(f"ERREUR : extension '.dhsf' attendue, recue : '{standard_path.suffix}'", file=sys.stderr)
+        if standard_path.suffix.lower() == ".dhsi":
+            print("Masque d'impression (.dhsi) : utiliser le skill manipulating-dhsi-screens.", file=sys.stderr)
         sys.exit(1)
     stem = standard_path.stem
     if len(stem) < 4 or stem[2].lower() != "e":
         print(
             f"ERREUR : nom '{standard_path.name}' ne respecte pas la convention masque "
             f"(position 3 = '{stem[2] if len(stem) > 2 else '?'}', attendu 'e' invariant)",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    # Une surcharge redonnee en entree : refusee AVANT toute ecriture (le compagnon s'ecrit en
+    # premier). Elle donnait deux [diva_base] et un dernier_id ramene a 1000000, en exit 0.
+    signes = signes_de_surcharge(content_standard)
+    if signes:
+        print(
+            f"ERREUR : '{standard_path.name}' est deja une surcharge ({', '.join(signes)}), rien "
+            "n'est ecrit : ce script part du masque STANDARD. Une surcharge de surcharge n'est pas "
+            "produite -- sa structure n'est pas etablie, et elle sortait ici avec deux [diva_base] "
+            "et un dernier_id abaisse.",
             file=sys.stderr,
         )
         sys.exit(1)
@@ -424,23 +515,23 @@ def main() -> None:
             print(f"ERREUR : fichier cible existe deja (utiliser --force) : {target}", file=sys.stderr)
             sys.exit(1)
 
-    # Compagnon _base.dhsf : copie exacte du standard
-    write_dhsf(base_mask_path, raw_standard)
-
-    # Masque user : copie + modifications [masque]
+    # Masque user : copie + modifications [masque]. Calcule AVANT toute ecriture : un refus ici
+    # (section [masque] introuvable) laissait le compagnon deja ecrit.
     try:
         content_user, modifications = apply_surcharge_modifications(
             content_standard, timestamp, args.niveau
         )
     except ValueError as e:
-        print(f"ERREUR : {e}", file=sys.stderr)
+        print(f"ERREUR : {e} -- rien n'est ecrit", file=sys.stderr)
         sys.exit(1)
 
     # Migration [diva] -> [diva_base] + derivation [diva] user
     derived_block = derive_diva_from_enregistrements(content_user)
     content_user, diva_migration = migrate_diva_to_base(content_user, derived_block)
 
-    write_dhsf(user_mask_path, content_user.encode("iso-8859-1"))
+    # Compagnon _base.dhsf : copie exacte du standard
+    relecture_base = write_dhsf(base_mask_path, raw_standard)
+    relecture_user = write_dhsf(user_mask_path, content_user.encode("iso-8859-1"))
 
     rappels = [
         "Le compagnon _base.dhsf est gere par l'outillage : ne pas l'editer manuellement.",
@@ -462,7 +553,11 @@ def main() -> None:
             "Erreur 210 systematique sur Public Procedure si la migration n'est pas faite."
         )
 
+    # Le verdict se deduit des DEUX relectures : le script sortait en 0 apres l'ecriture,
+    # sans regarder ce qui etait arrive sur le disque.
+    succes = relecture_base["conforme"] and relecture_user["conforme"]
     result = {
+        "success": succes,
         "standard": str(standard_path),
         "user_mask": str(user_mask_path),
         "base_mask": str(base_mask_path),
@@ -471,10 +566,20 @@ def main() -> None:
         "proprietes_modifiees": modifications,
         "diva_migration": diva_migration,
         "rappels": rappels,
+        "relecture": {"base": relecture_base, "user": relecture_user},
     }
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
+    if not succes:
+        print("ERREUR : relecture en ecart -- %s" % " ".join(
+            relecture_base["ecarts"] + relecture_user["ecarts"]), file=sys.stderr)
+        sys.exit(1)
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

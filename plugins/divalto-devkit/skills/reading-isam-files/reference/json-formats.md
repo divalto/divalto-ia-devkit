@@ -46,13 +46,13 @@ Declare les index du fichier ISAM pour resoudre un nom logique en lettre DLL + c
 {
     "Keys": {
         "Index_A_M2": {"Letter": "A", "Fields": ["Ce", "Reg", "Ordre"]},
-        "Index_B":    {"Letter": "B", "Fields": ["Ce", "Mnemo"]},
-        "Index_C":    {"Letter": "C", "Fields": ["Ce", "EnrNo"]}
+        "Index_B":    {"Letter": "B", "Fields": ["Mnemo"]},
+        "Index_C":    {"Letter": "C", "Fields": ["EnrNo"]}
     }
 }
 ```
 
-Les noms de cles `Index_*` proviennent de la zone `[INDEX]` du dictionnaire `.dhsd` Divalto (ligne `Nom=Index_...`). La lettre et les champs sont extraits des lignes `CLE=<base>,<lettre>,<prefix>,...` et `[CHAMPS] Nom=...`.
+Les noms de cles `Index_*` proviennent de la zone `[INDEX]` du dictionnaire `.dhsd` Divalto (ligne `Nom=Index_...`). La lettre et les champs sont extraits des lignes `CLE=<base>,<lettre>,<prefix>,...` et `[CHAMPS] Nom=...`. Les champs de la cle sont ceux de `[CHAMPS]`, et eux seuls : le champ en 3e position de `CLE=` (ex. `Ce` dans `CLE=Xmenuf,C,Ce,2,2,...`) est une condition de l'index, pas un champ de sa cle -- l'ajouter rend la cle fausse (la sonde `validate_structure.py --probe-key` du skill `writing-isam-files` la refute).
 
 ### Champ dans Structure
 
@@ -133,7 +133,7 @@ Tableau top-level, chaque element vise un fichier/structure different.
 ```json
 [
     {"Fichier": "C:\\...\\a5f.dhfi", "Structure": "structure_m4.json", "Donnees": {"Ce": "4", "ZoomNum": "22111"}},
-    {"Fichier": "C:\\...\\fhsqldivalto.dhfi", "Structure": "structure_afsql.json", "Donnees": {"Ce": "A", "FichierHarmony": "gtfcons.dhfi"}}
+    {"Fichier": "C:\\...\\fhsql.dhfi", "Structure": "structure_afsql.json", "Donnees": {"Ce": "A", "FichierHarmony": "gtfcons.dhfi"}}
 ]
 ```
 

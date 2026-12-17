@@ -2,10 +2,10 @@
 
 > **Statut** : la **compatibilite binaire** (« quelles tables ont change de taille,
 > donc quel specifique recompiler ») est **outillee** par `compare_dhsd_versions.py`.
-> L'**arbitrage fonctionnel** 3-voies reste **methodologique, sans outil dedie**
-> (chantier separe). Cette page sert de garde-fou : tout diff de `.dhsd`,
+> L'**arbitrage fonctionnel** 3-voies reste **methodologique, sans outil dedie**.
+> Cette page sert de garde-fou : tout diff de `.dhsd`,
 > manuel ou outille, DOIT respecter les regles ci-dessous, sous peine de conclusions
-> fausses (cas reels).
+> fausses.
 
 ## Contenu
 
@@ -41,8 +41,8 @@ meme critere ni le meme destinataire :
 | **Arbitrage fonctionnel** -- « ce downgrade a-t-il encore lieu d'etre ? » | la presence/absence de champs sur les **3 couches** | le distributeur, en decidant de conserver / rebaser / adopter |
 
 Les regles 1 et 2 ci-dessous traitent la **seconde**. Elles comparent notamment des
-nombres de champs (« un record de selection a 147 champs en downgrade vs 145 cote
-standard ») -- ce qui est le bon signal pour **detecter un custom**, et le **mauvais**
+nombres de champs (un record qui en porte plus en downgrade que cote standard) -- ce qui
+est le bon signal pour **detecter un custom**, et le **mauvais**
 pour la compatibilite binaire. D'ou la section suivante.
 
 ---
@@ -56,8 +56,9 @@ s'accordent pas sur cette taille declenchent a l'execution :
 enregistrement deja alloue avec la taille X par le module Y
 ```
 
-> Message **rapporte par le RETEX #110**, non reproduit par nos tests : il faut deux
-> objets compiles contre deux dictionnaires divergents et un runtime pour le declencher.
+> Texte exact du runtime, releve dans `DhRtDivaError64.dll` (repertoire systeme Divalto) :
+> « L'enregistrement %M (taille %N) du module %Y est deja alloue avec la taille %3 par le
+> module %Z ».
 
 ### Pourquoi compter les champs ne marche pas
 
@@ -88,10 +89,10 @@ standard, sa seule action est de la **remonter a Divalto**.
 ### L'outil
 
 ```
-py .claude/skills/managing-diva-dictionaries/scripts/compare_dhsd_versions.py --from <ancien.dhsd> --to <nouveau.dhsd> --format text
+py managing-diva-dictionaries/scripts/compare_dhsd_versions.py --from <ancien.dhsd> --to <nouveau.dhsd> --format text
 ```
 
-Classe chaque table en `Taille=` changee / champs ajoutes a taille stable / inchangee /
+Classe chaque table en `Taille=` changee / nombre de champs change a taille stable / inchangee /
 ajoutee / supprimee, et sort en **code retour 1** des qu'une table a change de taille
 (utilisable en garde-fou de script ; 0 = aucun changement de taille, 2 = erreur).
 `--only-incompatible` reduit la sortie au perimetre a recompiler.
@@ -112,14 +113,6 @@ qui n'en regarde qu'une est **aveugle** au reste :
 | Globale | `[CHAMP]` | Definition des champs (Nature, flags) | rate les champs ajoutes/modifies globalement |
 | Table physique | `[TABLE]` / `[CHAMPS]` | Placement des champs dans les tables physiques | -- (couche habituellement regardee) |
 | **Record relationnel** | **`[CHAMPL]`** | Records logiques utilises par les **RecordSQL**, vues, selections | **angle mort** : rate les champs custom references par les WHERE |
-
-**Cas reel** : conclusion automatique « ce downgrade est identique au SP
-d'origine, gel pur supprimable » -- **FAUSSE**. Deux champs custom etaient en plus
-dans le downgrade, mais **uniquement sur un record relationnel `[CHAMPL]`** (ex. un
-record de selection a 147 champs en downgrade vs 145 cote standard) -- couche ignoree
-par un parser `[TABLE]`/`[CHAMPS]`. Ces champs sont exactement ceux references par
-les clauses WHERE des RecordSQL associes. Le downgrade est donc une **vraie
-surcharge, NON supprimable**.
 
 > **C'est la couche `[CHAMPL]` qui est la plus pertinente pour l'arbitrage
 > RecordSQL** -- un RecordSQL se compile contre un record relationnel.
@@ -152,15 +145,8 @@ La position de chaque ecart dans les 3 versions le classe :
 
 **Le gel pur est le signal le plus important** : un downgrade dont la suppression
 n'est qu'une decision d'adoption du standard -- souvent un reliquat. **Mais** ne
-conclure « gel pur » qu'apres avoir verifie les **3 couches** (regle 1) -- c'est
-precisement la combinaison des deux regles qui a manque dans le cas CCFDD.
-
-**Cas reels** :
-- un downgrade == SP d'origine exactement cote `[CHAMPS]` (apparence de gel pur,
-  bloquant des evolutions reglementaires du SP cible) -- mais l'analyse 3 couches a
-  revele un custom sur `[CHAMPL]` -> finalement **CUSTOM**, non supprimable ;
-- un autre downgrade == SP d'origine + quelques customs (une table custom + plusieurs
-  champs custom) -> **conserver + rebaser**.
+conclure « gel pur » qu'apres avoir verifie les **3 couches** (regle 1) : un downgrade
+identique au standard d'origine cote `[CHAMPS]` peut porter un custom sur `[CHAMPL]`.
 
 ---
 
@@ -181,6 +167,7 @@ l'outillage de diff/arbitrage 3-voies n'existe pas.
 
 Cette page couvre l'arbitrage au niveau **dictionnaire** (structure `.dhsd`, 3 couches).
 Pour le processus de **migration de pack** dans son ensemble -- arbitrage des **sources**
-(un SP ne livre qu'un sous-ensemble des sources), **ordre de compilation** (piege overWrite,
-deux passes) et **verification post-migration** des surcharges -- voir le skill
+(un SP ne livre qu'un sous-ensemble des sources), **paire surcharge / standard** (deux
+objets distincts, assembles en memoire a l'execution), **dependances non declarees** (deux
+passes) et **controle de fin de migration** (chaque source a son objet) -- voir le skill
 [`migrating-erp-downgrade`](../../migrating-erp-downgrade/SKILL.md).

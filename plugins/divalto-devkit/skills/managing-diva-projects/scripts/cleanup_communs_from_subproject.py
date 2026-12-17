@@ -15,10 +15,13 @@ Comportement :
 - Localise la section [fichiers]
 - Supprime les lignes `fic="<X>"," "` dont X match une valeur de --remove
   (match case-insensitive, sur le basename)
-- Cree un backup .bak avant ecriture
+- Sauvegarde le .dhps en `<fichier>.devkit.bak` avant ecriture (cachee sous Windows, glissante :
+  une seule par fichier, `backup_replaced` dit si elle en remplace une). Un nom propre au devkit :
+  une copie `<fichier>.bak` faite a la main n'est jamais touchee. Si la sauvegarde echoue, ou si
+  le .dhps est en lecture seule : refus, rien n'est ecrit
 - Reecrit en ISO-8859-1 + CRLF
 
-Sortie JSON : {path, removed[], kept[], lines_before, lines_after}
+Sortie JSON : {path, removed[], kept[], lines_before, lines_after, backup, backup_replaced}
 Exit codes : 0 = succes (au moins 1 ligne retiree ou rien a retirer),
              1 = erreur utilisateur, 2 = erreur interne
 """
@@ -27,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -34,6 +38,43 @@ from pathlib import Path
 
 FIC_LINE_RE = re.compile(r'^\s*fic\s*=\s*"([^"]+)"', re.IGNORECASE)
 SECTION_RE = re.compile(r'^\s*\[([a-zA-Z_]+)\]\s*$')
+
+# Nom des sauvegardes du devkit (meme regle que writing-diva-files) : un nom a lui, pour ne
+# jamais toucher une copie `<fichier>.bak` faite a la main par le collaborateur.
+SUFFIXE_SAUVEGARDE = ".devkit.bak"
+
+
+def _cacher(path):
+    """Attribut « cache » Windows sur la sauvegarde (sans effet ailleurs, jamais bloquant)."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x02)  # FILE_ATTRIBUTE_HIDDEN
+    except Exception:
+        pass
+
+
+def sauvegarder(path: Path, raw: bytes):
+    """Pose `<fichier>.devkit.bak` (les octets lus) avant la reecriture. Glissante : l'ancienne
+    sauvegarde du devkit est retiree avant, Windows refusant de reecrire un fichier cache. Rend
+    (chemin, remplacee). Refus (RuntimeError) si le fichier est en lecture seule ou si la copie
+    echoue : reecrire sans filet est le scenario que la sauvegarde couvre."""
+    if not os.access(path, os.W_OK):
+        raise RuntimeError(f"{path} est en lecture seule -- rien n'est ecrit, le fichier et sa "
+                           f"sauvegarde precedente sont intacts. Lever la lecture seule, puis "
+                           f"relancer.")
+    backup = Path(str(path) + SUFFIXE_SAUVEGARDE)
+    remplacee = os.path.lexists(backup)
+    try:
+        if remplacee:
+            os.remove(backup)
+        backup.write_bytes(raw)
+    except OSError as exc:
+        raise RuntimeError(f"sauvegarde impossible ({exc}) -- rien n'est ecrit, le fichier est "
+                           f"intact.")
+    _cacher(backup)
+    return backup, remplacee
 
 
 def cleanup_subproject(path: Path, to_remove: list[str]) -> dict:
@@ -43,7 +84,11 @@ def cleanup_subproject(path: Path, to_remove: list[str]) -> dict:
     except UnicodeDecodeError as exc:
         raise RuntimeError(f"Decodage ISO-8859-1 echoue : {exc}")
 
-    lines = text.splitlines()
+    # Decoupe sur LF (CRLF compris) seulement : splitlines() coupait aussi sur 0x85, et la
+    # reecriture remplacait l'octet par un saut de ligne (#746).
+    lines = text.replace("\r\n", "\n").split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
     to_remove_lower = {x.lower() for x in to_remove}
 
     in_fichiers = False
@@ -70,10 +115,10 @@ def cleanup_subproject(path: Path, to_remove: list[str]) -> dict:
 
         new_lines.append(line)
 
+    backup, remplacee = None, False
     if removed:
-        # Backup avant ecriture
-        backup = path.with_suffix(path.suffix + ".bak")
-        backup.write_bytes(raw)
+        # Sauvegarde avant ecriture : refus si elle ne peut pas etre posee
+        backup, remplacee = sauvegarder(path, raw)
         # Reecrire en ISO-8859-1 + CRLF
         new_text = "\r\n".join(new_lines) + "\r\n"
         path.write_bytes(new_text.encode("iso-8859-1"))
@@ -84,7 +129,8 @@ def cleanup_subproject(path: Path, to_remove: list[str]) -> dict:
         "kept": kept,
         "lines_before": len(lines),
         "lines_after": len(new_lines),
-        "backup": str(backup) if removed else None,
+        "backup": str(backup) if backup else None,
+        "backup_replaced": remplacee,
     }
 
 
@@ -122,4 +168,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

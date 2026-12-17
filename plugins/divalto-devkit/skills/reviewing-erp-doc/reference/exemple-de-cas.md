@@ -18,8 +18,8 @@ lancer sur un vrai livrable.
 ## Ce que les detecteurs trouvent reellement
 
 Les chiffres ci-dessous sont **mesures** en lancant les detecteurs sur ce cas, et
-asservis par `tests/test_detecteurs.py`. Une premiere version de cette page annoncait
-« `OKK.yaml` : aucune detection attendue » -- c'etait faux, et rien ne le confrontait.
+asservis par `tests/test_detecteurs.py`. `OKK.yaml`, l'entite bien sourcee, n'est pas
+exempte de detections.
 
 | | `BAD.yaml` | `OKK.yaml` |
 |---|---|---|
@@ -54,13 +54,13 @@ et parle sur E3 et E4.
 
 ## Rejouer le cas
 
-Depuis la racine du cas, en pointant les chemins du pipeline dessus :
+Depuis le repertoire des skills, en pointant les chemins du pipeline sur le cas :
 
 ```bash
-py scripts/ingest_deliverable.py --deliverable test_fixtures/fixture-simple --out .ir.json
-py scripts/detect_unsourced.py --ir .ir.json --out .detect_e1.json
+py reviewing-erp-doc/scripts/ingest_deliverable.py --deliverable reviewing-erp-doc/test_fixtures/fixture-simple --out {REPERTOIRE_SORTIE}/.ir.json
+py reviewing-erp-doc/scripts/detect_unsourced.py --ir {REPERTOIRE_SORTIE}/.ir.json --out {REPERTOIRE_SORTIE}/.detect_e1.json
 ```
 
-puis les etapes 3 a 8 du pipeline decrit dans le `SKILL.md`. Les sorties (`.ir.json`,
+puis les etapes 3 a 8 du pipeline decrit dans le `SKILL.md` (`--erp-root reviewing-erp-doc/test_fixtures/fixture-simple/erp-root`). Les sorties (`.ir.json`,
 `.detect_*.json`, `review.md`, `review.json`) sont des **produits d'execution** : elles
 s'ecrivent la ou vous les demandez et ne sont pas livrees avec le skill.

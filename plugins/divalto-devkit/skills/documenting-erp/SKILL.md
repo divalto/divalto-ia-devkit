@@ -3,12 +3,11 @@ name: documenting-erp
 description: >
   Genere la documentation technique d'un module ou d'une entite de l'ERP Divalto
   sous forme de contenu structure YAML, independant de la forme du livrable final.
-  Orchestre un pipeline `sources -> extraction -> assemblage -> rendu` : extrait
-  depuis dictionnaires .dhsd, schema SQL et code X.13, enrichit avec un narratif
-  metier, assemble selon un modele a 3 couches de lecture (metier / schema /
-  technique) et rend via les renderers du skill -- Markdown et PDF aujourd'hui,
-  autres formats (Confluence, MkDocs, pandoc, site statique...) via renderers
-  additionnels ajoutes au skill (jamais via scripts ad-hoc externes).
+  Sources : dictionnaires .dhsd, schema SQL et code du standard (concu et eprouve
+  sur le standard X.13), plus un narratif metier source. Modele a 3 couches de
+  lecture (metier / schema / technique), rendu par les renderers du skill --
+  Markdown et PDF aujourd'hui, autres formats (Confluence, MkDocs, pandoc, site
+  statique...) par un renderer ajoute au skill (jamais par un script externe).
   A utiliser quand un developpeur doit rediger ou actualiser la documentation
   technique d'un module ERP (DAV, COMPTA, GS...), produire la matiere avant un
   livrable Confluence/PDF, ou re-generer la doc pour detecter les derives entre
@@ -17,7 +16,7 @@ description: >
 
 # documenting-erp
 
-Production de documentation technique ERP Divalto : pipeline source -> modele de contenu -> renderers. Livrable orthogonal a `docs/` (technique DIVA) : cible l'ERP fonctionnel (modules, entites, processus metier).
+Production de documentation technique ERP Divalto : pipeline source -> modele de contenu -> renderers. Cible l'ERP fonctionnel (modules, entites, processus metier).
 
 ## Pour quoi
 
@@ -59,13 +58,13 @@ Chaque type de contenu declare ses couches via `rendering_layers:`. Un renderer 
 ## Pipeline
 
 ```
-Sources X.13                  Scripts                       Artefacts
-────────────                  ───────                       ─────────
+Sources du standard           Scripts                       Artefacts
+───────────────────           ───────                       ─────────
 .dhsd (dictionnaires)         extract_entity.py             entity/*.yaml
 schema SQL (JSON)             extract_module.py             module/*.yaml
 code source .dhsp/.dhsq       extract_relations.py          relation/*.yaml
 masques .dhsf                       |                             |
-graphe Neo4j X.12 (advisory)        V                             V
+graphe Neo4j (advisory)             V                             V
                               assemble_model.py --->  {out}/doc-erp/{module}/
                                     |
                                     V
@@ -88,7 +87,7 @@ Deux seuls points d'interaction humaine :
 **Checklist de progression** (copier au debut) :
 - [ ] CP1 : Parametres collectes (module, entites, chemins, **formats de livrable**)
 - [ ] Etape 2 : Extraction automatique (autonome)
-- [ ] Etape 3 : Enrichissement narratif (autonome, sourcé X.13)
+- [ ] Etape 3 : Enrichissement narratif (autonome, sourcé dans le standard)
 - [ ] Etape 4 : Assemblage (autonome)
 - [ ] Etape 4 bis : Interpretation metier des CE (autonome, LLM-driven)
 - [ ] Etape 4 ter : Validation schemas + regle de citation CE (autonome)
@@ -101,8 +100,9 @@ Demander au collaborateur :
 1. Module cible (ex: `DAV`, `COMPTA`)
 2. Entites prioritaires (liste ou `all` pour tout le module)
 3. Chemins `{CHEMIN_ERP_STANDARD}` (lecture seule) et `{REPERTOIRE_SORTIE}`
+   `{CHEMIN_ERP_STANDARD}` / `{CHEMIN_SPECIFIQUE}` : valeurs du **contrat de session** de `understanding-integrator-workspace` (sa page `reference/contrat-session.md`) -- le standard et le specifique du workspace, jamais un chemin par defaut. Ce sont des **lignes de l'implicite**, a plat : un fichier precis du standard est la premiere copie trouvee dans leur ordre (`find_canonical_file.py`, regle R-13 de `understanding-integrator-workspace`), jamais un sous-chemin ajoute a `{CHEMIN_ERP_STANDARD}`.
 4. Objectif : doc complete ou re-generation incrementale ?
-5. **Formats de livrable** parmi les renderers fournis par le skill (defaut : `markdown` + `pdf`, audiences `externe` + `interne`). Autres formats a venir au meme endroit (Confluence, MkDocs, pandoc, site statique...) -- **jamais de renderer ad-hoc externe** : un renderer insuffisant produit un livrable qualitativement degrade (cf RETEX 2026-04-23).
+5. **Formats de livrable** parmi les renderers fournis par le skill (defaut : `markdown` + `pdf`, audiences `externe` + `interne`). Autres formats a venir au meme endroit (Confluence, MkDocs, pandoc, site statique...) -- **jamais de renderer ad-hoc externe** : un renderer insuffisant produit un livrable qualitativement degrade.
 
 > **CHECKPOINT CP1 -- Parametres**
 > Presenter : module cible, liste entites, chemins resolus, objectif.
@@ -122,10 +122,10 @@ et typer chaque choix (Type 1 liste fixe, Type 3 lookup dynamique
 enreg/donnee/prefixe/ideb/ifin, Type 4 identifiant externe IdFic/LstPolice/...). Il
 signale les libelles opaques `tbl*` (bitmaps) et `#<nom>` (i18n) que le renderer
 externe remplace par `_(icone)_` / `_(libelle traduit)_`. Prerequis : DLL
-`C:\divalto\sys\DhxIsam64.dll` accessible.
+`DhxIsam64.dll`, cherchee dans l'ordre env `DIVALTO_SYS_DIR` > registre Divalto (`CheminUl1` -> `\sys`) > repli `C:\divalto\sys` (cette commande ne prend pas `--sys-dir`).
 
 ```bash
-py scripts/extract_codified_values.py \
+py documenting-erp/scripts/extract_codified_values.py \
    --dhfi {CHEMIN_FICHIERS}/gtfdmc.dhfi \
    --partial-json {CHEMIN_FICHIERS}/gtfdmc.json \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV/_codified_values.json
@@ -139,7 +139,7 @@ Passer plusieurs `--dhfi` (et `--partial-json`) resout ces cas ; **premier gagne
 sur les doublons, placer le `.dhfi` principal en premier :
 
 ```bash
-py scripts/extract_codified_values.py \
+py documenting-erp/scripts/extract_codified_values.py \
    --dhfi {CHEMIN_FICHIERS}/gtfdmc.dhfi \
    --dhfi {CHEMIN_FICHIERS}/rtfdmc.dhfi \
    --dhfi {CHEMIN_FICHIERS}/wmfdmc.dhfi \
@@ -158,15 +158,15 @@ sont utilises par le renderer pour un rendu adapte par Type.
 
 ```bash
 # 2a. Structure SQL de l'entite (partial : champs + indexes)
-py scripts/extract_entity.py \
+py documenting-erp/scripts/extract_entity.py \
    --entity CLI --module DAV --base GTFPCF \
    --dict {CHEMIN_FICHIERS}/gtfdd.dhsd \
    --sql-schema {CHEMIN_SCHEMA_SQL}/columns/CLI.json \
    --sql-indexes {CHEMIN_SCHEMA_SQL}/indexes/CLI.json \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV/entity/CLI.partial.yaml
 
-# 2b. Narratif sourcé X.13 (libellés DIVA, FK 3 canaux, CE analysis, codified fields)
-py scripts/extract_narrative.py \
+# 2b. Narratif sourcé dans le standard (libellés DIVA, FK 3 canaux, CE analysis, codified fields)
+py documenting-erp/scripts/extract_narrative.py \
    --entity CLI --module DAV --base GTFPCF \
    --dict {CHEMIN_FICHIERS}/gtfdd.dhsd \
    --main-screen {CHEMIN_FICHIERS}/gtez021_sql.dhsf \
@@ -178,7 +178,7 @@ py scripts/extract_narrative.py \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV/entity/CLI.narrative.yaml
 ```
 
-**Les 7 sources X.13 sont toutes necessaires pour une extraction one-shot complete** :
+**Les 7 sources du standard sont toutes necessaires pour une extraction one-shot complete** :
 
 | Source | Alimente |
 |--------|----------|
@@ -204,17 +204,17 @@ pour columns, `{table, indexes[{name,columns[],unique,primary}]}` pour indexes.
 
 Pour le module (parametres fournis par le collaborateur au CP1) :
 ```bash
-py scripts/extract_module.py --module DAV --prefix GTF --label "Achat-Vente" \
+py documenting-erp/scripts/extract_module.py --module DAV --prefix GTF --label "Achat-Vente" \
    --bases "GTFDOS,GTFPCF,GTFAT,..." --entities "CLI,FOU,ART,..." \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV/module.partial.yaml
 ```
 
-Reference locale pour les prefixes/bases des 15+ modules ERP standards :
+Reference locale pour les prefixes/bases des 14 modules ERP standards :
 [reference/modules-erp-summary.md](reference/modules-erp-summary.md).
 
 Relations (si Neo4j dispo) :
 ```bash
-py scripts/extract_relations.py --entity CLI --source neo4j \
+py documenting-erp/scripts/extract_relations.py --entity CLI --source neo4j \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV/relation/CLI.partial.yaml
 ```
 
@@ -227,7 +227,7 @@ Le retour humain se fait uniquement post-livraison (CP-Final).
 
 Sources de verite **exclusivement** (par ordre de priorite) :
 
-1. **Sources X.13 vivantes** (`{CHEMIN_ERP_STANDARD}`) :
+1. **Sources du standard vivantes** (`{CHEMIN_ERP_STANDARD}`) :
    - Commentaires d'en-tete des masques `.dhsf` (titre, description d'onglet)
    - Commentaires et procedures des modules `.dhsp`/`.dhsq` de l'entite
    - Module Check (`.dhop`/`.dhsp` mchk) pour les regles metier appliquees
@@ -242,14 +242,14 @@ Sources de verite **exclusivement** (par ordre de priorite) :
 
 **Regle de citation stricte** :
 Chaque affirmation narrative du livrable doit etre :
-- soit tracee a une source X.13 avec reference `fichier:ligne`
+- soit tracee a une source du standard avec reference `fichier:ligne`
 - soit marquee `[A VERIFIER]` dans `meta.a_verifier` de l'entite concernee
 
 Aucune invention tacite. Aucune formulation "probablement", "semble",
 "possiblement" sans marquage `[A VERIFIER]` explicite.
 
 Pour chaque entite, Claude :
-1. Ouvre les sources X.13 associees (dict, masques principaux, modules Check).
+1. Ouvre les sources du standard associees (dict, masques principaux, modules Check).
 2. Extrait le role metier, processus, regles observees, avec citations
    `fichier:ligne`.
 3. Remplit `business.role`, `business.criticality`, `business.processes`,
@@ -263,13 +263,13 @@ Pour chaque entite, Claude :
 
 ```bash
 # 4a. Fusion partial + narrative (par entite)
-py scripts/merge_narrative.py \
+py documenting-erp/scripts/merge_narrative.py \
    --entity-partial {REPERTOIRE_SORTIE}/doc-erp/DAV/entity/CLI.partial.yaml \
    --narrative {REPERTOIRE_SORTIE}/doc-erp/DAV/entity/CLI.narrative.yaml \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV/entity/CLI.yaml
 
 # 4b. Assemblage module (resolution heuristiques + traitement [A VERIFIER])
-py scripts/assemble_model.py --module DAV \
+py documenting-erp/scripts/assemble_model.py --module DAV \
    --input {REPERTOIRE_SORTIE}/doc-erp/DAV/ \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV/
 ```
@@ -279,7 +279,7 @@ Le script `merge_narrative.py` fusionne partial + narrative en un `<entity>.yaml
 ### Etape 4 bis -- Interpretation metier des CE (autonome, LLM-driven)
 
 Apres assemblage et avant validation, Claude lit chaque `<ENT>.yaml` et redige
-la `description_metier` de chaque CE actif (Ce1..CeA) a partir des signaux X.13
+la `description_metier` de chaque CE actif (Ce1..CeA) a partir des signaux du standard
 extraits par les scripts. Cette etape est **LLM-driven** : pas de script, Claude
 edite directement le YAML in-place.
 
@@ -311,12 +311,12 @@ Boucler sur `technical.ce_analysis.fields[]` et, pour chaque CE :
    - **Rediger 1-3 phrases metier** expliquant le role du CE : quel aspect
      metier il exprime, dans quel contexte il est active, et si pertinent ce
      que signifient ses valeurs.
-   - **Citer au moins UNE source X.13** parmi les signaux : soit `dhsd_source`,
+   - **Citer au moins UNE source du standard** parmi les signaux : soit `dhsd_source`,
      soit un `mchk_constants[].source`. Format libre, plusieurs citations
      separees par `, `. Stocker dans `description_metier_source`.
    - Si aucun signal ne permet une description sourcee, laisser
      `description_metier: null` et ajouter un item dans `meta.a_verifier`
-     du type `"CE actif <ENT>.Ce<n> : role metier non sourcable depuis X.13"`.
+     du type `"CE actif <ENT>.Ce<n> : role metier non sourcable depuis le standard"`.
 
 **Regle de citation stricte** : toute `description_metier` non vide DOIT
 contenir une reference `fichier:ligne` dans `description_metier_source`. Pas
@@ -344,7 +344,7 @@ generique n'est PAS acceptable pour une entite non-CLI.
 ### Etape 4 ter -- Validation schemas (autonome)
 
 ```bash
-py scripts/validate_model.py --model {REPERTOIRE_SORTIE}/doc-erp/DAV/ --schemas schemas/
+py documenting-erp/scripts/validate_model.py --model {REPERTOIRE_SORTIE}/doc-erp/DAV/ --schemas documenting-erp/schemas/
 ```
 
 Le script `validate_model.py` verifie la conformite aux schemas ET applique la
@@ -366,7 +366,7 @@ meme principe. Regle d'autonomie : **tout format de livrable necessaire doit etr
 produit par un renderer du skill**. Ne jamais court-circuiter avec un script externe
 ad-hoc -- un renderer ad-hoc perd la typographie, les tableaux, les diagrammes
 Mermaid et les refs inline, ce qui fait regresser silencieusement le livrable
-(cf RETEX 2026-04-23 ou un md_to_pdf ad-hoc reportlab a produit un PDF 40x plus
+(exemple mesure : un md_to_pdf ad-hoc reportlab a produit un PDF 40x plus
 petit que la reference Chrome headless, contenu textuel identique mais rendu
 visuel appauvri).
 
@@ -387,13 +387,13 @@ correspondantes.
 #### 5a -- Markdown (externe + interne)
 
 ```bash
-py scripts/render_markdown.py \
+py documenting-erp/scripts/render_markdown.py \
    --input {REPERTOIRE_SORTIE}/doc-erp/DAV/ \
    --layer all \
    --audience externe \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV.md
 
-py scripts/render_markdown.py \
+py documenting-erp/scripts/render_markdown.py \
    --input {REPERTOIRE_SORTIE}/doc-erp/DAV/ \
    --layer all \
    --audience interne \
@@ -415,12 +415,12 @@ Audiences :
 utiliser un autre script de rendu PDF : le resultat qualitatif chute drastiquement.
 
 ```bash
-py scripts/render_pdf.py \
+py documenting-erp/scripts/render_pdf.py \
    --input {REPERTOIRE_SORTIE}/doc-erp/DAV.md \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV-externe.pdf \
    --title "Module DAV -- audience externe"
 
-py scripts/render_pdf.py \
+py documenting-erp/scripts/render_pdf.py \
    --input {REPERTOIRE_SORTIE}/doc-erp/DAV.interne.md \
    --output {REPERTOIRE_SORTIE}/doc-erp/DAV-interne.pdf \
    --title "Module DAV -- audience interne"
@@ -449,7 +449,7 @@ dans la section Scripts.
 >   d'interface post-livraison : le collaborateur confirme ou corrige)
 > - Statistiques : nb affirmations sourcees vs nb items [A VERIFIER]
 > Critere : rendu s'ouvre proprement, chaque couche a du contenu, toute
-> affirmation est tracee (source X.13 ou [A VERIFIER]).
+> affirmation est tracee (source du standard ou [A VERIFIER]).
 >
 > Le collaborateur lit le livrable, annote les corrections ciblees, Claude
 > les re-injecte en re-generation partielle (pas de re-run complet si
@@ -480,16 +480,15 @@ Details d'usage dans chaque script (`--help`). Resume :
 
 | Placeholder              | Usage                                              |
 |--------------------------|----------------------------------------------------|
-| `{CHEMIN_ERP_STANDARD}`  | Racine X.13 en lecture seule                       |
+| `{CHEMIN_ERP_STANDARD}`  | Racine du standard, en lecture seule               |
 | `{CHEMIN_FICHIERS}`      | Repertoire dicos .dhsd                             |
 | `{CHEMIN_SCHEMA_SQL}`    | Repertoire contenant l'export JSON du schema SQL   |
 | `{REPERTOIRE_SORTIE}`    | Racine de sortie pour les YAML et le markdown      |
 
 Pas de chemin absolu en dur dans les scripts ni dans les instructions.
-Aucune reference a `archive/` ou `raw/` : le skill doit rester portable et
-autonome chez tout collaborateur (cf. `.claude/skills/README.md` sections
-Autonomie documentaire et Autonomie vis-a-vis du repertoire prive
-workspace).
+Aucune reference a `archive/` ou `raw/` : le skill ne renvoie qu'a ce qui est
+livre avec lui, et jamais a un repertoire propre au poste de celui qui l'a
+ecrit -- sinon il echoue chez le collaborateur suivant.
 
 ## Principes
 

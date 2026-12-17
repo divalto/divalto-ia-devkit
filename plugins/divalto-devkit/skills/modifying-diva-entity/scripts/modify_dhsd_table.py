@@ -9,27 +9,56 @@ Actions:
 
 Usage:
     py modify_dhsd_table.py --action list-fields --dhsd PATH --table TABLE
-    py modify_dhsd_table.py --action add-field --dhsd PATH --table TABLE --name FIELD --nature NATURE [--after FIELD] [--dry-run] [--backup]
-    py modify_dhsd_table.py --action modify-field --dhsd PATH --table TABLE --name FIELD --new-nature NATURE [--dry-run] [--backup]
-    py modify_dhsd_table.py --action remove-field --dhsd PATH --table TABLE --name FIELD [--dry-run] [--backup]
+    py modify_dhsd_table.py --action add-field --dhsd PATH --table TABLE --name FIELD --nature NATURE [--after FIELD] [--dry-run] [--no-backup]
+    py modify_dhsd_table.py --action modify-field --dhsd PATH --table TABLE --name FIELD --new-nature NATURE [--dry-run] [--no-backup]
+    py modify_dhsd_table.py --action remove-field --dhsd PATH --table TABLE --name FIELD [--dry-run] [--no-backup]
+
+La sauvegarde `<fichier>.devkit.bak` est faite PAR DEFAUT avant toute ecriture ;
+`--no-backup` s'en passe. Il n'y a pas d'option `--backup`. Une copie `<fichier>.bak`
+faite a la main n'est jamais touchee. Le JSON nomme la sauvegarde (`backup`) et dit s'il
+en a remplace une precedente (`backup_replaced`).
 
 Sortie JSON sur stdout, erreurs sur stderr.
 Exit codes:
     0 = succes
-    1 = erreur utilisateur (argument invalide, Nature invalide, champ deja existant, champ standard protege)
-    2 = ressource introuvable (fichier .dhsd absent, table ou champ non trouve)
-    3 = erreur interne (exception non previsible)
+    1 = erreur utilisateur (argument invalide, Nature invalide, champ deja existant, champ
+        deja declare avec une autre Nature, champ employe par une autre table pour
+        modify-field, champ standard protege, .dhsd non conforme AVANT ecriture, table
+        portant TableInsere= / [UNION] ou sans [CHAMPS] pour une ecriture) ;
+        pour list-fields : une taille inconnue ou une disposition
+        incoherente (le JSON est ecrit quand meme, avec `incoherences`)
+    2 = ressource introuvable (fichier .dhsd absent, table ou champ non trouve), ou
+        erreur d'usage signalee par argparse (option inconnue, --action manquante)
+    3 = erreur interne (exception non previsible), ou effet NON CONFIRME par la relecture
+
+LE VERDICT SE DEDUIT DE LA RELECTURE, IL NE S'ANNONCE PAS
+---------------------------------------------------------
+Les trois actions ecrivantes rendaient `"success": True` en dur, juste apres l'appel
+d'ecriture et sans aucune condition. `write_dhsd` ecrit et ne retourne rien : le champ
+etait donc vrai par construction -- il restait vrai si le fichier n'avait pas ete ecrit,
+s'il l'avait ete en UTF-8, ou si la modification n'y figurait pas.
+
+Desormais le fichier est RELU apres ecriture, et `success` se deduit de ce qu'on y
+trouve : le fichier existe, il ne porte pas de sequence UTF-8 la ou DIVA attend de
+l'ISO-8859-1, ses fins de ligne sont toutes CRLF, la modification demandee y est
+effectivement presente, et la Taille relue est celle qui a ete calculee.
+
+En `--dry-run` rien n'est ecrit : il n'y a donc rien a relire, et le bloc `verification`
+le DIT (`effectuee: false` + `raison`) au lieu de laisser croire a un controle qui n'a
+pas eu lieu. `success` y signifie seulement que la simulation est allee au bout.
 """
 
 import argparse
 import json
 import os
-import shutil
+import re
 import sys
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _nature_to_size import nature_to_size
+from _ecriture_sure import (EncodageImpossible, SauvegardeImpossible,  # noqa: E402
+                            ecrire_octets, encoder_ou_refuser, sauvegarder)
 
 ENCODING = "iso-8859-1"
 
@@ -59,6 +88,108 @@ def fail(msg, code=1):
     sys.exit(code)
 
 
+def meme_nature(a, b):
+    """Deux ecritures d'une meme Nature : sans espaces, sans distinction de casse
+    (`12,d2` et `12,D2` designent la meme Nature)."""
+    return re.sub(r"\s+", "", a or "").upper() == re.sub(r"\s+", "", b or "").upper()
+
+
+def compter_residus_utf8(raw):
+    """Sequences UTF-8 residuelles dans un flux cense etre ISO-8859-1.
+
+    Reprise de writing-diva-files/scripts/verify_encoding.py (`find_utf8_residue`) :
+    un octet 0xC2/0xC3 suivi d'une continuation 0x80-0xBF (un accent Latin-1 encode en
+    UTF-8), ou U+FFFD (0xEF 0xBF 0xBD). Dans un vrai .dhsd ISO-8859-1, ces sequences
+    n'apparaissent quasi jamais : leur presence signe un fichier passe par UTF-8.
+    """
+    n, i, taille = 0, 0, len(raw)
+    while i < taille:
+        b = raw[i]
+        if b in (0xC2, 0xC3) and i + 1 < taille and 0x80 <= raw[i + 1] <= 0xBF:
+            n, i = n + 1, i + 2
+            continue
+        if b == 0xEF and i + 2 < taille and raw[i + 1] == 0xBF and raw[i + 2] == 0xBD:
+            n, i = n + 1, i + 3
+            continue
+        i += 1
+    return n
+
+
+def mesurer_encodage(raw):
+    """(encodage, sequences UTF-8) mesures sur les OCTETS d'un .dhsd.
+
+    ISO-8859-1 decode n'importe quelle suite d'octets : un decodage qui reussit ne prouve
+    rien. Ce qui se mesure, c'est la PRESENCE de sequences multi-octets UTF-8. Deux
+    formes : un fichier entierement decodable en UTF-8 (`utf-8`), et un fichier MIXTE --
+    des sequences UTF-8 a cote d'octets Latin-1 isoles (`mixte`) -- qui ne se decode pas
+    en entier en UTF-8 et echappait donc a un detecteur qui ne testait que le decodage.
+    """
+    if not any(b >= 0x80 for b in raw):
+        return "us-ascii", 0
+    try:
+        raw.decode("utf-8")
+        return "utf-8", None
+    except UnicodeDecodeError:
+        pass
+    residus = compter_residus_utf8(raw)
+    return ("mixte" if residus else ENCODING), residus
+
+
+def mesurer_fins_de_ligne(raw):
+    """(etat, LF, CRLF, CR seuls) mesures sur les octets."""
+    nb_lf = raw.count(b"\n")
+    nb_crlf = raw.count(b"\r\n")
+    nb_cr_seul = raw.count(b"\r") - nb_crlf
+    if nb_lf == 0 and nb_cr_seul == 0:
+        etat = "aucune"
+    elif nb_lf == nb_crlf and nb_cr_seul == 0:
+        etat = "CRLF"
+    elif nb_crlf == 0 and nb_cr_seul == 0:
+        etat = "LF"
+    else:
+        etat = "MIXTE"
+    return etat, nb_lf, nb_crlf, nb_cr_seul
+
+
+def refuser_etat_prealable(path):
+    """Refuse d'ecrire dans un .dhsd dont l'etat, AVANT tout effet, est deja non conforme
+    d'une facon que l'ecriture ne corrige pas -- fichier intact, exit 1.
+
+    Sans ce refus, l'ecriture avait lieu, puis la relecture trouvait l'etat prealable et
+    rendait « le fichier ecrit ne porte pas l'effet annonce » (exit 3) alors que la
+    modification y figurait : un etat prealable confondu avec un effet manque. Des LF,
+    eux, ne sont pas refuses : l'ecriture les normalise en CRLF. Un CR isole et des
+    sequences UTF-8 survivent a l'ecriture : ils sont refuses.
+    """
+    with open(path, "rb") as f:
+        raw = f.read()
+    encodage, residus = mesurer_encodage(raw)
+    motifs = []
+    # Le remede se dit PAR ETAT : convert_file.py (skill writing-diva-files) convertit un
+    # fichier UTF-8, repare un fichier mixte sequence par sequence, et corrige un CR isole
+    # (retire devant une fin de ligne, change en fin de ligne ailleurs).
+    if encodage == "utf-8":
+        motifs.append("il est encode en UTF-8 (encodage mesure : utf-8) -- le convertir "
+                      "d'abord avec le skill writing-diva-files (convert_file.py)")
+    elif encodage == "mixte":
+        motifs.append("il porte %d sequence(s) UTF-8 a cote d'octets ISO-8859-1 (encodage "
+                      "mesure : mixte) -- le reparer d'abord avec le skill writing-diva-files "
+                      "(convert_file.py, sequence par sequence ; --apercu montre les lignes "
+                      "touchees avant d'ecrire ; un U+FFFD, caractere deja perdu, se ressaisit)"
+                      % residus)
+    lignes_cr = [raw.count(b"\n", 0, i) + 1 for i in range(len(raw))
+                 if raw[i] == 0x0D and raw[i + 1:i + 2] != b"\n"]
+    if lignes_cr:
+        motifs.append("il porte %d CR isole(s), hors d'une fin de ligne CRLF, ligne(s) %s "
+                      "-- le corriger d'abord avec le skill writing-diva-files "
+                      "(convert_file.py), puis relire ces lignes"
+                      % (len(lignes_cr), ", ".join(map(str, lignes_cr[:5]))))
+    if motifs:
+        fail("Modification refusee, fichier intact : le .dhsd n'est pas conforme AVANT "
+             "toute ecriture, et l'ecriture ne le corrigerait pas (DIVA attend de "
+             "l'ISO-8859-1 + CRLF) : %s." % " ; ".join(motifs))
+
+
 def read_dhsd(path):
     """Lit un .dhsd et renvoie la liste de lignes (sans fin de ligne)."""
     with open(path, "rb") as f:
@@ -68,23 +199,191 @@ def read_dhsd(path):
 
 
 def write_dhsd(path, lines, backup=True):
-    """Ecrit un .dhsd en ISO-8859-1 + CRLF, apres sauvegarde.
+    """Ecrit un .dhsd en ISO-8859-1 + CRLF, apres sauvegarde. Rend (sauvegarde, remplacee).
 
     La sauvegarde est l ETAT PAR DEFAUT (--no-backup pour s en passer), comme dans
     writing-diva-files. Et si la copie echoue, on REFUSE d ecrire : ecraser un fichier
     existant apres avoir perdu le filet est le scenario que le filet couvre.
     """
+    # L'encodage passe AVANT la sauvegarde et avant toute ouverture : `open(path, "wb")`
+    # tronque a 0 octet des l'ouverture, donc un caractere hors ISO-8859-1 (venu de --name
+    # ou de --nature) detruisait le dictionnaire avant que l'encodage ne leve -- et le .bak
+    # cree juste avant laissait croire qu'une ecriture avait eu lieu.
+    try:
+        donnees = encoder_ou_refuser("\r\n".join(lines), ENCODING, os.path.basename(path))
+    except EncodageImpossible as e:
+        fail("Erreur: %s" % e, code=1)
+    sauvegarde, remplacee = None, False
     if backup and os.path.exists(path):
         try:
-            shutil.copy2(path, path + ".bak")
-        except Exception as e:
-            print("Erreur: sauvegarde impossible (%s) -- ecriture ANNULEE, le fichier "
-                  "existant est intact. Liberer ou reparer le dossier, ou assumer le "
-                  "risque explicitement avec --no-backup." % e, file=sys.stderr)
+            sauvegarde, remplacee = sauvegarder(path)
+        except SauvegardeImpossible as e:
+            print("Erreur: %s" % e, file=sys.stderr)
             sys.exit(1)
-    data = "\r\n".join(lines)
-    with open(path, "wb") as f:
-        f.write(data.encode(ENCODING))
+    try:
+        ecrire_octets(path, donnees)
+    except OSError as e:
+        fail("Erreur: ecriture impossible (%s) -- le fichier est INTACT." % e, code=1)
+    return sauvegarde, remplacee
+
+
+def dry_run_non_relu():
+    """Le bloc `verification` quand rien n'a ete ecrit : il n'y a rien a relire.
+
+    Ecrit en clair plutot que laisse vide : un champ absent se lit comme un oubli,
+    et un `verification` qui ressemblerait au cas nominal ferait croire a un controle
+    qui n'a pas eu lieu.
+    """
+    return {
+        "effectuee": False,
+        "raison": "--dry-run : rien n'a ete ecrit, il n'y a donc rien a relire",
+        "encodage": None,
+        "fins_de_ligne": None,
+        "modification_presente": None,
+        "taille_relue": None,
+        "nature_relue": None,
+        "taille_reservee": None,
+        "non_mesure": [],
+        "ecarts": [],
+    }
+
+
+def relire_effet(path, table, champ, attendu, taille_attendue=None,
+                 nature_attendue=None):
+    """Relit le .dhsd ECRIT et confronte ce qu'il porte a l'effet annonce.
+
+    `attendu` vaut "present" (le champ doit s'y trouver) ou "absent" (il ne doit
+    plus s'y trouver). `taille_attendue` et `nature_attendue` ne sont confrontees
+    que lorsque l'action les a effectivement ecrites -- confronter ce qu'on n'a pas
+    ecrit produirait un faux ecart.
+
+    Quand le champ doit etre present, la relecture confronte aussi la PLACE que la
+    table lui reserve (ecart de position jusqu'au champ suivant) a la taille de sa
+    Nature relue : c'est l'incoherence qu'un ajout sur un champ deja declare avec une
+    autre Nature produisait, et que la relecture certifiait. Ce qui ne peut pas etre
+    confronte (Nature relue absente ou inconnue du convertisseur, taille du dernier
+    champ sans `Taille=`) va dans `non_mesure` : jamais compte comme verifie.
+
+    Rend le bloc `verification` : les mesures prises sur le fichier, et la liste des
+    ecarts. Liste vide = l'effet annonce est celui qu'on relit.
+    """
+    releve = {
+        "effectuee": True,
+        "raison": None,
+        "encodage": None,
+        "fins_de_ligne": None,
+        "modification_presente": False,
+        "taille_relue": None,
+        "nature_relue": None,
+        "taille_reservee": None,
+        "non_mesure": [],
+        "ecarts": [],
+    }
+    ecarts = releve["ecarts"]
+
+    if not os.path.isfile(path):
+        ecarts.append("le fichier annonce ecrit est absent du disque : %s" % path)
+        return releve
+
+    with open(path, "rb") as f:
+        raw = f.read()
+
+    # ISO-8859-1 decode N'IMPORTE QUELLE suite d'octets : un decodage qui reussit ne
+    # prouve donc rien, il ne peut pas echouer. Ce qui se mesure, c'est la PRESENCE de
+    # sequences multi-octets UTF-8 -- le seul encodage qui se confond avec le notre et
+    # celui qui produit du mojibake dans l'IDE Divalto (`mesurer_encodage`).
+    releve["encodage"], residus = mesurer_encodage(raw)
+    if releve["encodage"] not in ("us-ascii", ENCODING):
+        ecarts.append("le .dhsd relu porte des sequences multi-octets UTF-8 (encodage "
+                      "mesure : %s%s) la ou DIVA attend de l'%s."
+                      % (releve["encodage"],
+                         ", %d sequence(s)" % residus if residus else "", ENCODING))
+
+    releve["fins_de_ligne"], nb_lf, nb_crlf, nb_cr_seul = mesurer_fins_de_ligne(raw)
+    if releve["fins_de_ligne"] != "CRLF":
+        ecarts.append("les fins de ligne relues ne sont pas toutes CRLF (mesure : %s -- "
+                      "%d LF dont %d en CRLF, %d CR seuls)."
+                      % (releve["fins_de_ligne"], nb_lf, nb_crlf, nb_cr_seul))
+
+    relues = raw.decode(ENCODING).replace("\r\n", "\n").split("\n")
+
+    rng = find_table_range(relues, table)
+    if rng is None:
+        ecarts.append("la table '%s' est introuvable dans le fichier relu." % table)
+        return releve
+    t_start, c_start, c_end, _ = rng
+    if c_start is None:
+        ecarts.append("la table '%s' n'a plus de zone [CHAMPS] dans le fichier relu." % table)
+        return releve
+
+    champs_relus = parse_table_fields(relues, c_start, c_end)
+    noms = [f["name"] for f in champs_relus]
+    present = champ in noms
+    releve["modification_presente"] = present if attendu == "present" else not present
+    if attendu == "present" and not present:
+        ecarts.append("le champ '%s' est absent de la table '%s' dans le fichier relu."
+                      % (champ, table))
+    elif attendu == "absent" and present:
+        ecarts.append("le champ '%s' figure TOUJOURS dans la table '%s' du fichier relu."
+                      % (champ, table))
+
+    releve["taille_relue"] = get_taille(relues, t_start, c_start)[0]
+    if taille_attendue is not None and releve["taille_relue"] != taille_attendue:
+        ecarts.append("la Taille relue de la table '%s' vaut %s, l'ecriture annoncait %s."
+                      % (table, releve["taille_relue"], taille_attendue))
+
+    if attendu == "present" and present:
+        releve["nature_relue"] = parse_champ_declarations(relues).get(champ)
+        annotate_sizes(champs_relus, releve["taille_relue"], table)
+        releve["taille_reservee"] = next(f["_actual"] for f in champs_relus
+                                         if f["name"] == champ)
+        info = (nature_to_size(releve["nature_relue"])
+                if releve["nature_relue"] is not None else None)
+        if champ == "Filler" or is_u_field(champ, table):
+            releve["non_mesure"].append(
+                "la place du champ '%s' est implicite (Filler ou U-field) : elle n'a pas "
+                "ete confrontee a une Nature." % champ)
+        elif releve["taille_reservee"] is None:
+            releve["non_mesure"].append(
+                "la place reservee au champ '%s' ne se mesure pas (dernier champ d'une "
+                "table sans Taille=) : elle n'a pas ete confrontee a sa Nature." % champ)
+        elif info is None:
+            releve["non_mesure"].append(
+                "la Nature relue du champ '%s' (%s) ne donne pas de taille : la place "
+                "reservee (%s octets) n'a pas ete confrontee."
+                % (champ, releve["nature_relue"], releve["taille_reservee"]))
+        elif releve["taille_reservee"] != info["size"]:
+            ecarts.append("la table '%s' reserve %s octets au champ '%s', sa Nature relue "
+                          "(%s) en demande %s : la table et la declaration ne disent plus "
+                          "la meme taille."
+                          % (table, releve["taille_reservee"], champ,
+                             releve["nature_relue"], info["size"]))
+
+    if nature_attendue is not None and not meme_nature(releve["nature_relue"],
+                                                        nature_attendue):
+        ecarts.append("la Nature relue du champ '%s' vaut %s, l'ecriture annoncait %s."
+                      % (champ, releve["nature_relue"], nature_attendue))
+
+    return releve
+
+
+def rendre_verdict(output):
+    """Ecrit le rapport JSON, puis sort en 3 si la relecture a produit des ecarts.
+
+    Le constat doit arriver jusqu'a l'appelant : le JSON porte le detail, stderr
+    porte le motif en clair, et le code de sortie porte le verdict.
+    """
+    json.dump(output, sys.stdout, indent=2, ensure_ascii=False)
+    print()
+    ecarts = output.get("verification", {}).get("ecarts") or []
+    if ecarts:
+        print("Erreur: le fichier ecrit ne porte pas l'effet annonce :", file=sys.stderr)
+        for e in ecarts:
+            print("  - %s" % e, file=sys.stderr)
+        print("  La sauvegarde d'avant modification est a cote du .dhsd : %s."
+              % (output.get("backup") or "aucune (--no-backup)"),
+              file=sys.stderr)
+        sys.exit(3)
 
 
 def get_field_size(name, champ_natures, table_name=None):
@@ -159,6 +458,7 @@ def find_table_range(lines, table_name):
     Returns:
         (table_start, champs_start, champs_end, table_end) ou None
         champs_start = ligne apres [CHAMPS], champs_end = ligne de [/CHAMPS]
+        Pour une table SANS zone [CHAMPS] : (table_start, None, None, ligne du bloc suivant).
     """
     i = 0
     while i < len(lines):
@@ -182,6 +482,14 @@ def find_table_range(lines, table_name):
                             elif sk == "[/CHAMPS]":
                                 champs_end = k
                                 return (table_start, champs_start, champs_end, k)
+                            elif champs_start is None and sk.startswith("["):
+                                # Le bloc suivant commence avant tout [CHAMPS] : la table n'en
+                                # a pas. Mesure sur les 27 dictionnaires du standard : apres
+                                # [TABLE], la premiere ligne entre crochets est [CHAMPS] pour
+                                # 3 408 tables et la table SUIVANTE pour 3. Sans cet arret, la
+                                # table prenait le [CHAMPS] de sa voisine -- et add-field y
+                                # ecrivait.
+                                return (table_start, None, None, k)
                             k += 1
                     break
                 if s.startswith("[") and s != "[TABLE]":
@@ -213,6 +521,168 @@ def parse_table_fields(lines, champs_start, champs_end):
                     "line_index": i,
                 })
     return fields
+
+
+def parse_structure_champs(lines, champs_start, champs_end):
+    """Les elements de [CHAMPS] qui ne sont PAS des lignes de champ : (blocs, membres).
+
+    Deux constructions, mesurees sur les 27 dictionnaires du standard X.13 :
+    - `TableInsere=<table>,<position>,<longueur>,0,<gel>` : une fenetre d'octets qui embarque
+      tout l'enregistrement d'une autre table (635 directives, dont 598 tables qui COMMENCENT
+      par une fenetre en position 1) ;
+    - `[UNION]` / `TailleUnion=<position>,<longueur>,...` / membres / `[/UNION]` : des champs
+      superposes, dont les positions sont RELATIVES au debut de l'union (10 blocs).
+    Dans les deux cas l'element suivant commence a `position + longueur` (0 exception).
+
+    `blocs` : [{genre, nom, position, longueur, line_index, membres}] ; `membres` : indices des
+    lignes Nom= internes a une union, a exclure de la disposition de premier niveau.
+    """
+    blocs, membres, union = [], set(), None
+    for i in range(champs_start, champs_end):
+        s = lines[i].strip()
+        if s.upper() == "[UNION]":
+            if union is not None:
+                # Une union DANS une union : l'externe etait simplement remplacee, sa place
+                # perdue, et les tailles sortaient fausses en silence. Cette forme n'existe
+                # pas dans le standard X.13 -- on la signale au lieu de la deviner.
+                union["imbriquee"] = True
+                blocs.append(union)
+            union = {"genre": "union", "nom": None, "position": None, "longueur": None,
+                     "line_index": i, "membres": []}
+        elif s.upper() == "[/UNION]":
+            if union is not None:
+                blocs.append(union)
+            union = None
+        elif union is not None and s.lower().startswith("tailleunion="):
+            v = s.split("=", 1)[1].split(",")
+            union["position"], union["longueur"] = int(v[0]), int(v[1])
+        elif s.lower().startswith("tableinsere="):
+            v = s.split("=", 1)[1].split(",")
+            blocs.append({"genre": "table_inseree", "nom": v[0].strip(),
+                          "position": int(v[1]), "longueur": int(v[2]),
+                          "line_index": i, "membres": []})
+        elif union is not None and s.startswith("Nom="):
+            membres.add(i)
+            union["membres"].append(i)
+    if union is not None:           # [UNION] jamais fermee : dite, pas devinee
+        union["non_fermee"] = True
+        blocs.append(union)
+    return blocs, membres
+
+
+def hotes_qui_embarquent(lines, table):
+    """Les tables dont une fenetre `TableInsere=` embarque `table`, avec la longueur figee.
+
+    L'inverse du cas traite par `refuser_structure_non_geree` : ici la table visee n'a rien
+    de special, c'est une AUTRE qui l'a figee dans une fenetre de N octets.
+    """
+    vus = []
+    for i, ligne in enumerate(lines):
+        s = ligne.strip()
+        if not s.lower().startswith("tableinsere="):
+            continue
+        v = s.split("=", 1)[1].split(",")
+        if v[0].strip().lower() != table.lower():
+            continue
+        # Remonter au [TABLE] qui porte cette fenetre.
+        hote = None
+        for j in range(i, -1, -1):
+            if lines[j].strip() == "[TABLE]":
+                for suite in lines[j + 1:i]:
+                    if suite.strip().startswith("Nom="):
+                        hote = suite.strip()[4:].split(",")[0]
+                        break
+                break
+        vus.append((hote or "table inconnue", v[2].strip() if len(v) > 2 else "?"))
+    return vus
+
+
+def refuser_ecriture_dans_table_embarquee(lines, table):
+    """Refuse d'ecrire dans une table qu'une AUTRE embarque -- fichier intact, exit 1.
+
+    Une fenetre `TableInsere=<table>,<position>,<longueur>` fige la longueur de la table
+    embarquee chez son hote. Ecrire dans la table embarquee change sa `Taille=` (mesure :
+    30 -> 34 quand son Filler ne peut pas absorber l'ajout) sans que la fenetre bouge :
+    l'hote devient silencieusement faux, et le rapport rendait `success: true`. Le standard
+    X.13 compte 331 tables embarquees, dont 30 sans Filler pour amortir.
+    """
+    hotes = hotes_qui_embarquent(lines, table)
+    if hotes:
+        detail = ", ".join("%s (fenetre de %s octets)" % (h, n) for h, n in hotes)
+        fail(f"La table '{table}' est EMBARQUEE par {len(hotes)} autre(s) table(s) via une "
+             f"directive TableInsere= : {detail}. Toute modification de ses champs peut "
+             f"changer sa Taille=, alors que la longueur de la fenetre reste figee chez "
+             f"l'hote -- qui devient faux sans qu'aucune erreur ne le dise. Modification "
+             f"refusee, fichier intact. A traiter a la main (atelier), en ajustant la table "
+             f"ET la fenetre de chaque hote.")
+
+
+def refuser_structure_non_geree(lines, rng, table):
+    """Refuse d'ECRIRE dans une table que ce script ne sait pas reecrire -- fichier intact.
+
+    La reecriture de [CHAMPS] se fait a partir des seules lignes Nom= : mesure sur le code
+    d'avant, add-field SUPPRIMAIT la ligne TableInsere= ou les lignes [UNION], et, sur une
+    table sans [CHAMPS], ecrivait dans la table voisine -- chaque fois avec success: true.
+    """
+    if rng[1] is None:
+        fail(f"La table '{table}' n'a pas de zone [CHAMPS] : ce script ne sait pas la creer. "
+             f"Modification refusee, fichier intact.")
+    blocs, _ = parse_structure_champs(lines, rng[1], rng[2])
+    if blocs:
+        n_ti = sum(1 for b in blocs if b["genre"] == "table_inseree")
+        quoi = []
+        if n_ti:
+            quoi.append(f"{n_ti} fenetre(s) TableInsere=")
+        if len(blocs) - n_ti:
+            quoi.append(f"{len(blocs) - n_ti} bloc(s) [UNION]")
+        fail(f"La table '{table}' porte {' et '.join(quoi)} : modify_dhsd_table.py ne sait pas "
+             f"conserver ces lignes en reecrivant [CHAMPS] (il les supprimait) ni les compter "
+             f"dans ses positions. Modification refusee, fichier intact. A faire a la main "
+             f"(atelier), en gardant chaque bloc a sa position.")
+
+
+def place_reservee(lines, table, champ, avec_rang=False):
+    """La place (en octets) que `table` reserve a `champ`, ou None si elle ne se mesure pas.
+
+    Lue sur la DISPOSITION, blocs compris (fenetres `TableInsere=`, `[UNION]`) : c'est la
+    seule mesure qui dise si une autre Nature tiendrait a la place du champ. Avec
+    `avec_rang`, rend `(place, dernier)` : la place du DERNIER champ va jusqu'a `Taille=` et
+    inclut la place libre de fin d'enregistrement.
+    """
+    rng = find_table_range(lines, table)
+    if rng is None or rng[1] is None:
+        return (None, False) if avec_rang else None
+    t_start, c_start, c_end, _ = rng
+    blocs, membres = parse_structure_champs(lines, c_start, c_end)
+    champs = [f for f in parse_table_fields(lines, c_start, c_end)
+              if f["line_index"] not in membres]
+    annotate_sizes(champs, get_taille(lines, t_start, c_start)[0], table, blocs)
+    for rang, f in enumerate(champs):
+        if f["name"] == champ:
+            return (f["_actual"], rang == len(champs) - 1) if avec_rang else f["_actual"]
+    return (None, False) if avec_rang else None
+
+
+def tables_employant(lines, champ):
+    """Les tables [TABLE] du dictionnaire dont la zone [CHAMPS] emploie `champ`."""
+    noms = []
+    for i, ligne in enumerate(lines):
+        if ligne.strip() != "[TABLE]":
+            continue
+        for suite in lines[i + 1:]:
+            s = suite.strip()
+            if s.startswith("Nom="):
+                noms.append(s[4:].split(",")[0])
+                break
+            if s.startswith("["):
+                break
+    employant = []
+    for nom in noms:
+        rng = find_table_range(lines, nom)
+        if rng and rng[1] is not None and any(
+                f["name"] == champ for f in parse_table_fields(lines, rng[1], rng[2])):
+            employant.append(nom)
+    return employant
 
 
 def get_taille(lines, table_start, champs_start):
@@ -281,44 +751,90 @@ def find_indexes_for_table(lines, table_name, champ_natures):
     return indexes
 
 
-def annotate_sizes(fields, taille, table_name=None):
+def _libelle_bloc(b):
+    if b["genre"] == "table_inseree":
+        return f"la fenetre TableInsere={b['nom']}"
+    return "le bloc [UNION]"
+
+
+def annotate_sizes(fields, taille, table_name=None, blocs=()):
     """Annote chaque champ avec sa taille REELLE (f['_actual']), deduite du
     LAYOUT du fichier -- source de verite, independante de toute hypothese de
     taille standard (correction #321 : ne plus se fier a STANDARD_SIZES).
 
     - Filler        -> repetition
     - U-field       -> 0 (dernier champ, absorbe l'espace restant ; neutre au cumul)
-    - dernier champ -> Taille - position + 1
-    - sinon         -> position(champ suivant) - position(champ courant)
+    - dernier element -> Taille - position + 1
+    - sinon         -> position(element suivant) - position(champ courant)
+
+    `blocs` : les fenetres TableInsere= et blocs [UNION] de la zone (parse_structure_champs).
+    Ils OCCUPENT leur place : un champ qui les precede s'arrete a leur position, et c'est le
+    premier element -- champ ou bloc -- qui doit etre en position 1. Sans eux, 598 tables
+    legitimes du standard (fenetre en tete) etaient declarees incoherentes, et le champ qui
+    precede une fenetre ou une union recevait une taille fausse.
 
     Retourne la liste des incoherences de layout detectees AVANT toute
-    modification (1er champ hors position 1, taille negative). Ces controles ne
-    dependent PAS de tailles supposees -- ils lisent la realite du fichier.
+    modification (1er element hors position 1, taille negative, bloc qui n'est pas suivi a
+    position + longueur). Ces controles ne dependent PAS de tailles supposees -- ils lisent
+    la realite du fichier.
     """
     errs = []
-    n = len(fields)
-    for i, f in enumerate(fields):
+    elements = [("champ", f) for f in fields]
+    if blocs:
+        elements = sorted(elements + [("bloc", b) for b in blocs],
+                          key=lambda e: e[1]["line_index"])
+    n = len(elements)
+    for i, (genre, e) in enumerate(elements):
+        suivant = elements[i + 1][1] if i + 1 < n else None
+        if genre == "bloc":
+            if e["position"] is None or e["longueur"] is None:
+                errs.append(f"Layout incoherent : {_libelle_bloc(e)} n'a pas de TailleUnion "
+                            f"(position et longueur inconnues)")
+                continue
+            if e.get("non_fermee"):
+                errs.append(f"Layout incoherent : {_libelle_bloc(e)} n'est jamais ferme "
+                            f"([/UNION] absent)")
+            if e.get("imbriquee"):
+                errs.append(f"Layout incoherent : {_libelle_bloc(e)} en contient un autre "
+                            f"(union imbriquee) -- forme non geree, et absente du standard")
+            fin = e["position"] + e["longueur"]
+            if suivant is not None and suivant.get("position") not in (None, fin):
+                errs.append(f"Layout incoherent : {_libelle_bloc(e)} (positions "
+                            f"{e['position']} a {fin - 1}) n'est pas suivie en position {fin} "
+                            f": l'element suivant commence en {suivant['position']}")
+            elif suivant is None and taille is not None and fin - 1 > taille:
+                errs.append(f"Layout incoherent : {_libelle_bloc(e)} finit en {fin - 1}, "
+                            f"au-dela de Taille={taille}")
+            continue
+        f = e
         if f["name"] == "Filler":
             f["_actual"] = f["repetition"]
             continue
         if is_u_field(f["name"], table_name):
             f["_actual"] = 0
             continue
-        if i + 1 < n:
-            size = fields[i + 1]["position"] - f["position"]
-        else:
+        if suivant is not None and suivant.get("position") is not None:
+            size = suivant["position"] - f["position"]
+        elif suivant is None:
             size = (taille - f["position"] + 1) if taille is not None else None
+        else:
+            size = None                    # suivi d'une union sans TailleUnion : inconnu
         f["_actual"] = size
         if size is not None and size < 0:
             errs.append(
                 f"Layout incoherent : taille negative deduite pour '{f['name']}' "
                 f"(position {f['position']} > position du champ suivant)"
             )
-    if fields and fields[0]["position"] != 1:
-        errs.append(
-            f"Layout incoherent : 1er champ '{fields[0]['name']}' en position "
-            f"{fields[0]['position']} (attendu 1)"
-        )
+    if elements and elements[0][1].get("position") not in (None, 1):
+        genre, e = elements[0]
+        if genre == "champ":
+            errs.append(
+                f"Layout incoherent : 1er champ '{e['name']}' en position "
+                f"{e['position']} (attendu 1)"
+            )
+        else:
+            errs.append(f"Layout incoherent : 1er element, {_libelle_bloc(e)}, en position "
+                        f"{e['position']} (attendu 1)")
     return errs
 
 
@@ -600,9 +1116,19 @@ def action_list_fields(args):
             fail(surcharge_redirect_msg(args.table), code=1)
         fail(f"Table '{args.table}' non trouvee dans {args.dhsd}", code=2)
     table_start, champs_start, champs_end, table_end = rng
-    fields = parse_table_fields(lines, champs_start, champs_end)
-    taille, _ = get_taille(lines, table_start, champs_start)
-    annotate_sizes(fields, taille, args.table)
+    sans_champs = champs_start is None
+    blocs, membres = ([], set()) if sans_champs else \
+        parse_structure_champs(lines, champs_start, champs_end)
+    # Les membres d'une union ont des positions RELATIVES a l'union : ils ne font pas partie
+    # de la disposition de premier niveau (ils sont rendus avec leur union, plus bas).
+    fields = [] if sans_champs else [
+        f for f in parse_table_fields(lines, champs_start, champs_end)
+        if f["line_index"] not in membres]
+    taille, _ = get_taille(lines, table_start, table_end if sans_champs else champs_start)
+    # Le constat d'incoherence de la disposition est GARDE, pas jete : une taille
+    # inconnue ou negative invalide tout calcul de position en aval (#554). Il part dans
+    # le rapport, et il fait echouer l'action.
+    incoherences = annotate_sizes(fields, taille, args.table, blocs)
     indexes = find_indexes_for_table(lines, args.table, champ_natures)
 
     result_fields = []
@@ -624,9 +1150,22 @@ def action_list_fields(args):
             entry["size"] = (taille - f["position"] + 1) if taille else None
             entry["nature"] = champ_natures.get(name)
             entry["is_u_field"] = True
+            # Une taille NULLE OU NEGATIVE ici veut dire que le U-field commence au-dela de
+            # la fin de l'enregistrement : la table est fausse. Elle passait en silence,
+            # alors que la meme mesure sur un champ ordinaire est une incoherence.
+            if entry["size"] is not None and entry["size"] <= 0:
+                incoherences.append(
+                    f"Layout incoherent : le U-field '{name}' commence en position "
+                    f"{f['position']}, au-dela de la fin de l'enregistrement "
+                    f"(Taille={taille}) : il ne reste {entry['size']} octet(s)")
         else:
             entry["nature"] = champ_natures.get(name)
             entry["is_standard"] = False
+        if entry["size"] is None:
+            incoherences.append(
+                f"Taille inconnue pour le champ '{name}' : elle ne se deduit pas de la "
+                f"disposition (dernier champ d'une table sans Taille=, ou champ suivi d'une "
+                f"union sans TailleUnion)")
         result_fields.append(entry)
 
     result_indexes = []
@@ -636,15 +1175,56 @@ def action_list_fields(args):
             "fields": [f["name"] for f in idx["fields"]],
         })
 
+    fenetres, unions = [], []
+    for b in blocs:
+        if b["genre"] == "table_inseree":
+            fenetres.append({"table": b["nom"], "position": b["position"],
+                             "longueur": b["longueur"]})
+            continue
+        rendus = []
+        for i in b["membres"]:
+            m = parse_table_fields(lines, i, i + 1)
+            if not m:
+                continue
+            m = m[0]
+            nature = champ_natures.get(m["name"])
+            info = nature_to_size(nature) if nature else None
+            membre = {"name": m["name"], "position_relative": m["position"],
+                      "position": (b["position"] + m["position"] - 1
+                                   if b["position"] is not None else None),
+                      "nature": nature, "size": info["size"] if info else None}
+            if info is None:
+                # Des membres se superposent : la place se lit sur TailleUnion, pas sur la
+                # position du membre suivant. Une Nature non convertible (tableau `12,D2*4*13`
+                # mesure dans le standard) laisse donc la taille du MEMBRE inconnue sans
+                # fausser aucune position -- elle est dite, pas devinee.
+                membre["size_non_mesuree"] = ("Nature %r non convertible par nature_to_size"
+                                              % nature)
+            rendus.append(membre)
+        unions.append({"position": b["position"], "longueur": b["longueur"],
+                       "membres": rendus})
+
     output = {
-        "success": True,
+        "success": not incoherences,
         "table": args.table,
         "taille": taille,
         "fields": result_fields,
+        "tables_inserees": fenetres,
+        "unions": unions,
         "indexes": result_indexes,
+        "incoherences": incoherences,
     }
+    if sans_champs:
+        output["sans_champs"] = True
     json.dump(output, sys.stdout, indent=2, ensure_ascii=False)
     print()
+    if incoherences:
+        print("Erreur: la disposition de la table '%s' ne donne pas toutes les tailles "
+              "-- aucun calcul de position n'est fiable en aval :" % args.table,
+              file=sys.stderr)
+        for i in incoherences:
+            print("  - %s" % i, file=sys.stderr)
+        sys.exit(1)
 
 
 def action_add_field(args):
@@ -655,6 +1235,8 @@ def action_add_field(args):
         if args.table in find_tableu_names(lines):
             fail(surcharge_redirect_msg(args.table), code=1)
         fail(f"Table '{args.table}' non trouvee dans {args.dhsd}", code=2)
+    refuser_structure_non_geree(lines, rng, args.table)
+    refuser_ecriture_dans_table_embarquee(lines, args.table)
     table_start, champs_start, champs_end, table_end = rng
     fields = parse_table_fields(lines, champs_start, champs_end)
     taille_before, taille_line_idx = get_taille(lines, table_start, champs_start)
@@ -676,6 +1258,18 @@ def action_add_field(args):
         fail(f"Nature invalide : '{args.nature}'")
     new_size = info["size"]
 
+    # Une declaration [CHAMP] est GLOBALE au dictionnaire : si le champ y est deja
+    # declare, sa Nature vaut pour toutes les tables qui l'emploient, et ce passage ne la
+    # reecrit pas. Reserver ici la taille d'une AUTRE Nature rendait la table et la
+    # declaration incoherentes, et le rapport certifiait le tout. Refus, fichier intact.
+    declaree = champ_natures.get(args.name)
+    if declaree is not None and not meme_nature(declaree, args.nature):
+        fail(f"Le champ '{args.name}' est deja declare dans ce dictionnaire avec "
+             f"Nature={declaree} : --nature {args.nature} la contredit. Une declaration "
+             f"[CHAMP] vaut pour toutes les tables qui emploient le champ, et add-field ne "
+             f"la reecrit pas. Relancer avec --nature {declaree}, ou choisir un autre nom "
+             f"de champ. Fichier intact.")
+
     # Point d'insertion
     u_field_name = f"U{args.table}"
     if args.after:
@@ -685,7 +1279,7 @@ def action_add_field(args):
                 after_idx = i
                 break
         if after_idx is None:
-            fail(f"Champ --after '{args.after}' non trouve dans la table")
+            fail(f"Champ --after '{args.after}' non trouve dans la table", code=2)
         if fields[after_idx]["name"] == u_field_name:
             fail(f"Impossible d'inserer apres le U-field '{u_field_name}'")
         insert_idx = after_idx + 1
@@ -765,11 +1359,22 @@ def action_add_field(args):
     # Calculer champs decales
     fields_shifted = sum(1 for f in fields if f["position"] > fields[insert_idx]["position"])
 
+    verification = dry_run_non_relu()
+    sauvegarde = (None, False)
     if not args.dry_run:
-        write_dhsd(args.dhsd, lines, backup=not args.no_backup)
+        sauvegarde = write_dhsd(args.dhsd, lines, backup=not args.no_backup) or sauvegarde
+        # La Nature est confrontee des qu'une declaration existe -- ecrite par ce passage,
+        # ou preexistante : une Nature preexistante differente a ete refusee plus haut,
+        # elle doit donc valoir celle demandee. Seul un champ standard sans declaration
+        # n'a rien a confronter.
+        verification = relire_effet(
+            args.dhsd, args.table, args.name, "present",
+            taille_attendue=new_taille if taille_line_idx is not None else None,
+            nature_attendue=(args.nature if champ_created or declaree is not None
+                             else None))
 
     output = {
-        "success": True,
+        "success": args.dry_run or not verification["ecarts"],
         "action": "add-field",
         "field": args.name,
         "nature": args.nature,
@@ -781,9 +1386,11 @@ def action_add_field(args):
         "champ_created": champ_created,
         "fields_shifted": fields_shifted,
         "dry_run": args.dry_run,
+        "backup": sauvegarde[0],
+        "backup_replaced": sauvegarde[1],
+        "verification": verification,
     }
-    json.dump(output, sys.stdout, indent=2, ensure_ascii=False)
-    print()
+    rendre_verdict(output)
 
 
 def action_modify_field(args):
@@ -794,6 +1401,8 @@ def action_modify_field(args):
         if args.table in find_tableu_names(lines):
             fail(surcharge_redirect_msg(args.table), code=1)
         fail(f"Table '{args.table}' non trouvee dans {args.dhsd}", code=2)
+    refuser_structure_non_geree(lines, rng, args.table)
+    refuser_ecriture_dans_table_embarquee(lines, args.table)
     table_start, champs_start, champs_end, table_end = rng
     fields = parse_table_fields(lines, champs_start, champs_end)
     taille_before, taille_line_idx = get_taille(lines, table_start, champs_start)
@@ -821,6 +1430,37 @@ def action_modify_field(args):
     if info_new is None:
         fail(f"Nature invalide : '{args.new_nature}'")
     new_size = info_new["size"]
+
+    # La Nature se change dans la declaration [CHAMP], qui est GLOBALE ; ce script ne
+    # recalcule que la table --table. Une autre table qui emploie le champ devenait donc
+    # incoherente (mesure : un DICT01 neuf), et le rapport certifiait le tout.
+    # Mais le refus porte sur la TAILLE, pas sur le partage : a taille egale (`10` -> `10,0`,
+    # `12,D2` -> `12,D3`), aucune position ne bouge nulle part, et le changement est
+    # legitime -- le refuser etait une regression (HEAD le faisait correctement).
+    # Dans l'autre table, les positions ne sont pas recalculees : une autre taille que la
+    # place reservee la rend incoherente, agrandir comme retrecir. Le DERNIER champ fait
+    # exception : sa place va jusqu'a `Taille=`, rien ne le suit, et seule une taille qui
+    # depasse la fin de l'enregistrement la rend incoherente.
+    incompatibles = []
+    for t in tables_employant(lines, args.name):
+        if t == args.table:
+            continue
+        place, dernier = place_reservee(lines, t, args.name, avec_rang=True)
+        tient = place is not None and (new_size <= place if dernier else new_size == place)
+        if not tient:
+            incompatibles.append((t, place, dernier))
+    if incompatibles:
+        detail = ", ".join(
+            "%s (%s)" % (t, "place non mesurable" if p is None else
+                         "%d octets jusqu'a la fin de l'enregistrement" % p if d else
+                         "%d octets reserves" % p)
+            for t, p, d in incompatibles)
+        fail(f"Le champ '{args.name}' est employe par {len(incompatibles)} autre(s) table(s) "
+             f"que la nouvelle Nature '{args.new_nature}' ({new_size} octets) rendrait "
+             f"incoherente(s) : {detail}. Sa declaration [CHAMP] vaut pour toutes les tables, et modify-field "
+             f"ne recalcule que '{args.table}' : les autres deviendraient incoherentes. "
+             f"Utiliser le skill managing-diva-dictionaries (modify_field_nature.py), qui "
+             f"recalcule chaque table et chaque index qui emploient le champ. Fichier intact.")
 
     # Mettre a jour la declaration [CHAMP] (format multiligne ERP ou inline)
     i = 0
@@ -880,10 +1520,23 @@ def action_modify_field(args):
     layout_errs = annotate_sizes(fields, taille_before, args.table)
     if layout_errs:
         fail("Table deja incoherente (layout) -- modification refusee :\n" + "\n".join(layout_errs))
-    for f in fields:
+    # old_size se MESURE sur la disposition (place reservee avant modification), comme
+    # les autres tailles depuis #321 : lue sur l'ancienne Nature, elle valait null des
+    # que le convertisseur ne connaissait pas cette Nature. Repli sur la Nature seulement
+    # si la disposition ne la donne pas (dernier champ d'une table sans Taille=).
+    # Sur le DERNIER champ, l'ecart va jusqu'a `Taille=` et inclut la place libre de fin
+    # d'enregistrement : il ne mesure pas le champ (c'est ce que dit nature-types.md, et
+    # c'est pourquoi les 23 ecarts de la mesure par positions sont tous des derniers champs).
+    # On prend donc la Nature pour le dernier champ, et la disposition pour les autres.
+    old_size = None
+    for rang, f in enumerate(fields):
         if f["name"] == args.name:
+            if rang < len(fields) - 1:
+                old_size = f["_actual"]
             f["_actual"] = new_size
             break
+    if old_size is None and old_nature:
+        old_size = get_field_size(args.name, {args.name: old_nature}, args.table)
 
     # Position d'origine du U-field (AVANT tout recalc) -> ancrage correct
     u_orig = next((f["position"] for f in fields if is_u_field(f["name"], args.table)), None)
@@ -915,25 +1568,33 @@ def action_modify_field(args):
     if errs:
         fail("Erreur de validation post-modification :\n" + "\n".join(errs))
 
+    verification = dry_run_non_relu()
+    sauvegarde = (None, False)
     if not args.dry_run:
-        write_dhsd(args.dhsd, lines, backup=not args.no_backup)
+        sauvegarde = write_dhsd(args.dhsd, lines, backup=not args.no_backup) or sauvegarde
+        verification = relire_effet(
+            args.dhsd, args.table, args.name, "present",
+            taille_attendue=new_taille if taille_line_idx is not None else None,
+            nature_attendue=args.new_nature)
 
     output = {
-        "success": True,
+        "success": args.dry_run or not verification["ecarts"],
         "action": "modify-field",
         "field": args.name,
         "old_nature": old_nature,
         "new_nature": args.new_nature,
-        "old_size": get_field_size(args.name, {args.name: old_nature}, args.table) if old_nature else None,
+        "old_size": old_size,
         "new_size": new_size,
         "taille_before": taille_before,
         "taille_after": new_taille,
         "filler_adjusted": filler_adjusted,
         "indexes_updated": indexes_updated,
         "dry_run": args.dry_run,
+        "backup": sauvegarde[0],
+        "backup_replaced": sauvegarde[1],
+        "verification": verification,
     }
-    json.dump(output, sys.stdout, indent=2, ensure_ascii=False)
-    print()
+    rendre_verdict(output)
 
 
 def action_remove_field(args):
@@ -944,6 +1605,8 @@ def action_remove_field(args):
         if args.table in find_tableu_names(lines):
             fail(surcharge_redirect_msg(args.table), code=1)
         fail(f"Table '{args.table}' non trouvee dans {args.dhsd}", code=2)
+    refuser_structure_non_geree(lines, rng, args.table)
+    refuser_ecriture_dans_table_embarquee(lines, args.table)
     table_start, champs_start, champs_end, table_end = rng
     fields = parse_table_fields(lines, champs_start, champs_end)
     taille_before, taille_line_idx = get_taille(lines, table_start, champs_start)
@@ -1016,11 +1679,16 @@ def action_remove_field(args):
     if errs:
         fail("Erreur de validation post-modification :\n" + "\n".join(errs))
 
+    verification = dry_run_non_relu()
+    sauvegarde = (None, False)
     if not args.dry_run:
-        write_dhsd(args.dhsd, lines, backup=not args.no_backup)
+        sauvegarde = write_dhsd(args.dhsd, lines, backup=not args.no_backup) or sauvegarde
+        verification = relire_effet(
+            args.dhsd, args.table, args.name, "absent",
+            taille_attendue=new_taille if taille_line_idx is not None else None)
 
     output = {
-        "success": True,
+        "success": args.dry_run or not verification["ecarts"],
         "action": "remove-field",
         "field": args.name,
         "taille_before": taille_before,
@@ -1028,9 +1696,11 @@ def action_remove_field(args):
         "filler_adjusted": filler_adjusted,
         "indexes_updated": indexes_updated,
         "dry_run": args.dry_run,
+        "backup": sauvegarde[0],
+        "backup_replaced": sauvegarde[1],
+        "verification": verification,
     }
-    json.dump(output, sys.stdout, indent=2, ensure_ascii=False)
-    print()
+    rendre_verdict(output)
 
 
 # -- Main -------------------------------------------------------------------
@@ -1057,14 +1727,27 @@ def main():
     parser.add_argument("--dry-run", action="store_true",
                         help="Simuler sans ecrire")
     parser.add_argument("--no-backup", action="store_true",
-                        help="Ne pas creer la copie .bak avant modification")
+                        help="Ne pas sauvegarder le .dhsd en <fichier>.devkit.bak avant modification")
 
     args = parser.parse_args()
+
+    # Une Nature entouree d'espaces etait ecrite telle quelle (`Nature=4,0 `), puis
+    # declaree en ecart par la relecture, qui lit la ligne sans ses espaces : exit 3 sur
+    # un effet realise. On la lit donc sans ses espaces, une fois, a l'entree.
+    if args.nature is not None:
+        args.nature = args.nature.strip()
+    if args.new_nature is not None:
+        args.new_nature = args.new_nature.strip()
 
     if not os.path.exists(args.dhsd):
         fail(f"Fichier non trouve : {args.dhsd}", code=2)
 
     try:
+        # Un etat prealable que l'ecriture ne corrigerait pas est refuse AVANT tout
+        # effet, y compris en --dry-run : la simulation ne doit pas promettre une
+        # ecriture que le vrai passage refuserait.
+        if args.action in ("add-field", "modify-field", "remove-field"):
+            refuser_etat_prealable(args.dhsd)
         if args.action == "list-fields":
             action_list_fields(args)
         elif args.action == "add-field":
@@ -1087,4 +1770,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

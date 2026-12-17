@@ -30,13 +30,13 @@ Via stdin (recommande pour coller un texte long) :
 
 ```
 echo "En tant que gestionnaire reglement, je veux saisir la famille de reglement sur la fiche client. CA : le zoom est accessible depuis le menu Retail." | \
-  py .claude/skills/parsing-diva-request/scripts/parse_request.py
+  py parsing-diva-request/scripts/parse_request.py
 ```
 
 Via fichier :
 
 ```
-py .claude/skills/parsing-diva-request/scripts/parse_request.py --input demande.txt
+py parsing-diva-request/scripts/parse_request.py --input demande.txt
 ```
 
 Sortie JSON sur stdout, conforme au schema `scripts/templates/request.schema.json`.
@@ -47,10 +47,12 @@ Sortie JSON sur stdout, conforme au schema `scripts/templates/request.schema.jso
 
 | Parametre | Format | Obligatoire | Defaut |
 |-----------|--------|-------------|--------|
-| `--input` | Chemin fichier texte (UTF-8) | Non | stdin |
+| `--input` | Chemin fichier texte (UTF-8, BOM accepte ; UTF-16 avec BOM ; a defaut Windows-1252) | Non | stdin (memes encodages) |
 | `--type` | `auto` / `feature` / `ticket` | Non | `auto` (detection) |
 
 Un seul parametre a la fois : si `--input` est absent, la commande lit `stdin` jusqu'a EOF.
+
+Une entree qui n'est pas le texte d'une demande est refusee (code 2) : vide (`input_empty`), ou seulement des references de carte -- adresses, numeros (`#56`, `DMS-12345`) -- ou son contenu brut en JSON (`input_not_text`). « Erreur 500 » n'est pas une reference : il est parse, et `needs_clarification` est leve. Un texte illisible (octets nuls : UTF-16 sans BOM) est refuse aussi (`input_not_text`, `nature: "encodage"`) : l'enregistrer en UTF-8. Le devkit ne lit aucun outil de suivi : demander au collaborateur le texte de la demande.
 
 ---
 
@@ -66,7 +68,7 @@ Un seul parametre a la fois : si `--input` est absent, la commande lit `stdin` j
   "domaine_pressenti": "RT_|GT_|CC_|...|null",
   "keywords_techniques": ["<PascalCase, fichier.dhsp, fonction>"],
   "keywords_metier": ["<mot substantif 5+ car>"],
-  "ca_detectes": ["<texte CA>"],
+  "ca_detectes": ["<texte CA>", "RG1 : <texte de la regle>"],
   "message_erreur": "<si ticket, citation>",
   "needs_clarification": false
 }
@@ -116,7 +118,7 @@ La detection est informative : elle alimente le checkpoint de perimetre de l'orc
 Le flag `needs_clarification: true` est leve quand :
 
 - Le type est `unknown` (aucun signal feature ni ticket)
-- Type = `feature` mais aucun acteur extrait (pas de `En tant que`)
+- Type = `feature` sans acteur extrait (pas de `En tant que`) ni critere ou regle detecte
 - Type = `ticket` mais aucun message d'erreur ni stack trace identifie
 
 Dans ces cas, l'orchestrateur LLM doit demander au developpeur de clarifier avant de poursuivre. Le parseur n'invente pas -- c'est la responsabilite du LLM.
@@ -129,6 +131,7 @@ Dans ces cas, l'orchestrateur LLM doit demander au developpeur de clarifier avan
 scripts/parse_request.py        # Parseur principal
 scripts/templates/
   request.schema.json           # Schema JSON canonique de la sortie
+tests/test_demandes.py          # py -m unittest discover -s tests -t .
 ```
 
 ---

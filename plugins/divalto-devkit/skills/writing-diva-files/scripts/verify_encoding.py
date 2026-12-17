@@ -4,11 +4,23 @@
 Usage:
     py scripts/verify_encoding.py --path "chemin/fichier.dhsp"
 
-Sortie JSON: {path, valid, encoding, line_endings, issues[]}
+Sortie JSON: {path, valid, encoding, line_endings, line_counts, sha256, issues[], warnings[]}
+`valid` ne porte que sur `issues` ; une extension inconnue ou un suffixe de travail (`.new`,
+`.tmp`, juge sur l'extension qui precede) vont dans `warnings`.
+`line_counts` : {CRLF, LF, CR} comptes octet par octet -- LF nus et CR isoles (hors d'un CRLF) ;
+les messages nomment les lignes fautives, comme celles d'un mojibake ou d'une sequence UTF-8
+d'un caractere hors Latin-1 (apostrophe typographique, « oe »). `encoding` vaut
+`iso-8859-1` des que le fichier n'est pas de l'UTF-8 valide : c'est une exclusion, pas une
+mesure -- un decodage global qui echoue ne dit pas l'encodage (cp1252 decode 251 octets sur
+256) ; ce sont les lignes signalees qui le disent.
+`sha256` est l'empreinte des octets du fichier : relevee au moment de LIRE un fichier, elle
+se donne a `write_file.py --expect-sha256` pour qu'une reecriture complete refuse d'effacer
+un changement fait depuis la lecture.
 Exit codes: 0 = valide, 1 = invalide, 2 = erreur interne
 """
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -19,6 +31,12 @@ BINARY_EXTENSIONS = {'.dhop', '.dhoq'}
 
 # Extensions texte Divalto — doivent etre ISO-8859-1 + CRLF
 DIVA_TEXT_EXTENSIONS = {'.dhsp', '.dhsq', '.dhsj', '.dhpt', '.dhps', '.dhsd', '.dhsf', '.dhsi', '.dhse'}
+
+# Types sans limite de longueur de ligne : la limite est celle de l'editeur XWin sur un
+# source, pas celle d'un fichier projet -- le standard livre une ligne `filtres=` de 282
+# caracteres dans `divalto modules communs.dhpt`, qui fonctionne. Meme portee que la regle
+# S12 du linter. Copie dans write_file.py, convert_file.py et patch_file.py (vendoring).
+TYPES_SANS_LIMITE_LIGNE = {'.dhpt'}
 
 
 def detect_encoding(data):
@@ -56,7 +74,8 @@ def detect_encoding(data):
 def detect_line_endings(data):
     """Detecte le type de fins de ligne.
 
-    Retourne 'CRLF', 'LF', 'mixed', ou 'none'.
+    Retourne 'CRLF', 'LF', 'mixed', ou 'none'. Un CR isole (non suivi de LF, dont le CR en
+    trop d'un `CR CR LF`) n'est pas un CRLF : il rend 'mixed', comme dans les generateurs.
     """
     crlf_count = data.count(b'\r\n')
     # Compter les LF isoles (pas precedes de CR)
@@ -64,15 +83,42 @@ def detect_line_endings(data):
     for i, b in enumerate(data):
         if b == 0x0A and (i == 0 or data[i - 1] != 0x0D):
             lf_count += 1
+    cr_count = data.count(b'\r') - crlf_count
 
-    if crlf_count == 0 and lf_count == 0:
+    if crlf_count == 0 and lf_count == 0 and cr_count == 0:
         return 'none'
-    elif crlf_count > 0 and lf_count == 0:
+    elif crlf_count > 0 and lf_count == 0 and cr_count == 0:
         return 'CRLF'
-    elif crlf_count == 0 and lf_count > 0:
+    elif crlf_count == 0 and lf_count > 0 and cr_count == 0:
         return 'LF'
     else:
         return 'mixed'
+
+
+def line_ending_counts(data):
+    """Les fins de ligne comptees octet par octet, et les lignes fautives.
+
+    Rend ({"CRLF": n, "LF": n, "CR": n}, [lignes en LF nu], [lignes portant un CR isole]). Une
+    ligne finit a son LF ; un CR isole est rapporte sur la ligne qui le porte. Sous Git Bash,
+    `awk` et `sed` retirent le CR a la lecture : ils ne peuvent pas faire ce compte (#989).
+    """
+    crlf = 0
+    lf_lines = []
+    cr_lines = []
+    line = 1
+    size = len(data)
+    for i, b in enumerate(data):
+        if b == 0x0A:
+            if i > 0 and data[i - 1] == 0x0D:
+                crlf += 1
+            else:
+                lf_lines.append(line)
+            line += 1
+        elif b == 0x0D and (i + 1 >= size or data[i + 1] != 0x0A):
+            if not cr_lines or cr_lines[-1] != line:
+                cr_lines.append(line)
+    counts = {"CRLF": crlf, "LF": len(lf_lines), "CR": data.count(b'\r') - crlf}
+    return counts, lf_lines, cr_lines
 
 
 def find_utf8_residue(data):
@@ -101,6 +147,56 @@ def find_utf8_residue(data):
     return n
 
 
+def lignes_residu(data):
+    """Les numeros des lignes qui portent une sequence de `find_utf8_residue` (meme critere) :
+    un compte ne dit pas ou corriger (#852)."""
+    lignes = []
+    ligne, i, L = 1, 0, len(data)
+    while i < L:
+        b = data[i]
+        if b == 0x0A:
+            ligne += 1
+        elif (b in (0xC2, 0xC3) and i + 1 < L and 0x80 <= data[i + 1] <= 0xBF) or \
+                (b == 0xEF and data[i + 1:i + 3] == b'\xbf\xbd'):
+            if not lignes or lignes[-1] != ligne:
+                lignes.append(ligne)
+            i += 2 if b != 0xEF else 3
+            continue
+        i += 1
+    return lignes
+
+
+def sequences_hors_latin1(data):
+    """Les sequences UTF-8 valides d'un caractere HORS de l'ISO-8859-1 (au-dela de U+00FF :
+    apostrophe typographique, « oe », tiret long ; U+FFFD excepte, deja compte par
+    `find_utf8_residue`). Un source Latin-1 ne peut pas les porter et aucun octet ne les remplace :
+    elles se ressaisissent. Rend (nombre, [lignes])."""
+    n, lignes = 0, []
+    ligne, i, L = 1, 0, len(data)
+    while i < L:
+        b = data[i]
+        if b == 0x0A:
+            ligne += 1
+        lon = 2 if 0xC4 <= b <= 0xDF else 3 if 0xE0 <= b <= 0xEF else 4 if 0xF0 <= b <= 0xF4 else 0
+        if lon and data[i:i + lon] != b'\xef\xbf\xbd':
+            try:
+                data[i:i + lon].decode('utf-8')
+                n += 1
+                if not lignes or lignes[-1] != ligne:
+                    lignes.append(ligne)
+                i += lon
+                continue
+            except UnicodeDecodeError:
+                pass
+        i += 1
+    return n, lignes
+
+
+def apercu_lignes(lignes):
+    """Les 5 premiers numeros, puis « ... » s'il y en a d'autres."""
+    return ", ".join(str(n) for n in lignes[:5]) + ("..." if len(lignes) > 5 else "")
+
+
 def verify_file(path):
     """Verifie l'encodage et les fins de ligne d'un fichier Divalto."""
     issues = []
@@ -111,10 +207,23 @@ def verify_file(path):
             "valid": False,
             "encoding": "unknown",
             "line_endings": "unknown",
-            "issues": [f"Fichier non trouve: {path}"]
+            "line_counts": None,
+            "sha256": None,
+            "issues": [f"Fichier non trouve: {path}"],
+            "warnings": []
         }
 
-    ext = os.path.splitext(path)[1].lower()
+    # Un fichier de travail (`x.dhsp.new`, `x.dhsp.tmp`) est juge sur l'extension qui precede.
+    warnings = []
+    racine, ext = os.path.splitext(path)
+    ext = ext.lower()
+    if ext in ('.new', '.tmp'):
+        suffixe, ext = ext, os.path.splitext(racine)[1].lower()
+        warnings.append(f"Suffixe de travail {suffixe} : extension jugee {ext or '(aucune)'}")
+
+    with open(path, 'rb') as f:
+        data = f.read()
+    sha256 = hashlib.sha256(data).hexdigest()
 
     if ext in BINARY_EXTENSIONS:
         return {
@@ -122,11 +231,11 @@ def verify_file(path):
             "valid": True,
             "encoding": "binary",
             "line_endings": "N/A",
-            "issues": []
+            "line_counts": None,
+            "sha256": sha256,
+            "issues": [],
+            "warnings": warnings
         }
-
-    with open(path, 'rb') as f:
-        data = f.read()
 
     if len(data) == 0:
         return {
@@ -134,7 +243,10 @@ def verify_file(path):
             "valid": True,
             "encoding": "empty",
             "line_endings": "none",
-            "issues": []
+            "line_counts": {"CRLF": 0, "LF": 0, "CR": 0},
+            "sha256": sha256,
+            "issues": [],
+            "warnings": warnings
         }
 
     encoding = detect_encoding(data)
@@ -148,16 +260,32 @@ def verify_file(path):
         if residue:
             issues.append(
                 f"{residue} sequence(s) UTF-8 residuelle(s) detectee(s) (mojibake probable : "
-                f"contenu Latin-1 double-encode) -- le fichier semble corrompu"
+                f"contenu Latin-1 double-encode) -- le fichier semble corrompu : ligne(s) "
+                f"{apercu_lignes(lignes_residu(data))} (convert_file.py --apercu montre ce qu'il "
+                f"peut reparer)"
+            )
+        hors, lignes_hors = sequences_hors_latin1(data)
+        if hors:
+            issues.append(
+                f"{hors} sequence(s) UTF-8 d'un caractere hors ISO-8859-1 (apostrophe "
+                f"typographique, oe, tiret long...) : ligne(s) {apercu_lignes(lignes_hors)} -- "
+                f"aucun octet Latin-1 ne les remplace : les ressaisir"
             )
     elif encoding == 'us-ascii':
         pass  # ASCII est un sous-ensemble valide de ISO-8859-1
 
-    # Verifier les fins de ligne
+    # Verifier les fins de ligne -- avec les comptes et les lignes fautives : sous Git Bash,
+    # awk et sed retirent le CR a la lecture et ne peuvent pas les retrouver (#989).
+    counts, lf_lines, cr_lines = line_ending_counts(data)
     if line_endings == 'LF':
-        issues.append("Fins de ligne LF detectees — doit etre CRLF")
+        issues.append(f"Fins de ligne LF detectees ({counts['LF']} ligne(s)) — doit etre CRLF")
     elif line_endings == 'mixed':
-        issues.append("Fins de ligne mixtes (CRLF + LF) — doit etre 100% CRLF")
+        detail = f"{counts['CRLF']} CRLF, {counts['LF']} LF nu(s), {counts['CR']} CR isole(s)"
+        if lf_lines:
+            detail += f" ; LF nu ligne(s) {apercu_lignes(lf_lines)}"
+        if cr_lines:
+            detail += f" ; CR isole ligne(s) {apercu_lignes(cr_lines)}"
+        issues.append(f"Fins de ligne mixtes ({detail}) — doit etre 100% CRLF")
 
     # Verifier BOM UTF-8
     if data[:3] == b'\xef\xbb\xbf':
@@ -172,17 +300,19 @@ def verify_file(path):
     # une ligne logique en plusieurs lignes physiques, chacune devant rester <= 251).
     MAX_LINE = 251
     physical = data.replace(b'\r\n', b'\n').split(b'\n')
-    long_lines = [i + 1 for i, ln in enumerate(physical) if len(ln) > MAX_LINE]
+    long_lines = ([i + 1 for i, ln in enumerate(physical) if len(ln) > MAX_LINE]
+                  if ext not in TYPES_SANS_LIMITE_LIGNE else [])
     if long_lines:
-        preview = ", ".join(str(n) for n in long_lines[:5]) + ("..." if len(long_lines) > 5 else "")
+        preview = apercu_lignes(long_lines)
         issues.append(
             f"{len(long_lines)} ligne(s) physique(s) > {MAX_LINE} caracteres (XWin refuse "
             f"d'ouvrir le source) : ligne(s) {preview}"
         )
 
-    # Avertissement si extension non-Divalto
+    # Extension non-Divalto : un avertissement, pas un defaut -- le verdict ne porte que sur
+    # l'encodage, les fins de ligne et la longueur des lignes.
     if ext and ext not in DIVA_TEXT_EXTENSIONS and ext not in BINARY_EXTENSIONS:
-        issues.append(f"Extension {ext} non reconnue comme fichier Divalto")
+        warnings.append(f"Extension {ext} non reconnue comme fichier Divalto")
 
     valid = len(issues) == 0
 
@@ -191,7 +321,10 @@ def verify_file(path):
         "valid": valid,
         "encoding": encoding,
         "line_endings": line_endings,
-        "issues": issues
+        "line_counts": counts,
+        "sha256": sha256,
+        "issues": issues,
+        "warnings": warnings
     }
 
 

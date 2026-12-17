@@ -48,9 +48,9 @@ Convention de nommage (cf. [overwrite-pattern.md](../../coding-diva-advanced/ref
 
 ## Grammaire delta strict -- les 9 interdits empiriques
 
-Une surcharge `.dhsq` doit contenir **uniquement le delta** par rapport au standard. **Toute redeclaration du standard est interdite** et provoque des erreurs explicites a la compilation.
+Une surcharge `.dhsq` doit contenir **uniquement le delta** par rapport au standard. **Repeter ce que le standard declare deja**, hors des reprises que la documentation autorise (« Principe sous-jacent », sous le tableau), provoque des erreurs explicites a la compilation.
 
-Liste des 9 interdits releves empiriquement (24 erreurs compilateur xwin7 dans un cas de migration, session 2026-05-12) :
+Liste des 9 interdits releves empiriquement (24 erreurs compilateur xwin7 dans un cas de migration) :
 
 | # | Erreur compilateur | Code | Cause typique | Correctif |
 |---|---|---|---|---|
@@ -64,7 +64,7 @@ Liste des 9 interdits releves empiriquement (24 erreurs compilateur xwin7 dans u
 | 8 | "Clause commune pour le Where ne peut etre surchargee" | 79 | `SwitchSql T000.TabTyp(7)` | Retirer la clause `WHERE` commune |
 | 9 | "Critere de tri `<X>` defini plusieurs fois" | 82 | `<ORDERBY>` repete des criteres du standard | Ne lister que les **NOUVEAUX** criteres ORDERBY |
 
-**Principe sous-jacent** : la surcharge **n'a que le droit d'ajouter**. Elle ne peut pas redefinir, repeter ou modifier ce qui existe deja dans le standard. C'est un append-only delta.
+**Principe sous-jacent** : la surcharge ne peut faire que ce que la documentation Divalto autorise expressement (page « Surcharge d'un RecordSql » : « Tout ce qui n'est pas expressément autorisé est interdit »). C'est surtout **ajouter** : des `Public Record`, des champs au `<SELECT>`, des jointures (et le `BIND` de ces tables ajoutees), des criteres de selection et de tri ; et, a un critere existant, des conditions (liees aux siennes par un ET), des criteres de tri mineurs, des dependances. Elle peut aussi **modifier** : remplacer integralement un critere de selection declare public dans le standard (le mot cle `Standard` y reprend la condition d'origine), changer le libelle d'un critere de selection ou de tri, reprendre une jointure existante -- sa table et son alias du standard -- pour lui ajouter des noms, des dependances et des `ColumnNames`, sans changer sa condition. La liste complete et ses conditions sont dans cette page de la documentation.
 
 ---
 
@@ -76,22 +76,22 @@ Surcharge minimale qui ajoute un champ d'un U-container au `<SELECT>` :
 <DictionarySql overwrite="gtrstab.dhoq" ModuleInfo='$Id$'>
 ;*
 ;*    Surcharge du dictionnaire des RECORDSQL du GTFTAB
-;*    Projet ClaudeIntegration -- delta SELECT pour exposer miRajoutFl (UT007)
+;*    Projet <projet> -- delta SELECT pour exposer ZzRajoutFl (zone UT007)
 ;*
 
 <RECORDSQL Name=Devise>
 <SELECT>
-    T007.miRajoutFl
+    T007.ZzRajoutFl
 ```
 
-C'est tout. Le `RECORDSQL Devise` herite **tout** du standard (`FROM`, `WHERE`, `ORDERBY`, `JOIN`, autres colonnes `SELECT`) et n'ajoute que `T007.miRajoutFl` au `SELECT`.
+C'est tout. Le `RECORDSQL Devise` herite **tout** du standard (`FROM`, `WHERE`, `ORDERBY`, `JOIN`, autres colonnes `SELECT`) et n'ajoute que `T007.ZzRajoutFl` au `SELECT`.
 
 **Structure minimale d'une surcharge valide** :
 
 1. Entete `<DictionarySql overwrite="<standard>.dhoq" ModuleInfo='...'>`
 2. Section de commentaire descriptive (`;*` ...)
 3. `<RECORDSQL Name=X>` -- nom du RecordSql cible (defini dans le standard)
-4. Une ou plusieurs sections `<SELECT>`, `<LEFTJOIN>` (simple), `<ORDERBY>` (nouveaux criteres) -- avec uniquement les ajouts
+4. Une ou plusieurs sections `<SELECT>`, `<LEFTJOIN>` (simple), `<ORDERBY>` (nouveaux criteres) -- avec uniquement le delta
 
 ---
 
@@ -133,11 +133,13 @@ Convention de nommage du groupe RecordSQL : `"<prefixe> recordsql"` -- le prefix
 La surcharge `.dhsq` est typiquement un maillon dans une chaine plus large d'ajout d'un champ custom dans un masque. Sequence canonique :
 
 1. **Surcharger le dictionnaire `.dhsd`** -- ajouter le champ dans un U-container reserve, recopier les metadonnees, respecter les offsets cumules (voir `managing-diva-dictionaries` du skill).
-2. **Synchroniser SQL** (`buildall` + `synchroauto`) -- creer la colonne SQL via `synchroauto` ; verifier `C:\divalto\DivaltoLog\DhOdbcConfigSqlScript.sql` ou via le skill `syncing-diva-sql`.
+2. **Synchroniser SQL** (`buildall` + `synchroauto`) -- creer la colonne SQL via `synchroauto` ; verifier avec le skill `syncing-diva-sql` : le delta se lit dans le journal `C:\divalto\DivaltoLog\DhOdbcConfigSql.log` (le script `DhOdbcConfigSqlScript.sql` ne porte ni la base visee ni les erreurs SQL), puis se prouve en base.
 3. **Surcharger le RecordSql `.dhsq`** -- recompiler le RecordSql pour exposer la nouvelle colonne via delta strict (present document).
 4. **Surcharger le masque `.dhsf`** -- ajouter le composant qui reference le champ via `donnee=record,champ,instance` (voir `manipulating-dhsf-screens`).
 
-> Sans l'etape 3, le masque echoue meme si la colonne SQL existe. Le RecordSql est **souvent le maillon manquant** car invisible (`.dhoq` compile dans le standard, pas explicit dans le projet). Quand un compile echoue sur "Donnee inconnue", verifier la chaine complete avant d'incriminer le `.dhsd` ou la synchro.
+> Sans l'etape 3, le masque echoue meme si la colonne SQL existe. Le RecordSql est **souvent le maillon manquant** : le projet ne montre pas quel RecordSql l'ecran consomme. `scripts/locate_rsql.py --table <TABLE>` le dit (consommateurs, surcharges, a partir des sources livrees). Quand un compile echoue sur "Donnee inconnue", verifier la chaine complete avant d'incriminer le `.dhsd` ou la synchro.
+>
+> **La surcharge n'est chargee que si la base la nomme.** La base declare `OverWrittenBy="<x>u.dhoq"` ; ce dictionnaire « peut ne pas exister » (documentation Divalto) -- c'est le cas des 267 du standard X.13. Une surcharge sous un autre nom est refusee a la compilation : `Erreur 56 : Le fichier <base>.dhoq doit avoir <declaree>.dhoq comme surcharge et non pas <autre>.dhoq` (constat d'un essai ; ce n'est pas l'`Erreur 105`, celle des modules) -- le linter le signale avant (`linting-diva-code`, regle R11). Avant d'ecrire dans « la surcharge », `locate_rsql.py` dit si elle existe (« presente » / « absente des racines lues »).
 
 **Indicateur de succes** : a la fin du `buildall`, le rapport mentionne `Sql=N` ou N est le nombre de `.dhsq` compiles. Si N est superieur a 0 et que le `.dhoq` surcharge est present (ex: `gtrstabu.dhoq`, 18408 octets), la surcharge a bien ete traitee.
 
@@ -145,7 +147,7 @@ La surcharge `.dhsq` est typiquement un maillon dans une chaine plus large d'ajo
 
 ## Anti-patterns
 
-1. **Copier l'integralite du RecordSql standard** dans la surcharge -> 20+ erreurs "double definition" garanties. La surcharge est un delta append-only, pas une copie modifiable.
+1. **Copier l'integralite du RecordSql standard** dans la surcharge -> 20+ erreurs "double definition" garanties. La surcharge est un delta, pas une copie modifiable.
 2. **Mettre `Comment="..."` sur le `RECORDSQL` surcharge** -> erreur 62.
 3. **Redeclarer `Public Record '<dict>.dhsd' <alias>`** dans la surcharge -> erreur 15.
 4. **Reproduire `<FROM ...>` complet** (interdit total) ou avec flags `INSERT/UPDATE/DELETE` -> erreur 61 ou 8.

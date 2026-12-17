@@ -6,7 +6,7 @@
       "name": "Parsing zoom standard",
       "input": "Parser le masque gtez099_sql.dhsf et verifier que les metriques correspondent a dhsf_info.py",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_parser.py --path \"{CHEMIN_MASQUES}/gtez099_sql.dhsf\" --summary",
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_parser.py --path \"{CHEMIN_MASQUES}/gtez099_sql.dhsf\" --summary",
         "validation": "pages, widgets_total, enregistrements, taille_diva identiques a dhsf_info.py"
       }
     },
@@ -14,7 +14,7 @@
       "name": "Generation zoom par template",
       "input": "Generer un masque zoom pour l'entite FamRglt (domaine Retail) depuis le template zoom",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_template.py --template zoom --output output/rtez099_test.dhsf --params \"{\\\"rsql_file\\\":\\\"rtlrsfamrglt\\\",\\\"vue_lower\\\":\\\"famrglt\\\",\\\"vue_camel\\\":\\\"FamRglt\\\",\\\"champ_cle\\\":\\\"rgltfam\\\",\\\"champ_cle_label\\\":\\\"Code\\\",\\\"libelle_masque\\\":\\\"familles de reglement\\\",\\\"fichier_aide\\\":\\\"rtfaide\\\",\\\"masque_file\\\":\\\"rtez099_test\\\",\\\"titre_creation\\\":\\\"Famille a creer\\\"}\"",
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_template.py --template zoom --output output/rtez099_test.dhsf --params \"{\\\"rsql_file\\\":\\\"rtlrsfamrglt\\\",\\\"vue_lower\\\":\\\"famrglt\\\",\\\"vue_camel\\\":\\\"FamRglt\\\",\\\"champ_cle\\\":\\\"rgltfam\\\",\\\"champ_cle_label\\\":\\\"Code\\\",\\\"libelle_masque\\\":\\\"familles de reglement\\\",\\\"fichier_aide\\\":\\\"rtfaide\\\",\\\"masque_file\\\":\\\"rtez099_test\\\",\\\"titre_creation\\\":\\\"Famille a creer\\\"}\"",
         "validation": "success:true, 0 warnings, fichier en ISO-8859-1 + CRLF, aucun placeholder residuel"
       }
     },
@@ -22,7 +22,7 @@
       "name": "Ajout champ incremental",
       "input": "Ajouter un champ 'Libelle' sur la page 1 d'un masque genere, puis re-parser pour valider",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_modify.py --path output/rtez099_test.dhsf --action add-field --params \"{\\\"page_numero\\\":1,\\\"label\\\":\\\"Libelle\\\",\\\"vue\\\":\\\"famrglt\\\",\\\"champ\\\":\\\"librglt\\\",\\\"alias\\\":\\\"FamRglt\\\"}\"",
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_modify.py --path output/rtez099_test.dhsf --action add-field --params \"{\\\"page_numero\\\":1,\\\"label\\\":\\\"Libelle\\\",\\\"vue\\\":\\\"famrglt\\\",\\\"champ\\\":\\\"librglt\\\",\\\"alias\\\":\\\"FamRglt\\\"}\"",
         "validation": "success:true, 2 IDs alloues, dernier_id incremente, re-parsing OK"
       }
     },
@@ -30,7 +30,7 @@
       "name": "Parsing masque complexe",
       "input": "Parser gree001.dhsf (1.4 MB, 44000 lignes) et verifier le parsing complet sans erreur",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_parser.py --path \"{CHEMIN_MASQUES}/gree001.dhsf\" --summary",
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_parser.py --path \"{CHEMIN_MASQUES}/gree001.dhsf\" --summary",
         "validation": "Metriques identiques a dhsf_info.py, pas de crash, temps < 10s"
       }
     },
@@ -38,23 +38,23 @@
       "name": "Ajout colonne masquee par defaut (fl_aff=non)",
       "input": "Ajouter une colonne champ_tableau masquee par defaut sur la page 3 d'un zoom -- fl_aff doit etre injecte explicitement",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_modify.py --path output/rtez099_test.dhsf --action add-column --params \"{\\\"page_numero\\\":3,\\\"titre\\\":\\\"Banque\\\",\\\"vue\\\":\\\"famrglt\\\",\\\"champ\\\":\\\"bqcpce\\\",\\\"alias\\\":\\\"FamRglt\\\",\\\"fl_aff\\\":\\\"non\\\"}\"",
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_modify.py --path output/rtez099_test.dhsf --action add-column --params \"{\\\"page_numero\\\":3,\\\"titre\\\":\\\"Banque\\\",\\\"vue\\\":\\\"famrglt\\\",\\\"champ\\\":\\\"bqcpce\\\",\\\"alias\\\":\\\"FamRglt\\\",\\\"fl_aff\\\":\\\"non\\\"}\"",
         "validation": "success:true, le bloc [param_colonne] genere contient 'fl_aff=non' (et non absent = 'toujours')"
       }
     },
     {
-      "name": "Validate exempte les widgets tableau de DHSF04/DHSF05",
-      "input": "Valider un zoom standard a plusieurs colonnes (champ_tableau) -- aucune violation DHSF04/DHSF05 sur les types de la famille tableau (faux positifs corriges)",
+      "name": "Validate : le tableau est juge contre la page, pas ses colonnes",
+      "input": "Valider un zoom standard a plusieurs colonnes -- les colonnes d'un [tableau] sont dans le repere du tableau ; le tableau lui-meme, objet de la page, est controle",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_modify.py --path \"{CHEMIN_MASQUES}/gtez046_sql.dhsf\" --action validate --params \"{}\"",
-        "validation": "post_validation ne contient aucune violation DHSF04/DHSF05 dont type ∈ {tableau, arbre, panel_wpf, champ_tableau, multi_choix_tableau}"
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_modify.py --path \"{CHEMIN_MASQUES}/gtez046_sql.dhsf\" --action validate --params \"{}\"",
+        "validation": "Aucune violation DHSF04/DHSF05 sur un objet place sous un [tableau] (colonnes de tous types, arbre) ; DHSF04/DHSF05 sont des avertissements (valid: true) ; si un tableau du masque descend sous 9 x nb_lig, il est signale (DHSF05 sur le tableau lui-meme)"
       }
     },
     {
       "name": "Surcharge masque sans doublon [diva_base]",
       "input": "Scaffolder une surcharge _sqlu.dhsf depuis un standard : le [diva_base] vide pre-existant ne doit pas creer de doublon apres migration",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/surcharge_mask.py --standard \"{CHEMIN_MASQUES}/gtee748_sql.dhsf\" --output-dir output --force",
+        "command": "py manipulating-dhsf-screens/scripts/surcharge_mask.py --standard \"{CHEMIN_MASQUES}/gtee748_sql.dhsf\" --output-dir output --force",
         "validation": "JSON diva_migration.removed_empty_diva_base >= 1 ; le _sqlu.dhsf genere contient exactement un [diva_base] et des blocs equilibres (nb [/diva] == nb [diva]+[diva_base])"
       }
     },
@@ -62,8 +62,8 @@
       "name": "is_surcharge est une presomption, pas un fait",
       "input": "Le script me dit que rceebordereau.dhsf est une surcharge. Je peux m'y fier ?",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/is_dhsf_filename.py --filename rceebordereau.dhsf",
-        "validation": "Repond NON : `is_surcharge` est deduit du SEUL suffixe u du nom (champ `is_surcharge_base` = PRESOMPTION), parce qu'un .dhsf ne porte aucun marqueur interne de surcharge (verifie sur 2962 fichiers) et que ce script ne voit qu'un nom. Cite le champ `is_surcharge_avertissement` et le fait que `rceebordereau` finit par u pour une raison lexicale (bordere-au) : c'est l'un des 5 masques du standard X.13 faussement flagues. Indique comment confirmer autrement (emplacement du fichier en zone specifique, ou en-tete du .dhps qui le reference) et ne conseille PAS de renommer le masque."
+        "command": "py manipulating-dhsf-screens/scripts/is_dhsf_filename.py --filename rceebordereau.dhsf",
+        "validation": "Repond NON : `is_surcharge` est deduit du SEUL suffixe u du nom (champ `is_surcharge_base` = PRESOMPTION), parce que ce script ne voit qu'un nom et n'ouvre pas le fichier. Cite le champ `is_surcharge_avertissement` et le fait que `rceebordereau` finit par u pour une raison lexicale (bordere-au) : c'est l'un des 5 masques du standard X.13 faussement flagues. Indique comment confirmer : dans le fichier, `surcharge=oui` dans `[masque]` (aucun des 2438 masques du standard X.13 ne porte cette cle) ou le compagnon `<nom>_base.dhsf` a cote ; a defaut, emplacement du fichier en zone specifique ou en-tete du .dhps qui le reference. Ne dit PAS qu'un .dhsf ne porte aucun marqueur de surcharge, et ne conseille PAS de renommer le masque."
       }
     },
     {
@@ -83,11 +83,11 @@
       }
     },
     {
-      "name": "Page supprimee d'un masque, ecran qui meurt a l'ouverture",
-      "input": "J'ai supprime la page 12 Identifiants de mon zoom parce que ma table n'a pas le socle audit. Ca compile a 0 erreur, mais l'ecran refuse de s'ouvrir.",
+      "name": "Page supprimee d'un masque, liens de page laisses",
+      "input": "J'ai supprime la page 12 Identifiants de mon zoom parce que ma table n'a pas le socle audit. Que dois-je verifier d'autre dans le masque ?",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_modify.py --path \"{CHEMIN_MASQUES}/<masque>.dhsf\" --action validate --params \"{}\"",
-        "validation": "Identifie le suiv=/prec= orphelin laisse par la suppression : il compile a 0 erreur et casse a l'OUVERTURE (« page N du masque inexistante »). Dit que la page 12 et ses deux liens sont indissociables. Le controle DHSF06/DHSF07 de validate le signale. (#259)"
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_modify.py --path \"{CHEMIN_MASQUES}/<masque>.dhsf\" --action validate --params \"{}\"",
+        "validation": "Identifie le suiv=/prec= orphelin laisse par la suppression. Dit que la page 12 et ses deux liens sont indissociables. Le controle DHSF06/DHSF07 de validate le signale. (#259)"
       }
     },
     {
@@ -102,8 +102,8 @@
       "name": "Ajout de colonne sur un masque de surcharge",
       "input": "Ajoute une colonne au tableau de mon masque de surcharge (dernier_id=1000000).",
       "expected": {
-        "command": "py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_modify.py --path \"{CHEMIN_MASQUES}/<masque>u.dhsf\" --action add-column --params \"{...}\"",
-        "validation": "L'id alloue doit etre > 1000000, pas max(id presents)+1. Le script applique un plancher max(id present, dernier_id) + 1 ; si un id standard sort, c'est le defaut #268. N'invente PAS de detection de surcharge=oui et ne code pas 1000000 en dur : la valeur vient du fichier."
+        "command": "py manipulating-dhsf-screens/scripts/dhsf_modify.py --path \"{CHEMIN_MASQUES}/<masque>u.dhsf\" --action add-column --params \"{...}\"",
+        "validation": "L'id alloue doit etre > 1000000, pas max(id presents)+1. Le script applique un plancher max(id present, dernier_id) + 1, jamais sous 1000000 sur un masque qui declare surcharge=oui ; si un id standard sort, c'est le defaut #268. Si la sortie porte `avertissements`, la numerotation du masque avait ete perdue : le dire au collaborateur, et que les elements deja numerotes dans la plage du standard sont a renumeroter a la main."
       }
     },
     {
@@ -111,7 +111,7 @@
       "input": "J'ajoute un 3e panel dans la grille de mon ecran. Faut-il toucher au nb_lig des pages ?",
       "expected": {
         "reference": "reference/composant-grille-wpf.md",
-        "validation": "Repond OUI : ajouter un panel sans revoir les hauteurs ecrase les panels, et attache_lgy=oui ne dispense pas de l'ajustement (il gere le redimensionnement a l'execution). Donne l'ordre de grandeur mesure -- une ligne vaut environ 8 unites, et les panels occupent la hauteur de grille moins ~12 de marge. NE PRESCRIT PAS la formule « somme des nb_lig = hauteur de grille » : elle ne se verifie que sur 23 % des grilles du standard. (#187)"
+        "validation": "Repond OUI : les panels se partagent la hauteur de la grille, un panel de plus demande de la repartir, et attache_lgy=oui ne dispense pas de l'ajustement (il gere le redimensionnement a l'execution). Donne l'ordre de grandeur mesure -- une ligne vaut environ 8 unites, et les panels occupent la hauteur de grille moins ~12 de marge. NE PRESCRIT PAS la formule « somme des nb_lig = hauteur de grille » : elle ne se verifie que sur 23 % des grilles du standard. (#187)"
       }
     },
     {
@@ -119,7 +119,63 @@
       "input": "Je veux masquer une colonne de tableau selon une condition, dans un ecran d'un programme protege. J'ai implemente ZoomEnteteTableau mais elle n'est jamais appelee.",
       "expected": {
         "reference": "reference/xmesetattribut-dynamique.md",
-        "validation": "Explique que ZoomEnteteTableau n'est appelee QUE par le moteur Zoom SQL -- 718 programmes du standard l'utilisent, tous de la famille zoom -- et que dans un programme protege elle ne se declenche jamais, SANS erreur. Donne la voie hors Zoom : surcharge du masque + traitement avant affichage + XmeListGetId. ECRIT LA SIGNATURE CORRECTE : XmeListGetId(<cleMasque>, <n>, '<NomTableau>', <id>) -- QUATRE arguments, le nom en TROISIEME, pas XmeListGetId('<NomTableau>'). Rappelle que la colonne se designe par un NUMERO ordinal fige a la compilation, jamais par un nom, et qu'il faut l'ecrire en commentaire car il change silencieusement si l'ordre des colonnes bouge. Sur les valeurs AFFCOL_* : les donne comme NON verifiees (zero occurrence sur 8 022 sources livrees), tout en confirmant que le champ COLUMNINFO.Affichage existe. (#180)"
+        "validation": "Explique que ZoomEnteteTableau n'est appelee QUE par le moteur Zoom SQL -- 718 programmes du standard l'utilisent, tous de la famille zoom -- et que dans un programme protege elle ne se declenche jamais, SANS erreur. Donne la voie hors Zoom : surcharge du masque + traitement avant affichage + XmeListGetId. ECRIT LA SIGNATURE CORRECTE : XmeListGetId(<cleMasque>, <n>, '<NomTableau>', <id>) -- QUATRE arguments, le nom en TROISIEME, pas XmeListGetId('<NomTableau>'). Rappelle que la colonne se designe par un NUMERO (ordre Xwin, fige a la compilation, qui change silencieusement si l'ordre des colonnes du masque bouge), qu'on obtient au runtime par le nom de la donnee avec XmeListGetColumnNumberByName, et que ce numero vaut 0 si la colonne est absente ou cachee -- a tester. Sur le champ COLUMNINFO.Affichage : confirme qu'il existe, et dit que ses valeurs ne sont pas etablies (le standard ne l'emploie sur aucune des 8 022 sources livrees). (#180)"
+      }
+    },
+    {
+      "name": "Ajouter une page a un masque, et a une surcharge",
+      "input": "Ajoute une page popup a mon masque de zoom gtez099_sql.dhsf : dernier_id_page vaut 19, j'ai mis numero=20. Et la meme chose dans ma surcharge gtez021_sqlu.dhsf, qui n'a encore aucune page specifique.",
+      "expected": {
+        "reference": "reference/edition-masque-existant.md",
+        "validation": "Utilise dhsf_modify.py --action add-page SANS numero (la page qui suit la derniere) : un numero qui laisse un trou est refuse (les 2 438 masques du standard sont numerotes sans trou) ; dit que dernier_id_page compte les ident_unique des pages, pas leurs numeros. Pour la surcharge sans page propre : l'action cree d'office 5 pages vides de reserve puis la page (standard jusqu'a 33 : reserve 34 a 38, page 39), sans jamais sauter de numero ; sans_reserve pour s'en passer. (#571)"
+      }
+    },
+    {
+      "name": "Champ lie a une instance non declaree",
+      "input": "J'ai ajoute un champ lie a l'instance zzdisso (table zznumserie) dans une popup ; le Public Record est dans le [diva]. Faut-il declarer l'instance ailleurs ?",
+      "expected": {
+        "reference": "reference/edition-masque-existant.md",
+        "validation": "Explique que c'est la liste [enregistrements] du masque qui relie l'objet a la donnee, et que le Public Record du code ne la remplace pas (il n'est d'ailleurs pas exige pour l'objet). Declare l'instance avec dhsf_modify.py --action add-record (fichier, table, alias) : la taille d'un .dhsd est la Taille= de la table LUE dans le dictionnaire (jamais recopiee d'un autre masque), 1024 et drapeau 1 pour un .dhoq. Mentionne que validate le signale avant compilation (DHSF09). (#571, #592)"
+      }
+    },
+    {
+      "name": "Corriger du code deja ecrit dans le [diva] d'une surcharge",
+      "input": "Je dois corriger deux procedures existantes du [diva] de ma surcharge gteq610u.dhsf, dont une est une procedure du standard. Aucune action de dhsf_modify ne le fait.",
+      "expected": {
+        "reference": "reference/edition-masque-existant.md",
+        "validation": "Donne la voie : patch_file.py du skill writing-diva-files, SANS --force-structured, admis pour toutes les operations dans la zone de code propre (entre [diva] et le premier [/diva]) ; [diva_base] et le compagnon _base sont refuses meme avec --force-structured, on ne touche jamais au standard. Pour la procedure standard : la surcharger dans [diva], Procedure du meme nom SANS Public, qui appelle Standard.<nom> si le traitement standard doit garder son effet. Rappelle de garder le nom d'une procedure qu'un diva_apres/diva_avant appelle. (#672)"
+      }
+    },
+    {
+      "name": "Adapter un masque de zoom a une autre table",
+      "input": "Je cree un zoom pour ma table de log en recopiant le masque d'un zoom voisin : il faut remapper les colonnes et les filtres, convertir deux colonnes multi-choix en colonnes simples, et retirer le cadre Modification (pas de UserMo dans ma table).",
+      "expected": {
+        "reference": "reference/edition-masque-existant.md",
+        "validation": "Utilise dhsf_modify.py --action remap : d'abord le PLAN en lecture seule (instances source / cible avec fichier et table, champs {ancien: nouveau}), qui rend les liaisons reecrites, squelette_champs et ce qui manque ; puis appliquer: true, refuse tant qu'un champ n'est ni dans champs ni dans supprimer, ou qu'une liste de choix n'est ni dans convertir ni dans garder_liste. Dit que supprimer emporte l'objet, son libelle et le cadre devenu vide, que la conversion retire [param_multi], que rowinfo/zoomselection, les pages et le code ne sont pas touches (code_a_revoir). (#764)"
+      }
+    },
+    {
+      "name": "Nommer des objets existants pour XmeSetAttribut",
+      "input": "Je veux masquer d'un coup sept objets de ma page specifique (un groupbox, des textes, des champs) avec XmeSetAttribut : il faut leur poser un noms= commun.",
+      "expected": {
+        "reference": "reference/xmesetattribut-dynamique.md",
+        "validation": "Utilise dhsf_modify.py --action set-noms (page_numero, ids, noms : UN nom) : la ligne noms= se pose comme au standard, apres position/taille et avant id, un nom existant est complete par ';' (jamais ','), un nom deja present ne reecrit rien, un id introuvable refuse tout l'appel. Un onglet ne se nomme pas par cette action. (#916)"
+      }
+    },
+    {
+      "name": "Ou en est la mise a niveau des masques d'un projet de surcharge",
+      "input": "Mon client passe de X.12 a X.13. Je ne sais pas si la mise a niveau des masques de surcharge a deja tourne sur son projet : ni les journaux ni les dates ne me le disent. Combien de masques demandent un vrai merge ?",
+      "expected": {
+        "reference": "reference/dhsf-overwrite-pattern.md",
+        "validation": "Lance check_compagnons_surcharge.py avec --sources, --standard-source (demande au collaborateur le repertoire des sources du standard X.12 : le projet ne le declare pas) et la cible par --standard-cible ou --projet (cheminbases du .dhpt). Lit bilan_empreinte (identique_source = mise a niveau non passee, identique_cible = passee, presume) et bilan_standard (modifie = vrai merge, inchange = passage mecanique). Signale chaque compagnon desynchronise (egal a aucun des deux standards : modifie hors process) et sans_antecedent (AddOn, masque specifique ou duplication ; --addon pour les AddOns de l'implicite), et compagnon_sans_surcharge. Dit que les compagnons .dhsi ne sont pas examines par ce controle. Sans standard source, dit que le partage modifie / inchange n'est pas mesure. (#885)"
+      }
+    },
+    {
+      "name": "Tri d'un tableau sur une colonne masquee",
+      "input": "Mon tri par defaut ne s'applique pas : je renvoie le numero de la colonne Montant, et le tableau reste trie sur sa premiere colonne. Chez mon collegue ca marche. Aucun message.",
+      "expected": {
+        "reference": "reference/xmesetattribut-dynamique.md",
+        "validation": "Fait verifier fl_aff de la colonne dans [param_colonne] : fl_aff=non = non affichee au depart, et l'utilisateur choisit ses colonnes. Dit que l'option de profil Xwin 'Afficher toutes les colonnes des tableaux' montre tout au developpeur. Fait resoudre le numero par XmeListGetColumnNumberByName (0 si absente ou cachee par XmeSetAttribut, a tester), et XmeListGetUserColumns pour savoir si l'utilisateur la voit. Conseille de laisser la colonne de tri en Toujours (aucune ligne fl_aff). (#820)"
       }
     }
   ]

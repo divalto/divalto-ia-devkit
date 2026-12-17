@@ -46,10 +46,24 @@ import re
 import sys
 from pathlib import Path
 
+# La sauvegarde et la relecture vivent dans dhsf_modify.py. L'appel a la sauvegarde avait
+# ete ajoute ici sans cet import : une NameError a chaque lancement reel, avant l'ecriture.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dhsf_modify import (avec_relecture, est_compagnon_base, refus_compagnon_base,  # noqa: E402
+                         relire_ecriture, sauvegarder_avant_ecriture)
+from dhsf_parser import est_masque_impression, refus_masque_impression  # noqa: E402
+
 
 # ---------------------------------------------------------------------------
 # Parsing FK args
 # ---------------------------------------------------------------------------
+
+def _lignes_fins(texte):
+    """Lignes coupees sur LF seulement, fins de ligne gardees (le texte se recompose a
+    l'identique) : str.splitlines(keepends=True) coupe aussi sur 0x85 et quelques octets de
+    controle, et ce qui suit un 0x85 dans un commentaire passait pour une autre ligne (#746)."""
+    return [ligne for ligne in re.split(r"(?<=\n)", texte) if ligne]
+
 
 def parse_fk_args(fk_args):
     """['RacPays:T013:9053'] -> [{champ, target, zoom_num, ...}]."""
@@ -116,7 +130,7 @@ def find_champ_blocks(text):
     Un bloc [champ] se termine a la prochaine ligne dont l'indentation est <= celle
     du [champ] et qui contient un [xxx] (prochain element ou prochaine section).
     """
-    lines = text.splitlines(keepends=True)
+    lines = _lignes_fins(text)
     # Positions cumulees
     positions = [0]
     for l in lines:
@@ -182,7 +196,7 @@ def enrich_champ_block(block_text, fk, proc_id, indent_elt):
     # Indent attribut : indent_elt + 2 spaces (INDENT_3 = indent_elt + "  ")
     indent_sub = indent_elt + " "
     indent_attr = indent_elt + "  "
-    lines = block_text.splitlines(keepends=True)
+    lines = _lignes_fins(block_text)
 
     # Collect existing sub-section boundaries (start_line_idx for each)
     subs = {}  # name -> (start_idx, end_idx) inclusive of the header line
@@ -322,7 +336,7 @@ def main():
         help="FK a ajouter, repetable. Ex --fk Pay:T013:9053",
     )
     ap.add_argument("--no-backup", action="store_true",
-                    help="Ne pas creer de .bak du fichier avant de le reecrire.")
+                    help="Ne pas creer la sauvegarde <fichier>.devkit.bak avant de le reecrire.")
 
     args = ap.parse_args()
 
@@ -330,6 +344,16 @@ def main():
     if not path.exists():
         print(f"Fichier introuvable : {path}", file=sys.stderr)
         sys.exit(1)
+    # Un masque d'impression n'est pas un masque ecran (meme regle que dhsf_modify).
+    if est_masque_impression(path):
+        print(json.dumps({"success": False, "path": str(path), "error": refus_masque_impression(path)},
+                         indent=2, ensure_ascii=False))
+        return 1
+    # La copie du standard que garde une surcharge ne s'ecrit pas (meme regle que dhsf_modify).
+    if est_compagnon_base(path):
+        print(json.dumps({"success": False, "path": str(path), "error": refus_compagnon_base(path)},
+                         indent=2, ensure_ascii=False))
+        return 1
 
     raw = path.read_bytes()
     try:
@@ -337,6 +361,17 @@ def main():
     except Exception as exc:
         print(f"Erreur decodage : {exc}", file=sys.stderr)
         sys.exit(2)
+
+    # Ce que le masque portait AVANT : la post-validation separe ce que la modification
+    # ajoute de ce qui preexistait (meme regle que dhsf_modify.py).
+    avant = None
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from dhsf_parser import parse_dhsf
+        from dhsf_modify import validations
+        avant = validations(parse_dhsf(str(path)))
+    except Exception:  # noqa: BLE001
+        avant = None
 
     fks = parse_fk_args(args.fk)
     src_table_mixed = args.src_table
@@ -386,21 +421,26 @@ def main():
 
     # Normaliser CRLF
     text = text.replace("\r\n", "\n").replace("\n", "\r\n")
-    sauvegarder_avant_ecriture(path, not getattr(args, "no_backup", False))
-    path.write_bytes(text.encode("iso-8859-1"))
+    attendu = text.encode("iso-8859-1")
+    sauvegarde = sauvegarder_avant_ecriture(path, not getattr(args, "no_backup", False))
+    path.write_bytes(attendu)
+    # Relire : le verdict se deduit du fichier relu, pas de l'appel d'ecriture.
+    relecture = relire_ecriture(path, attendu, sauvegarde)
 
-    # Post-modification : valider le layout groupbox / bornes grille (2026-04-23).
+    # Post-modification : les memes controles que dhsf_modify (layout, bornes de grille, chaine
+    # et numerotation des pages, instances declarees) -- une seule liste, `validations`.
     # Import tardif pour ne pas introduire de dep si le parser est indisponible.
     post_validation = None
     try:
         sys.path.insert(0, str(Path(__file__).resolve().parent))
         from dhsf_parser import parse_dhsf
-        from dhsf_modify import validate_groupbox_layout
-        post_validation = validate_groupbox_layout(parse_dhsf(str(path)))
+        from dhsf_modify import validations, comparer_validations
+        post_validation = comparer_validations(avant, validations(parse_dhsf(str(path))))
     except Exception as exc:  # noqa: BLE001
         post_validation = {"valid": None, "error": f"post-validation skipped: {exc}"}
 
-    report = {
+    report = avec_relecture({
+        "success": None,
         "path": str(path),
         "rsql": rsql,
         "src_table": src_table_mixed,
@@ -410,10 +450,16 @@ def main():
         "proc_ids_generes": [f"Champ_{fk['champ']}_{pid}_Ap" for fk, pid in fks_with_ids],
         "warnings": warnings,
         "post_validation": post_validation,
-    }
+    }, relecture)
     print(json.dumps(report, indent=2, ensure_ascii=False))
-    return 0 if not warnings else 0
+    # Les avertissements restent non bloquants ; une relecture en ecart, non.
+    return 0 if report["success"] else 1
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

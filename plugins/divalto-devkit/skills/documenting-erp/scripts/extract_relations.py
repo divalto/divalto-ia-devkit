@@ -4,10 +4,10 @@
 Strategies disponibles :
 - heuristic : scan du nom des champs (DOS -> SOC, ETB -> ETS, CPT -> C3, ...)
 - neo4j    : requete diva-mcp (non implemente MVP, renvoie liste vide)
-- code     : scan du code X.13 pour Zoom/OverWrittenBy (non implemente MVP)
+- code     : scan du code du standard pour Zoom/OverWrittenBy (non implemente MVP)
 
 Pour le MVP : strategie heuristic uniquement, a completer par le collaborateur
-en consultant les f8= et table_associee des masques .dhsf X.13.
+en consultant les f8= et table_associee des masques .dhsf du standard.
 
 Usage :
   py extract_relations.py --entity CLI --sql-schema {CHEMIN_SCHEMA_SQL}/columns/CLI.json \\
@@ -26,7 +26,7 @@ except ImportError:
 
 
 # Heuristiques deterministes : nom de champ -> entite cible probable.
-# A confirmer/corriger manuellement via les f8= des masques .dhsf X.13 et
+# A confirmer/corriger manuellement via les f8= des masques .dhsf du standard et
 # les declarations Record dans les modules .dhsp.
 FIELD_TO_ENTITY_HINT = {
     "DOS": "SOC",
@@ -122,4 +122,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

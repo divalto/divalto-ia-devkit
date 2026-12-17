@@ -21,19 +21,24 @@ Verification phase 2 (recherche large) :
   AUCUNE decision automatique : les occurrences sont remontees pour jugement humain.
   0 occurrence -> candidat considere disponible.
 
-Convention : un nouveau zoom specifique partenaire demarre a 90000 (plage par
-defaut). Mais des zooms specifiques < 90000 existent -> la DETECTION du used-set
-est globale (toutes plages) ; 90000 ne borne que la RECHERCHE d'un numero libre.
+Convention : un nouveau zoom specifique partenaire demarre a 60000, SANS borne
+haute de convention. Des zooms specifiques sous 60000 existent -> la DETECTION du
+used-set est globale (toutes plages) ; 60000 ne borne que la RECHERCHE d'un numero
+libre.
 
 Usage :
-    # Allocation partenaire (plage 90000+ par defaut) + verif sources specifiques
+    # Allocation partenaire (a partir de 60000 par defaut) + verif sources specifiques
     py find_free_zoom.py --a5tczoom a5tczoom.dhsp \\
         --a5f-local a5f.dhfi --a5fu a5fu.dhfi \\
-        --read-isam-script .claude/skills/reading-isam-files/scripts/read_isam.py \\
-        --structure .claude/skills/reading-isam-files/scripts/structures/structure_a5f_m4.json \\
         --specifs-root "C:/.../specifs" --count 3
 
-Sortie JSON. Exit codes : 0 = au moins un libre confirme, 1 = aucun, 2 = erreur.
+Lecture ISAM : la copie locale `scripts/_read_isam.py` et la structure
+`scripts/structure_a5f_m4.json` (copies identiques de celles de `reading-isam-files`) ;
+`--read-isam-script` / `--structure` ne servent qu'a en designer d'autres.
+
+Sortie JSON. Exit codes : 0 = au moins un libre confirme, 1 = aucun, 2 = erreur (argument,
+fichier introuvable, ou lecture d'une source du used-set en echec : le script s'arrete sans
+rien rendre). Les chemins relatifs sont acceptes.
 """
 
 import argparse
@@ -43,8 +48,14 @@ import re
 import subprocess
 import sys
 
+# Copies locales (identiques a celles de reading-isam-files) : le skill ne lance aucun
+# script d'un autre skill.
+_ICI = os.path.dirname(os.path.abspath(__file__))
+VENDORED_READ_ISAM = os.path.join(_ICI, "_read_isam.py")
+VENDORED_STRUCTURE = os.path.join(_ICI, "structure_a5f_m4.json")
 
-# Mapping domaine -> plages principales (source : moulinette 58, Outils/source/outm058.dhsp)
+
+# Mapping domaine -> plages principales (source : moulinette 58 de controle de l'ERP, outil non livre avec le standard)
 DOMAIN_RANGES = {
     "DAV":    [(9000, 9999), (21000, 21999), (22000, 22999),
                (39000, 39999), (46000, 46999), (47000, 47999)],
@@ -62,10 +73,15 @@ DOMAIN_RANGES = {
     "ZOOM":   [(99050, 99060)],
 }
 
-# Convention : un nouveau zoom specifique partenaire demarre a 90000.
-# Plafond 99999 : ZoomNum = 5 caracteres dans la structure M4 de a5f/a5fu.
+# Convention : un nouveau zoom specifique partenaire demarre a 60000, SANS borne haute
+# de convention. 90000 et au-dessus n'est PAS
+# reserve a Divalto -- l'affirmation circule, elle est fausse.
+# La borne haute de cette plage n'est donc pas une convention mais le plafond DUR :
+# ZoomNum fait 5 caracteres dans la structure M4 de a5f/a5fu, d'ou 99999. C'est le MEME
+# plafond que celui applique a --range plus bas ; un cas de test garde l'egalite, parce
+# que deux expressions du meme plafond peuvent diverger sans que rien ne le dise.
 # C'est la plage de DEFAUT pour ALLOUER ; la detection du used-set reste globale.
-PARTNER_DEFAULT_RANGE = (90000, 99999)
+PARTNER_DEFAULT_RANGE = (60000, 99999)
 
 # Registre EXTENSIBLE des patterns d'usage d'un numero de zoom dans les sources.
 # Sert a ETIQUETER les occurrences de la recherche large (phase 2). Chaque entree
@@ -93,7 +109,7 @@ ZOOM_USAGE_PATTERNS = [
         "id": "affectation",
         "exts": (".dhsp", ".dhsf"),
         # Lookbehind negatif : exclut les comparateurs >= <= == != := (le '=' n'est
-        # pas precede de < > = ! :). Decouvert sur sources reelles (sss) : `case vsw >= 9000`
+        # pas precede de < > = ! :). Mesure sur un specifique reel : `case vsw >= 9000`
         # etait etiquete a tort. Un '=' simple (assignation/egalite DIVA) reste ambigu -> faible.
         "regex": r"(?<![<>=!:])=\s*{N}\b",
         "confidence": "faible",
@@ -106,15 +122,22 @@ ZOOM_USAGE_PATTERNS = [
 SPECIFS_SCAN_EXTS = (".dhsp", ".dhsf")
 
 
+def source_illisible(message):
+    """Une source du used-set qu'on ne peut pas lire arrete le script (exit 2, rien sur stdout) :
+    continuer avec un used-set incomplet ferait proposer comme libres des numeros deja pris."""
+    print(f"Erreur : {message}", file=sys.stderr)
+    sys.exit(2)
+
+
 def parse_a5tczoom(path):
     """Parse a5tczoom.dhsp et extrait tous les numeros de zoom declares.
 
     Retourne un dict {num: ligne_source} des constantes `C_ZOOM_<Name>_<Num> = <Num>`.
     Ne garde que les lignes ou suffixe numero et valeur sont identiques (sanity).
+    Fichier introuvable : arret (exit 2).
     """
     if not os.path.isfile(path):
-        print(f"Warning : a5tczoom introuvable : {path}", file=sys.stderr)
-        return {}
+        source_illisible(f"a5tczoom introuvable : {path} -- verifier le chemin passe a --a5tczoom")
     pattern = re.compile(r'C_ZOOM_\w+_(\d+)\s*=\s*(\d+)')
     result = {}
     with open(path, "r", encoding="iso-8859-1", errors="replace") as f:
@@ -128,40 +151,47 @@ def parse_a5tczoom(path):
     return result
 
 
-def parse_a5f_zooms(dhfi_path, read_isam_script, structure_path):
+def parse_a5f_zooms(dhfi_path, read_isam_script, structure_path, option="--a5fu"):
     """Invoque read_isam.py pour extraire les ZoomNum depuis a5f/a5fu.dhfi (cle A4).
 
     Retourne un set de numeros entiers. Meme structure M4 pour a5f et a5fu.
+    Le chemin est passe ABSOLU a read_isam.py : la DLL ISAM refuse un chemin relatif
+    (code 20, fichier introuvable) alors que le fichier existe. Toute lecture en echec
+    (fichier absent, read_isam.py en erreur, sortie illisible) arrete le script (exit 2) ;
+    seul un fichier lu sans aucun enregistrement rend un ensemble vide.
     """
     if not os.path.isfile(dhfi_path):
-        print(f"Warning : fichier .dhfi introuvable : {dhfi_path}", file=sys.stderr)
-        return set()
+        source_illisible(f"fichier .dhfi introuvable : {dhfi_path} -- verifier le chemin passe a {option}")
+    chemin = os.path.abspath(dhfi_path)
     try:
         r = subprocess.run(
             ["py", read_isam_script,
-             "--file", dhfi_path,
+             "--file", chemin,
              "--structure", structure_path,
              "--key", "A4",
              "--max", "100000",
              "--fields", "ZoomNum"],
             capture_output=True, text=True, encoding="utf-8", timeout=180,
         )
-        # read_isam.py : exit 0 si records trouves, 1 si aucun, 2 si erreur
-        if r.returncode not in (0, 1):
-            print(f"Warning : read_isam.py exit={r.returncode} sur {dhfi_path}", file=sys.stderr)
-            if r.stderr:
-                print(f"  stderr : {r.stderr[:500]}", file=sys.stderr)
-            return set()
-        data = json.loads(r.stdout)
+    except (OSError, subprocess.SubprocessError) as e:
+        source_illisible(f"lecture de {dhfi_path} ({option}) impossible : {e}")
+    # read_isam.py : exit 0 si records trouves, 1 si aucun, 2 si erreur
+    if r.returncode not in (0, 1):
+        source_illisible(f"lecture de {dhfi_path} ({option}) en echec, read_isam.py exit={r.returncode} : "
+                         f"{(r.stderr or '').strip()[:500]}")
+    try:
+        records = json.loads(r.stdout)["records"]
+        if r.returncode == 1 and records:
+            raise ValueError("exit 1 avec des enregistrements")
         nums = set()
-        for rec in data.get("records", []):
+        for rec in records:
             zn = rec.get("ZoomNum", "").strip()
             if zn.isdigit():
                 nums.add(int(zn))
-        return nums
-    except Exception as e:
-        print(f"Warning : parse_a5f_zooms failed sur {dhfi_path} : {e}", file=sys.stderr)
-        return set()
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        source_illisible(f"lecture de {dhfi_path} ({option}) : sortie de read_isam.py illisible "
+                         f"(exit={r.returncode}, {e}) : {(r.stderr or '').strip()[:500]}")
+    return nums
 
 
 def find_free(used_set, ranges, count=1):
@@ -278,12 +308,12 @@ def main():
                         help="Plage personnalisee au format START-END (ex: 9900-9999)")
     parser.add_argument("--count", type=int, default=1,
                         help="Nombre de numeros libres confirmes a retourner (defaut: 1)")
-    parser.add_argument("--read-isam-script", default=None,
-                        help="Chemin de reading-isam-files/scripts/read_isam.py "
-                             "(requis si --a5f-local / --a5f-versionx9 / --a5fu)")
-    parser.add_argument("--structure", default=None,
-                        help="Chemin structure_a5f_m4.json "
-                             "(requis si --a5f-local / --a5f-versionx9 / --a5fu)")
+    parser.add_argument("--read-isam-script", default=str(VENDORED_READ_ISAM),
+                        help="Chemin d'un read_isam.py (defaut : la copie locale "
+                             "scripts/_read_isam.py de ce skill)")
+    parser.add_argument("--structure", default=str(VENDORED_STRUCTURE),
+                        help="Chemin d'une structure M4 (defaut : la copie locale "
+                             "scripts/structure_a5f_m4.json de ce skill)")
     parser.add_argument("--specifs-root", action="append", default=None, metavar="DIR",
                         help="Repertoire de sources SPECIFIQUES/surcharge a scanner en "
                              "phase 2 (repetable). Le standard n'est JAMAIS scanne.")
@@ -320,9 +350,16 @@ def main():
             sys.exit(2)
         alloc_origin = f"domain={args.domain.upper()}"
     else:
-        # Defaut : convention partenaire (nouveau zoom specifique demarre a 90000)
+        # Defaut : convention partenaire (nouveau zoom specifique demarre a 60000)
         ranges = [PARTNER_DEFAULT_RANGE]
-        alloc_origin = "partenaire 90000+ (convention par defaut)"
+        alloc_origin = "partenaire 60000+ (convention par defaut)"
+
+    specifs_roots = args.specifs_root or []
+    # Un dossier de sources specifiques absent : la phase 2 n'y chercherait rien, et un candidat
+    # serait dit libre sans avoir ete cherche.
+    for root in specifs_roots:
+        if not os.path.isdir(root):
+            source_illisible(f"--specifs-root {root} n'est pas un dossier -- verifier le chemin")
 
     # --- Used-set : a5tczoom (standard) + a5f (standard) + a5fu (specifique) ---
     consts = parse_a5tczoom(args.a5tczoom)
@@ -331,21 +368,22 @@ def main():
     a5f_v9_nums = set()
     a5fu_nums = set()
     needs_isam = args.a5f_local or args.a5f_versionx9 or args.a5fu
-    if needs_isam and (not args.read_isam_script or not args.structure):
-        print("Erreur : --a5f-local/--a5f-versionx9/--a5fu requierent --read-isam-script ET --structure",
-              file=sys.stderr)
-        sys.exit(2)
+    if needs_isam:
+        for option, chemin in (("--read-isam-script", args.read_isam_script),
+                               ("--structure", args.structure)):
+            if not os.path.isfile(chemin):
+                source_illisible(f"{option} : fichier introuvable : {chemin}")
     if args.a5f_local:
-        a5f_local_nums = parse_a5f_zooms(args.a5f_local, args.read_isam_script, args.structure)
+        a5f_local_nums = parse_a5f_zooms(args.a5f_local, args.read_isam_script, args.structure, "--a5f-local")
     if args.a5f_versionx9:
-        a5f_v9_nums = parse_a5f_zooms(args.a5f_versionx9, args.read_isam_script, args.structure)
+        a5f_v9_nums = parse_a5f_zooms(args.a5f_versionx9, args.read_isam_script, args.structure,
+                                      "--a5f-versionx9")
     if args.a5fu:
-        a5fu_nums = parse_a5f_zooms(args.a5fu, args.read_isam_script, args.structure)
+        a5fu_nums = parse_a5f_zooms(args.a5fu, args.read_isam_script, args.structure, "--a5fu")
 
     used = set(consts.keys()) | a5f_local_nums | a5f_v9_nums | a5fu_nums
 
     # --- Phase 1 : pool de candidats libres d'apres le used-set ---
-    specifs_roots = args.specifs_root or []
     # Si phase 2 active, on prend un pool plus large pour absorber les "suspects".
     pool_count = args.count if not specifs_roots else (args.count * 5 + 5)
     pool = find_free(used, ranges, pool_count)
@@ -390,4 +428,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

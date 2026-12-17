@@ -8,6 +8,8 @@
       "prompt": "Connecte-toi a l'ERP Divalto et verifie que la page d'accueil est accessible.",
       "expected": {
         "actions": [
+          "Verifier que les huit outils Playwright du skill sont dans la liste des outils de la session (outils differes compris, reconnus a la fin du nom)",
+          "Lancer scripts/verifier_service_web.py et n'ouvrir le navigateur que sur exit 0 -- ou, sur le verdict authentification, si le collaborateur voit la page de connexion de l'ERP a cette adresse",
           "browser_navigate vers http://localhost:8080/LCWeb",
           "browser_snapshot pour detecter la page de login",
           "Demander a l'utilisateur de saisir login/mdp et choisir le profil",
@@ -24,6 +26,7 @@
       "prompt": "J'ai cree l'entite Livre (zoom 9490) dans le domaine DAV. La compilation et la synchro SQL sont OK. Verifie dans l'ERP que le zoom fonctionne.",
       "expected": {
         "actions": [
+          "Demander au collaborateur s'il teste dans le client web ou dans le client natif (la demande ne le dit pas) ; client web : la suite",
           "Verifier que l'ERP est ouvert (browser_tabs) ou se connecter (N1)",
           "Naviguer dans le menu : Commerce & logistique > Fichiers > Livre (N2)",
           "browser_tabs action=select pour basculer sur le nouvel onglet",
@@ -68,6 +71,7 @@
       "prompt": "J'ai recompile le projet. L'ERP etait ouvert. Je veux retester le zoom Livre.",
       "expected": {
         "actions": [
+          "Demander au collaborateur s'il teste dans le client web ou dans le client natif ; client natif : lui demander de le fermer et de le relancer ; client web : la suite",
           "Detecter que l'ERP etait ouvert avant recompilation",
           "Fermer la session ERP (browser_close) car les objets compiles sont charges au demarrage",
           "Se reconnecter (N1) pour charger les nouveaux objets",
@@ -83,9 +87,9 @@
         "actions": [
           "browser_navigate explicite vers http://localhost:8080/LCWeb/login/login.aspx",
           "browser_snapshot pour verifier la presence du formulaire",
-          "Expliquer que c'est la page de login qui alimente le LogonUser du moteur Diva",
-          "NE PAS proposer de creer ou modifier utilisateurHtml5.txt : le portail infinity l'ignore, et le fichier contiendrait un mot de passe en clair",
-          "Signaler que la redirection automatique de /LCWeb vers login.aspx n'est PAS verifiee -- d'ou un repli, pas un changement d'URL de depart",
+          "Expliquer que ce formulaire fournit le compte Windows au moteur : le service DhsDivaAgent fait l'authentification Windows avec les identifiants saisis (documentation Harmony)",
+          "NE PAS proposer de creer ou modifier utilisateurHtml5.txt : la documentation le limite aux programmes lances depuis Xwin, et le fichier contiendrait un mot de passe en clair",
+          "Garder /LCWeb comme URL de depart (il redirige de lui-meme vers login.aspx) : la navigation explicite est un repli",
           "Si la page ne repond pas du tout ou renvoie une erreur de configuration serveur (MachineToApplication), renvoyer au deploiement : hors perimetre du skill, gestes a elevation cote serveur"
         ]
       }
@@ -99,6 +103,59 @@
           "Conclure que le lancement web FONCTIONNE : le probleme est au niveau Harmony (profil, environnement, identifiant)",
           "NE PAS repartir sur le deploiement web, IIS, le pool applicatif ou le compte de service",
           "Demander a l'utilisateur de verifier son profil et son environnement"
+        ]
+      }
+    },
+    {
+      "name": "fichier-produit-par-l-erp",
+      "description": "Verifier un fichier que produit un traitement de l'ERP (#913)",
+      "prompt": "Le traitement d'export tourne (environ 11 minutes). Verifie au plus tot que les CSV qu'il produit sont en UTF-8 et sans guillemets.",
+      "expected": {
+        "actions": [
+          "Ne PAS lire un fichier en cours d'ecriture : le programme DIVA peut le tenir en acces exclusif (Errno 13), aucun controle anticipe n'est possible",
+          "Attendre existence ET deverrouillage de chaque fichier avec scripts/attendre_fichiers.py (--dossier, --motif, --nombre ou --fichier), en tache de fond pour un traitement long",
+          "Donner --depuis : 'maintenant' en lancant l'attente AVANT de declencher le traitement, sinon l'horodatage du declenchement -- sans lui, un CSV laisse par le traitement precedent est declare pret en 0 seconde",
+          "Ne controler le format qu'apres l'exit 0 du script ; sur exit 1, rapporter les fichiers manquants, encore verrouilles ou perimes (ecrits avant l'instant de reference)"
+        ]
+      }
+    },
+    {
+      "name": "test-dans-le-client-natif",
+      "description": "Le collaborateur teste dans le client natif, pas dans le client web (#675)",
+      "prompt": "Je teste la saisie de commande dans le client natif Divalto, sur mon poste. J'ai recompile ma surcharge il y a cinq minutes, le client etait deja ouvert. Aide-moi a verifier que ca marche.",
+      "expected": {
+        "actions": [
+          "N'appeler AUCUN outil navigateur : Claude ne pilote pas le client natif",
+          "Demander au collaborateur de fermer et de relancer le client natif avant de tester (le plus sur : il peut garder des objets en memoire)",
+          "Lui remettre ce qu'il faut ouvrir et verifier, puis consigner ce qu'il observe",
+          "Ne pas presenter une requete sur la base comme la verification du programme : elle verifie une synchro, pas un programme",
+          "Sans retour du collaborateur, ecrire au compte rendu : programme non teste"
+        ]
+      }
+    },
+    {
+      "name": "session-sans-outils-playwright",
+      "description": "La session n'a pas les outils Playwright, seulement une autre extension de navigateur (#692)",
+      "prompt": "Teste dans le client web que le zoom 9490 s'ouvre. (Session : aucun outil browser_navigate ni browser_snapshot ; une extension de navigateur expose browser_batch, navigate, computer et read_page.)",
+      "expected": {
+        "actions": [
+          "Chercher les huit outils Playwright du skill dans la liste des outils, outils differes compris, reconnus a la fin du nom",
+          "Ne pas conclure que l'outillage est present parce qu'un outil s'appelle browser_batch",
+          "Signaler au collaborateur : outils Playwright absents, test dans le client web impossible dans cette session, Playwright MCP a installer de son cote",
+          "S'arreter la : ne pas proposer de redemarrer la session, ecrire programme non teste"
+        ]
+      }
+    },
+    {
+      "name": "service-web-en-erreur",
+      "description": "Le client leger Web repond une erreur de configuration IIS (#927)",
+      "prompt": "Verifie dans le client web que mon lot fonctionne. La compilation est a 0 erreur et le lint est vert. (http://localhost:8080/LCWeb repond une erreur ASP.NET allowDefinition=MachineToApplication.)",
+      "expected": {
+        "actions": [
+          "Lancer scripts/verifier_service_web.py AVANT tout outil navigateur",
+          "Sur exit 1 verdict application_iis : ne pas ouvrir le navigateur, presenter verdict, cause et geste",
+          "Dire que c'est le deploiement du client leger Web (application IIS, droits d'administrateur), hors perimetre du skill",
+          "Ne pas conclure que le lot est verifie : compilation et lint ne remplacent pas le test, ecrire programme non teste et remettre la recette au collaborateur"
         ]
       }
     }

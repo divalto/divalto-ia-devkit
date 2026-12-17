@@ -12,6 +12,10 @@
 - 8. Table de reservations (~1003 slots)
 - 9. Codes d'erreur
 - 10. Pieges critiques
+- 11. Ecarts MESURES entre cette doc et la DLL livree
+- 12. La cle DECLAREE n'est pas forcement la cle PHYSIQUE
+- Valider une ecriture sur une copie
+- Chemin UNC : non supporte par la DLL
 
 Revision 2026-04-22 : la semantique du parametre `mode` a ete corrigee --
 c'est un code de reservation (F/P/R) et non un code de direction/positionnement.
@@ -69,7 +73,7 @@ dll.xisam_twritelong.restype = ctypes.c_ushort
 
 # xisam_tpreadlong -- protected read. MEME SIGNATURE que treadlong, mais PAS
 # interchangeable : a cle vide (parcours sequentiel) tpreadlong echoue des le
-# 1er appel la ou treadlong parcourt toute la table (mesure, cf. section 9).
+# 1er appel la ou treadlong parcourt toute la table (mesure, cf. section 11).
 dll.xisam_tpreadlong.argtypes = dll.xisam_treadlong.argtypes
 dll.xisam_tpreadlong.restype = ctypes.c_ushort
 
@@ -186,12 +190,21 @@ Le positionnement est porte par `TDF.KEY` (offset 261, 256 octets) :
 - `TDF.KEY[0]` = lettre d'index (ex: `A`)
 - `TDF.KEY[1..]` = valeur de cle (partielle ou complete)
 
-Toute lecture retourne **le premier enregistrement >= cle demandee** (**Greater-or-Equal
-implicite**). Si la cle exacte n'existe pas, la DLL glisse sur le voisin.
+Le sens depend de la fonction (mesure avec la DLL sur des copies du fichier des multi-choix) :
+
+- `xisam_treadlong` rend **le premier enregistrement >= cle demandee**, puis les suivants ;
+- `xisam_tpreadlong` rend **le dernier enregistrement <= cle demandee**, puis les precedents.
+  C'est la lecture des update et delete : une cle absente glisse sur le voisin d'AVANT, et
+  une cle que portent plusieurs enregistrements tombe sur le dernier d'entre eux.
+
+Apres une lecture, la DLL ecrit dans `TDF.KEY` la cle de l'enregistrement lu : appeler a
+nouveau continue le parcours ; reposer la cle repositionne.
 
 **Consequence pour update/delete** : le positionnement seul **ne suffit pas**. Toujours
 verifier champ par champ apres la lecture que l'enreg positionne correspond exactement
-a la cle cible. Sinon corruption silencieuse.
+a la cle cible. Sinon corruption silencieuse. Et une cle **partagee** (les choix d'un
+multi-choix ont tous le meme `Nc`) ne designe pas la cible : `write_isam.py` la detecte par
+deux lectures en partage et refuse.
 
 ---
 
@@ -226,7 +239,7 @@ de cle apparent (cas observe sur `a5f.dhfi` 7480 records).
 | 0 | -- | Succes |
 | 2 | E_EOF / E_RECABS | Fin de fichier / enregistrement absent |
 | 3 | E_OVF | Fichier plein |
-| 9 | E_EXIST | L'enregistrement existe deja (doublon de cle) -- **PAS un garde-fou d'unicite** : sur un index non unique la DLL accepte le doublon sans emettre ce code (mesure, cf. section 9) |
+| 9 | E_EXIST | L'enregistrement existe deja (doublon de cle) -- **PAS un garde-fou d'unicite** : sur un index non unique la DLL accepte le doublon sans emettre ce code (mesure, cf. section 11) |
 | 12 | -- | Erreur d'acces (tache non initialisee, TDF invalide) |
 | 20 | E_ABSENT | Fichier introuvable |
 | 47 | E_SHARE | Erreur de partage |
@@ -264,9 +277,9 @@ val_bytes = valeur.encode("windows-1252")
 
 Les champs texte sont paddes a droite avec des espaces jusqu'a leur taille declaree dans la structure. Les valeurs plus longues sont tronquees.
 
-### Positionnement GE implicite -- verification obligatoire
+### Positionnement -- verification obligatoire
 
-Le positionnement via `TDF.KEY` retourne toujours le premier enreg `>= cle demandee`.
+Le positionnement via `TDF.KEY` ne garantit pas la cle exacte (section 6).
 Si la cle exacte n'existe pas, on se retrouve sur un voisin, potentiellement meme `Ce`
 different. **JAMAIS** faire un `trewritelong` / `tdeletelong` sans verification
 champ par champ -- sinon corruption silencieuse (un enreg voisin est ecrase ou
@@ -283,10 +296,12 @@ mode_R = (ctypes.c_ubyte * 1)(0x52)
 ret = dll.xisam_tpreadlong(TACHE, tdf, rec, SIZE, mode_R)
 if ret != 0: return "Not found"
 
-# 3. VERIFIER champ par champ que la cle correspond exactement
+# 3. VERIFIER champ par champ que la cle correspond exactement -- sur la forme
+#    canonique (sans espaces des deux cotes), sinon un champ cadre a droite ne
+#    correspond jamais (cf. write_isam.valeur_canonique)
 for field in key_fields:
-    actual   = bytes(rec[field.offset : field.offset+field.size]).rstrip(b" ")
-    expected = donnees[field.nom].encode("windows-1252").rstrip(b" ")
+    actual   = bytes(rec[field.offset : field.offset+field.size]).strip(b" \x00")
+    expected = encoder_champ(donnees[field.nom], field).strip(b" \x00")
     if actual != expected:
         return "Not found (match approximatif refuse)"
 
@@ -313,7 +328,7 @@ un code de reservation uniquement (F/P/R). Dans du code nouveau :
 Apres un crash Python mi-session, le slot `xisam_begin(15)` peut rester dans un etat contradictoire : `begin` retourne -1 (deja alloue), `end` retourne -4 (non alloue). Implementer un fallback sur 2..16 pour etre robuste.
 ---
 
-## 9. Ecarts MESURES entre cette doc et la DLL livree
+## 11. Ecarts MESURES entre cette doc et la DLL livree
 
 Trois affirmations de cette page etaient fausses. Chacune a ete verifiee sur la DLL et
 sur un fichier reel (une **copie**, jamais un fichier de production).
@@ -354,7 +369,7 @@ seul `treadlong` fonctionne** (#291).
 
 ---
 
-## 10. La cle DECLAREE n'est pas forcement la cle PHYSIQUE
+## 12. La cle DECLAREE n'est pas forcement la cle PHYSIQUE
 
 Les blocs `Keys` des structures JSON sont ecrits **a la main**. Une cle fausse ne se voit
 pas a la lecture (les scripts de lecture parcourent sequentiellement) : elle se manifeste
@@ -375,7 +390,7 @@ structures livrees par ce skill illustraient les deux cas -- la cle du menu M2 i
 ### Verifier une cle declaree
 
 ```
-py .claude/skills/writing-isam-files/scripts/validate_structure.py \
+py writing-isam-files/scripts/validate_structure.py \
     --path <structure.json> --probe-key <NomIndex> --file <copie.dhfi>
 ```
 
@@ -390,3 +405,31 @@ enregistrement du meme `Nc`.
 
 > Travailler sur une **copie** du `.dhfi` si le fichier est en production. La sonde ne
 > fait que lire, mais la prudence sur ces fichiers ne coute rien.
+
+## Valider une ecriture sur une copie
+
+`success: true` dit que la DLL a accepte l'ecriture, pas que seuls les octets voulus ont
+bouge (mesure : une mise a jour reussie deplacait 15 octets pour 1 voulu, avant que l'update
+devienne partiel). Methode, la seule fiable :
+
+1. copier la paire `.dhfi` / `.dhfd` dans un dossier de travail ;
+2. y appliquer l'operation ;
+3. comparer les octets avant / apres : nombre d'octets et champs touches -- seuls les
+   champs voulus doivent bouger (la donnee est dans le `.dhfd`) ;
+4. seulement alors, appliquer a la cible.
+
+## Chemin UNC : non supporte par la DLL
+
+`xisam_topenlong` leve `OSError: [WinError -532462766] 0xE0434352` sur un fichier designe
+par un chemin UNC (`\\serveur\partage\...`). C'est une exception Windows brute, que rien
+ne relie au chemin -- et `xisam_end` leve a son tour, masquant l'erreur d'origine. Mesure sur
+une copie designee par `\\localhost\c$\...` ; la meme ouverture par le chemin local passe.
+
+Les scripts refusent donc un chemin UNC **avant d'ouvrir le fichier** -- l'ouverture est
+ce qui leve -- avec la marche a
+suivre :
+
+1. copier le couple `.dhfd` / `.dhfi` en local ;
+2. operer sur la copie ;
+3. verifier le resultat par comparaison d'octets ;
+4. recopier la paire vers la cible reseau.

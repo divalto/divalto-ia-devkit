@@ -1,0 +1,63 @@
+[
+  {
+    "skills": [
+      "converting-diva-lectures"
+    ],
+    "query": "On monte le client de X.5 en X.13. Convertis les Lectab et les seek_ de son specifique (dossier sources du projet) vers les objets metier.",
+    "files": [],
+    "expected_behavior": [
+      "Demande le dossier des sources, un dossier de sortie distinct, la version source (X.5) et fait VALIDER la version cible (X.13) avant tout appel diva-mcp",
+      "Lance scan.py, puis interroger_mcp.py sur la version cible (la cle vient du .mcp.json du plugin) et catalogue.py, phase 2 si annoncee ; ne recopie pas les reponses a la main sauf si le script echoue",
+      "Lance convert.py en --dry-run pour estimer, presente les chiffres, puis la conversion reelle : seuls les fichiers modifies sont ecrits dans le dossier de sortie, les originaux restent intacts",
+      "Lit rapport_conversion.md avec le collaborateur : synthese par regle, ;@OMTODO par fichier, surcharges <E>_Rewrite_Av qui ne seront plus appelees",
+      "Propose de compiler ensuite (compiling-diva-projects) sans modifier lui-meme les lignes marquees ;@OMTODO"
+    ]
+  },
+  {
+    "skills": [
+      "converting-diva-lectures"
+    ],
+    "query": "diva-mcp ne repond pas chez moi. J'ai seulement le pack de sources livre X.13, on peut quand meme convertir les lectures ?",
+    "files": [],
+    "expected_behavior": [
+      "Propose le mode degrade : catalogue.py --from-sources sur le pack de sources livre de la version cible",
+      "Previent AVANT de lancer : les programmes livres seulement compiles (gtpmfic, gtpmfdos, gtpmficsql) manquent, donc tous les Rewrite_ passent en ;@OMTODO et environ 16 % des seek_ sont convertis en Give_ alors que la fonction existe encore en cible",
+      "Suggere de reconfigurer diva-mcp (skill configuring-diva-mcp) si le collaborateur prefere le mode normal"
+    ]
+  },
+  {
+    "skills": [
+      "converting-diva-lectures"
+    ],
+    "query": "Pourquoi la conversion a ecrit `if (Give_T037(T037, cod) = 0 or cod = ' ')` au lieu de `if Give_T037(T037, cod) = 0` ? C'est lourd.",
+    "files": [],
+    "expected_behavior": [
+      "Explique que Lectab renvoyait 0 sur une cle blanche alors que Give_ renvoie 1 : la garde reproduit l'ancien comportement",
+      "Precise que la garde n'est pas ajoutee si la condition protege deja l'appel (que des and avec cod <> ' ', ou que des or avec cod = ' ')",
+      "Indique que la garde peut etre retiree a la main si la cle n'est jamais blanche a cet endroit, et renvoie vers reference/regles.md (R1bis)"
+    ]
+  },
+  {
+    "skills": [
+      "converting-diva-lectures"
+    ],
+    "query": "Le rapport met ;@OMTODO sur `if lectab(11, x, 1110) = 0`. Pourquoi pas Find_T011 ?",
+    "files": [],
+    "expected_behavior": [
+      "Explique que Find_T011 emet toujours le message 1111 (1100 + numero de table) : le message 1110 ne serait plus affiche",
+      "Propose les deux sorties : Give_T011 + message 1110 ecrit a la main, ou Find_T011 si le message standard 1111 convient au client"
+    ]
+  },
+  {
+    "skills": [
+      "converting-diva-lectures"
+    ],
+    "query": "Mes masques de surcharge (*u.dhsf) contiennent aussi des Lectab, ils seront convertis ?",
+    "files": [],
+    "expected_behavior": [
+      "Confirme que les masques .dhsf / .dhsi sont traites mais que seul le bloc [diva] est modifie, jamais [diva_base] (copie figee du standard)",
+      "Precise qu'un masque a structure inattendue (bloc non ferme, plusieurs blocs [diva]) est laisse intact et liste au rapport",
+      "Rappelle que les directives Module ajoutees sont placees dans le bloc [diva]"
+    ]
+  }
+]

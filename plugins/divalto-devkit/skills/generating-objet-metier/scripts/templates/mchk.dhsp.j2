@@ -81,7 +81,7 @@ Record	A5DD.dhsd	A5ChkFieldExt ExtProp
 beginP
 	SwitchString FieldCod
 		case "DOS"					| ExtProp.FieldIsKey = true	| ExtProp.FieldIsMandatory = true 	| ExtProp.FieldRank = 1
-		case "{{ CHAMPCLE }}"				| ExtProp.FieldIsKey = true	| ExtProp.FieldIsMandatory = true	| ExtProp.FieldRank = 2
+{% if CHAMPCLE|upper != 'DOS' %}		case "{{ CHAMPCLE }}"				| ExtProp.FieldIsKey = true	| ExtProp.FieldIsMandatory = true	| ExtProp.FieldRank = 2{% endif %}
 {% if has_libelle %}		case "{{ ChampLibelleMaj }}"														| ExtProp.FieldIsMandatory = true	| ExtProp.FieldRank = 2
 {% endif %}
 
@@ -169,7 +169,8 @@ Record {{ DICT }}.dhsd {{ table_minuscule }}	{{ table_minuscule }}
 1	chres	  S
 1	Dos		>{{ DICT }}.dhsd	Dos
 beginf
-	chres = [ Formater_Res('{{ PREFIXRES }}') Mz.dos  {{ table_minuscule }}.{{ ChampCle }} ]
+{% if CHAMPCLE|upper == 'DOS' %}	dos = {{ table_minuscule }}.dos
+	chres = [ Formater_Res('{{ PREFIXRES }}') Dos ]{% else %}	chres = [ Formater_Res('{{ PREFIXRES }}') Mz.dos  {{ table_minuscule }}.{{ ChampCle }} ]{% endif %}
 	FReturn(chRes)
 endf
 
@@ -179,7 +180,7 @@ Public function char Get_{{ table_minuscule }}_Key (&{{ table_minuscule }})
 Record {{ DICT }}.dhsd {{ table_minuscule }}	{{ table_minuscule }}
 
 beginf
-	FReturn([{{ table_minuscule }}.Dos {{ table_minuscule }}.{{ ChampCle }}])
+	FReturn([{{ table_minuscule }}.Dos{% if CHAMPCLE|upper != 'DOS' %} {{ table_minuscule }}.{{ ChampCle }}{% endif %}])
 endf
 ;*
 Public Function char Get_{{ TABLE_MAJUSCULE }}_FieldNames_Min()
@@ -281,7 +282,7 @@ beginf
 	If SeekAndLoad_{{ TABLE_MAJUSCULE }}({{ NOMVUE_MAJUSCULE }},{{ CHAMPCLE }},allcolumns) = 0
 		FReturn(0)
 	else
-		{{ PREFIX_ }}GererErreurCheck(30002,{{ ChampCle }},context=context)
+		{{ PREFIX_ }}GererErreurCheck({{ MSG_NON_TROUVE }},{{ ChampCle }},context=context)
 		FReturn(1)
 	endif
 endf
@@ -305,7 +306,7 @@ beginf
 	If Select_{{ NOMVUE_MAJUSCULE }}	({{ NOMVUE_MAJUSCULE }}	) = 0
 		FReturn(0)
 	Else
-		{{ PREFIX_ }}GererErreurCheck(30002,{{ ChampCle }},context=context)
+		{{ PREFIX_ }}GererErreurCheck({{ MSG_NON_TROUVE }},{{ ChampCle }},context=context)
 		FReturn(5)
 	EndIf
 Endf
@@ -459,7 +460,7 @@ Public Procedure Initialize_{{ table_minuscule }}_CE(&{{ table_minuscule }})
 ;initialisation des champs CE, note, joint, telcle
 Record {{ DICT }}.dhsd {{ table_minuscule }} {{ table_minuscule }}
 beginp
-	{{ table_minuscule }}.Ce1 = '5'
+	{{ table_minuscule }}.{{ CE_CHAMP }} = {{ CE_VALEUR_DIVA }}
 endp
 
 ;*
@@ -473,7 +474,7 @@ beginf
 	; avec valeurs champs par defaut
 	Init {{ table_minuscule }} 		      = ' '
 	{{ table_minuscule }}.Dos 				= MZ.dos
-	{{ table_minuscule }}.Ce1					= '5'
+	{{ table_minuscule }}.{{ CE_CHAMP }}					= {{ CE_VALEUR_DIVA }}
 
 	freturn (0)
 endf
@@ -758,19 +759,21 @@ beginf
 	if (ret := {{ PREFIX_ }}CheckField(RS_{{ NomVue }}, {{ TABLE_MAJUSCULE }}, "{{ fk.champ }}")) <> 0
 		freturn(ret)
 	endif
-	freturn({{ fk.find_fn }}({{ TABLE_MAJUSCULE }}.{{ fk.champ }}, context=true))
-endf
+{% if fk.find_fn %}	freturn({{ fk.find_fn }}({{ TABLE_MAJUSCULE }}.{{ fk.champ }}{% if fk.get('context', True) %}, context=true{% endif %}))
+{% else %}	;aucune fonction de recherche livree pour {{ fk.target }} : existence non controlee, a ecrire a la main
+	freturn(0)
+{% endif %}endf
 
 ;*
 Public function int Check_{{ TABLE_MAJUSCULE }}_Field_{{ fk.champ }}_Lib(&{{ TABLE_MAJUSCULE }}, &Lib)
-;controle du champ {{ fk.champ }} + libelle retourne ({{ fk.get_lib_fn }})
+;controle du champ {{ fk.champ }} + libelle retourne ({{ fk.get_lib_fn or "aucune fonction de libelle livree : libelle a blanc" }})
 Record {{ DICT }}.dhsd {{ TABLE_MAJUSCULE }}	{{ TABLE_MAJUSCULE }}
 1	Lib		A
 1	ret		3,0
 beginf
 	ret = Check_{{ TABLE_MAJUSCULE }}_Field_{{ fk.champ }}({{ TABLE_MAJUSCULE }})
 	if ret = 0
-		Lib = {{ fk.get_lib_fn }}
+		Lib = {{ fk.get_lib_fn or "' '" }}
 	else
 		Lib = ' '
 	endif

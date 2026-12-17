@@ -189,7 +189,6 @@
    texte="Libelle"
    [param_colonne]
     titre="Libelle"
-    fl_aff=oui
     largeur_col=151
     wstyle="ENTETE_COLONNE"
 ;-- ADAPTER : filtres de selection (IMPORTANT : alias = mavue_sel, PAS mavue)
@@ -354,6 +353,8 @@
    wstyle="CHAMP_SAISI"
   [description]
    donnee=mavue,lib,mavue
+  [param_saisie]
+   obligatoire=oui
   [touches]
    f1=1
    f7=135

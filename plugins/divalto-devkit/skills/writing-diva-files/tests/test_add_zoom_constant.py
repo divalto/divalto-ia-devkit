@@ -7,7 +7,7 @@ caractere hors Latin-1 dans --comment (apostrophe typographique, tiret cadratin)
 a5tczoom.dhsp a 0 octet, sans backup. Ces tests gardent la correction.
 
 Lancer :
-    py .claude/skills/writing-diva-files/tests/test_add_zoom_constant.py
+    py writing-diva-files/tests/test_add_zoom_constant.py
 """
 import json
 import os
@@ -76,7 +76,7 @@ def main():
                                    "--comment", "Zoom entite"])
         check("cas nominal : exit 0", rc == 0, "rc=%s : %s" % (rc, txt[:120]))
         check("cas nominal : success", js is not None and js.get("success") is True)
-        check("cas nominal : backup .bak cree", os.path.isfile(p + ".bak"))
+        check("cas nominal : sauvegarde .devkit.bak creee", os.path.isfile(p + ".devkit.bak"))
         raw = open(p, "rb").read()
         check("cas nominal : CRLF final present", raw.endswith(b"\r\n"))
         check("cas nominal : constante ecrite", b"MONENTITE" in raw.upper())
@@ -105,6 +105,30 @@ def main():
         rc, js, txt = run(SCRIPT, ["--file", os.path.join(tmp, "absent.dhsp"),
                                    "--instance", "E", "--num", "9403", "--comment", "x"])
         check("fichier introuvable : echec propre", rc != 0 and "Traceback" not in txt)
+
+        # --- 7. deuxieme zoom : ajouter a la copie existante, jamais la recopier ---
+        # Mesure de la consigne du SKILL.md : le controle de doublons ne voit que le fichier qu'il
+        # modifie. La copie gardee porte les deux constantes et refuse le numero deja pris ; une
+        # recopie depuis le standard perd la premiere et accepte ce numero une seconde fois.
+        p = cible()
+        run(SCRIPT, ["--file", p, "--instance", "Premiere", "--num", "9400", "--comment", "x"])
+        rc, js, txt = run(SCRIPT, ["--file", p, "--instance", "Seconde", "--num", "9401", "--comment", "x"])
+        raw = open(p, "rb").read().upper()
+        check("copie gardee : les deux constantes sont la", b"PREMIERE" in raw and b"SECONDE" in raw)
+        rc, js, txt = run(SCRIPT, ["--file", p, "--instance", "Autre", "--num", "9400", "--comment", "x"])
+        check("copie gardee : le numero deja pris est refuse",
+              rc != 0 and js is not None and js.get("success") is False
+              and "deja utilise" in str(js.get("error", "")), str(js)[:160])
+        p = cible()                                     # recopie depuis le standard
+        rc, js, txt = run(SCRIPT, ["--file", p, "--instance", "Autre", "--num", "9400", "--comment", "x"])
+        check("recopie : la premiere constante est perdue, le numero passe une seconde fois",
+              rc == 0 and js is not None and js.get("success") is True
+              and b"PREMIERE" not in open(p, "rb").read().upper(), str(js)[:110])
+        skill = " ".join(open(os.path.join(HERE, "..", "SKILL.md"), encoding="utf-8").read().split())
+        flux = skill[skill.find("## Workflow : ajouter une constante de zoom"):]
+        check("SKILL.md : la copie specifique n'est creee que si elle n'existe pas encore",
+              "**Si cette copie existe deja**" in flux and "sans la recopier" in flux
+              and "**Seulement si elle n'existe pas encore**, copier `a5tczoom.dhsp` du standard" in flux)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

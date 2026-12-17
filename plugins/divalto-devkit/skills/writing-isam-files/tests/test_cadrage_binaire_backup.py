@@ -30,7 +30,7 @@ Les trois defauts rejoues :
    sauvegarde, alors que son voisin d'ecriture texte le fait par defaut.
 
 Lancer :
-    py .claude/skills/writing-isam-files/tests/run_all.py
+    py writing-isam-files/tests/run_all.py
 """
 import ctypes
 import hashlib
@@ -216,6 +216,41 @@ def cas12():
     return "ce que read_isam rend, write_isam le reprend"
 
 
+@cas("12b. #879 : hexadecimal malforme -> le SCRIPT refuse, insert ET update, --dry-run compris")
+def cas12b(tmp):
+    """Les cas 9-10 prouvent qu'`encoder_champ` leve ; ils ne disaient rien du script.
+    `build_record` convertissait l'exception en warning : champ laisse a espaces,
+    enregistrement ecrit, success=true. Ce cas passe par write_single / update_single."""
+    import json as _json
+    with open(os.path.join(tmp, "s.json"), "w", encoding="utf-8") as f:
+        _json.dump({"TailleEnreg": TAILLE_ENREG, "Structure": CHAMPS}, f)
+    base = {"Fichier": os.path.join(tmp, "x.dhfi"), "Structure": "s.json",
+            "Key": "A", "KeyFields": KEY_FIELDS}
+    bon = dict(base, Donnees={"Ce": "2", "Reg": "MENU", "Ordre": "1",
+                              "datemc": "01D9EF910F1F5C9D"})
+    mauvais = dict(base, Donnees={"Ce": "2", "Reg": "MENU", "Ordre": "1",
+                                  "datemc": "01D9EF910F1F5C9"})
+    for op in (W.write_single, W.update_single):
+        r = op(None, 15, bon, tmp, True, None, True)
+        assert r["written"], "TEMOIN : une valeur valide doit passer (%s) : %s" % (op.__name__, r)
+        r = op(None, 15, mauvais, tmp, True, None, True)
+        assert not r["written"] and r["error_code"] != 0, (
+            "%s a accepte une valeur binaire malformee : %s" % (op.__name__, r))
+        assert "hexadecimal" in r["message"], r["message"]
+    return "refus de bout en bout, en --dry-run comme en ecriture reelle"
+
+
+@cas("12c. Defaut ancien : un texte non encodable en windows-1252 est REFUSE, pas laisse a espaces")
+def cas12c(tmp):
+    import json as _json
+    with open(os.path.join(tmp, "s.json"), "w", encoding="utf-8") as f:
+        _json.dump({"TailleEnreg": TAILLE_ENREG, "Structure": CHAMPS}, f)
+    entree = {"Fichier": os.path.join(tmp, "x.dhfi"), "Structure": "s.json",
+              "Donnees": {"Ce": "2", "Reg": "MENU\u2192", "Ordre": "1"}}
+    r = W.write_single(None, 15, entree, tmp, True, None, True)
+    assert not r["written"] and "non encodable" in r["message"], r
+
+
 # --------------------------------------------------------------------------
 # #290 -- sauvegarde
 # --------------------------------------------------------------------------
@@ -223,8 +258,8 @@ def cas12():
 def _paire(tmp, nom="gtfdmc"):
     dhfi = os.path.join(tmp, nom + ".dhfi")
     dhfd = os.path.join(tmp, nom + ".dhfd")
-    open(dhfi, "wb").write(b"DONNEES" * 100)
-    open(dhfd, "wb").write(b"INDEX" * 100)
+    open(dhfi, "wb").write(b"INDEX" * 100)
+    open(dhfd, "wb").write(b"DONNEES" * 100)
     return dhfi, dhfd
 
 
@@ -237,11 +272,11 @@ def cas13(tmp):
     dhfi, dhfd = _paire(tmp)
     W._DEJA_SAUVEGARDES.clear()
     crees = W.sauvegarder_isam(dhfi)
-    assert os.path.isfile(dhfi + ".bak"), "sauvegarde du .dhfi manquante"
-    assert os.path.isfile(dhfd + ".bak"), (
+    assert os.path.isfile(dhfi + ".devkit.bak"), "sauvegarde du .dhfi manquante"
+    assert os.path.isfile(dhfd + ".devkit.bak"), (
         "sauvegarde du .dhfd manquante -- un .dhfi seul ne permet PAS de restaurer")
     assert len(crees) == 2, crees
-    return "le RETEX ne demandait que le .dhfi : sa suggestion etait incomplete"
+    return "les deux fichiers de la paire sont sauvegardes, pas le seul .dhfi"
 
 
 @cas("14. #290 : le .bak est fidele a l'original")
@@ -250,7 +285,7 @@ def cas14(tmp):
     W._DEJA_SAUVEGARDES.clear()
     W.sauvegarder_isam(dhfi)
     for p in (dhfi, dhfd):
-        assert _empreinte(p) == _empreinte(p + ".bak"), "copie non fidele : " + p
+        assert _empreinte(p) == _empreinte(p + ".devkit.bak"), "copie non fidele : " + p
 
 
 @cas("15. #290 : UN SEUL .bak par fichier, meme sur un lot de N enregistrements")
@@ -258,27 +293,56 @@ def cas15(tmp):
     dhfi, _dhfd = _paire(tmp)
     W._DEJA_SAUVEGARDES.clear()
     W.sauvegarder_isam(dhfi)
-    avant = _empreinte(dhfi + ".bak")
+    avant = _empreinte(dhfi + ".devkit.bak")
     open(dhfi, "wb").write(b"MODIFIE")          # simule la 1re ecriture
     crees = W.sauvegarder_isam(dhfi)            # 2e enregistrement du meme lot
     assert crees == [], "une 2e sauvegarde a eu lieu : %s" % crees
-    assert _empreinte(dhfi + ".bak") == avant, (
-        "le .bak a ete ecrase par un etat DEJA modifie -- le filet ne sert plus a rien")
+    assert _empreinte(dhfi + ".devkit.bak") == avant, (
+        "la sauvegarde a ete ecrasee par un etat DEJA modifie -- le filet ne sert plus a rien")
     return "sinon le 2e enregistrement detruirait la seule copie saine"
 
 
 @cas("16. #290 : .dhfd absent -> pas de plantage, on sauvegarde ce qui existe")
 def cas16(tmp):
     dhfi = os.path.join(tmp, "seul.dhfi")
-    open(dhfi, "wb").write(b"DONNEES")
+    open(dhfi, "wb").write(b"INDEX")
     W._DEJA_SAUVEGARDES.clear()
     crees = W.sauvegarder_isam(dhfi)
-    assert crees == [dhfi + ".bak"], crees
-    assert not os.path.isfile(os.path.join(tmp, "seul.dhfd.bak"))
+    assert crees == [dhfi + ".devkit.bak"], crees
+    assert not os.path.isfile(os.path.join(tmp, "seul.dhfd.devkit.bak"))
+
+
+@cas("16b. Regle commune : sauvegarde <fichier>.devkit.bak, la copie .bak du collaborateur intacte")
+def cas16b(tmp):
+    dhfi, dhfd = _paire(tmp)
+    for p in (dhfi, dhfd):
+        open(p + ".bak", "wb").write(b"copie du collaborateur")
+    W._DEJA_SAUVEGARDES.clear()
+    W.sauvegarder_isam(dhfi)
+    W._DEJA_SAUVEGARDES.clear()
+    W.sauvegarder_isam(dhfi)                    # une seconde execution : glissante
+    for p in (dhfi, dhfd):
+        assert open(p + ".bak", "rb").read() == b"copie du collaborateur", p
+        assert _empreinte(p) == _empreinte(p + ".devkit.bak"), p
+        if os.name == "nt":
+            attributs = ctypes.windll.kernel32.GetFileAttributesW(p + ".devkit.bak")
+            assert attributs != -1 and attributs & 0x02, "sauvegarde non cachee : %s" % p
+    return "le script ecrasait la copie <fichier>.bak faite a la main"
+
+
+@cas("17. Retrait (#290) : la page des champs binaires garde la mesure du standard sur `datemc`, sans le "
+     "symptome vecu, non reproduit")
+def cas17():
+    chemin = os.path.abspath(os.path.join(HERE, "..", "reference", "champs-binaires.md"))
+    page = " ".join(open(chemin, encoding="utf-8").read().split())
+    for attendu in ("**463 enregistrements**", "**172 sur 880, soit 20 %**", "n'est pas etabli (#290)"):
+        assert attendu in page, "la mesure ou sa conclusion a disparu : %s" % attendu
+    for retire in ("symptome vecu", "5 entrees inserees", "1 affichee"):
+        assert retire not in page, "vecu non reproduit encore ecrit : %s" % retire
+    return "mesure gardee, symptome retire"
 
 
 # --------------------------------------------------------------------------
-
 def main():
     if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")

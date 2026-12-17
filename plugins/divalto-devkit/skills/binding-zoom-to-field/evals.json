@@ -3,17 +3,18 @@
   "description": "Scenarios de binding FK par zoom standard sur une entite existante (post-creation).",
   "scenarios": [
     {
-      "id": "cas-retex-r003-racechien-pays",
-      "description": "Cas du RETEX : binding simple d'un champ RacPays vers la table T013 (Pays) via le zoom 9053, sur l'entite RacEChien existante.",
+      "id": "cas-racechien-pays",
+      "description": "Cas type : binding simple d'un champ RacPays vers la table T013 (Pays) via le zoom 9053, sur l'entite RacEChien existante.",
       "input": {
         "src_table": "RACECHIEN",
         "dhsp_path": "gttmchkracechien.dhsp",
         "dhsf_path": "gtezracechien_sql.dhsf",
-        "fk": "RacPays:T013:9053"
+        "fk": "RacPays:T013:9053",
+        "search_dir": "<sources du standard du client>"
       },
       "expected": {
         "dhsp_mutations": [
-          "Module \"Gttmchkt013.dhop\" ajoute apres le dernier Module",
+          "Module \"gttmchkt013.dhop\" (le module qui definit Find_T013 dans les sources lues) ajoute apres le dernier Module",
           "Check_RACECHIEN_Field_RacPays() presente en fin de fichier",
           "Check_RACECHIEN_Field_RacPays_Lib() presente en fin de fichier"
         ],
@@ -32,10 +33,11 @@
         "src_table": "RACECHIEN",
         "dhsp_path": "gttmchkracechien.dhsp",
         "dhsf_path": "gtezracechien_sql.dhsf",
-        "fk": ["RacPays:T013:9053", "RacDev:T007:9047", "RacDepo:T017:9057"]
+        "fk": ["RacPays:T013:9053", "RacDev:T007:9047", "RacDepo:T017:9057"],
+        "search_dir": "<sources du standard du client>"
       },
       "expected": {
-        "dhsp_modules_added": ["Gttmchkt013.dhop", "Gttmchkt007.dhop", "Gttmchkt017.dhop"],
+        "dhsp_modules_added": ["gttmchkt013.dhop", "gttmchkt007.dhop", "gttmchkt017.dhop"],
         "dhsp_procs_added_count": 6,
         "dhsf_champs_enriched": 3,
         "dhsf_callbacks_added": 3,
@@ -51,6 +53,7 @@
         "dhsp_path": "gttmchkracechien.dhsp",
         "dhsf_path": "gtezracechien_sql.dhsf",
         "fk": "RacPays:T013:9053",
+        "search_dir": "<sources du standard du client>",
         "run": "twice"
       },
       "expected": {

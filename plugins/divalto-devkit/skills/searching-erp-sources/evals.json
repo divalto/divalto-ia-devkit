@@ -1,13 +1,13 @@
 {
   "skill": "searching-erp-sources",
-  "description": "Scenarios de validation du workflow de verification X.13.",
+  "description": "Scenarios de validation du workflow de verification dans le code du workspace.",
   "scenarios": [
     {
       "id": "verify-program-confirmed",
       "description": "Un program candidat Neo4j doit etre retrouve dans X.13 (Retail/rttzfamrglt_sql.dhsp).",
       "candidates": {
         "neo4j_status": "ok",
-        "disclaimers": ["Snapshot X.12 du standard ERP -- ne reflete pas X.13"],
+        "disclaimers": ["Graphe diva-mcp du standard X.13 (advisory)"],
         "programs": [{"name": "rttzfamrglt_sql", "domain": "Retail", "score": 2,
                       "source": "diva-mcp-x12", "status": "X.12"}],
         "functions": [],
@@ -69,9 +69,22 @@
         "new_findings_count_min": 1,
         "new_findings_pattern": "FamRglt"
       }
+    },
+    {
+      "id": "module-livre-sans-source",
+      "description": "Module standard livre compile seul : la signature se lit dans l'objet .dhop, pas dans le graphe.",
+      "prompt": "Je migre des appels vers le module standard A5PMSAAS. Il n'y a pas de a5pmsaas.dhsp dans les sources livrees et le graphe ne me rend rien. Quels sont les parametres exacts de Saas_DownloadFile ?",
+      "expected": {
+        "patterns": [
+          "Lancer searching-erp-sources/scripts/extract_dhop_protos.py sur a5pmsaas.dhop, l'objet de la version installee, avec --function Saas_DownloadFile",
+          "La signature est exacte, lue dans le bloc que le compilateur a ecrit dans l'objet, non deduite",
+          "Seuls les parametres y figurent, et les constantes y sont deja remplacees par leur valeur",
+          "Ne pas conclure de la reponse vide, ou de l'erreur, du graphe que la fonction n'existe pas"
+        ]
+      }
     }
   ],
   "execution": {
-    "command": "py .claude/skills/searching-erp-sources/scripts/verify_x13.py --candidates c.json --request r.json --erp-root \"{CHEMIN_ERP_STANDARD}\""
+    "command": "py searching-erp-sources/scripts/verify_x13.py --candidates c.json --request r.json --erp-root \"{CHEMIN_ERP_STANDARD}\""
   }
 }

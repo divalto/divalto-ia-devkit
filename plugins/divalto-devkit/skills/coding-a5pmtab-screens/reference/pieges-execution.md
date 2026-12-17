@@ -1,19 +1,13 @@
 # A5PMTAB -- les pieges qui compilent
 
-> **Ce qui fait le cout de ces defauts** : aucun ne produit d'erreur de compilation, et
-> aucun ne produit de message a l'execution. On observe seulement **un ecran qui se comporte
-> mal** -- une ligne qu'on ne peut plus selectionner, un tableau fige, un programme qui ne
-> repond plus. Le diagnostic par tatonnement coute des heures : un RETEX rapporte une
-> vingtaine d'iterations de compilation, un autre une douzaine de corrections sans rapport
-> avec la cause.
+> **Pourquoi le compilateur ne les voit pas** : votre code n'appelle jamais une callback.
+> A5PMTAB la resout lui-meme, a l'execution, par son nom (rien dans `Creer_Parametre` ni dans
+> `AP_*_Tableaux` ne lui passe un nom de callback) : rien, a la compilation, ne confronte la
+> declaration d'une callback a l'appel qu'en fait le moteur.
 >
-> **La regle generale** : quand un tableau A5PMTAB se comporte mal **sans message**,
-> soupconner d'abord la **declaration d'une callback**, jamais les options d'affichage.
->
-> **Et le fait le plus couteux de tous** : la valeur de retour d'une callback. `0` signifie
-> « je gere cet evenement moi-meme, **ne fais rien** » -- navigation et sortie comprises.
-> `1` signifie « laisse A5PMTAB faire son traitement normal ». **`1` est le repli.** Voir le
-> piege 4.
+> **La regle generale** : quand un tableau A5PMTAB se comporte mal, verifier d'abord la
+> **declaration des callbacks** -- leur forme, leur mode de passage, leur niveau -- contre le
+> prototype, les extraits et le standard.
 
 ## 1. `Fperso` change la forme des callbacks appelees
 
@@ -25,33 +19,18 @@ tableau -- `Fperso = <vrai>` avec `Nom = '<X>'` fait appeler `DefProcInterro_<X>
 recoit pas `Id`**. Si la forme declaree n'est pas celle appelee, le compte de parametres ne
 correspond plus.
 
-**Le message, si vous avez la chance de l'avoir** :
-
-> *« Nombre de parametres errone lors de l'appel de DEFPROCINTERRO_APRES : la fonction attend
-> 0 parametre(s) et l'appelant a place 1 parametre(s) sur la pile »*
-
 **Le point qui manque a tout le monde** : **le suffixe ne s'invente pas, il se declare dans
 `Nom=`.** Ecrire `DefProcInterro_MonTableau_Apres` sans avoir passe `Nom='MonTableau'` ne
 produit rien -- A5PMTAB cherchera la forme non suffixee.
 
-### Deux correctifs valides quand on ajoute un tableau
+### Quand on ajoute un tableau : la convention suffixee
 
-| Voie | Comment |
-|---|---|
-| **Convention suffixee** *(recommandee)* | donner au second tableau son `Fperso` et son `Nom='<X>'`, puis ecrire une serie `DefProcInterro_<X>_*` **dediee**. Un ecran du standard fait exactement ca -- tableau principal sans `Perso`, tableau imbrique avec |
-| **Hooks partages + drapeau d'etat** | garder `&Id` correct **partout** et introduire un drapeau au niveau module (mis a `TRUE` juste **avant** l'appel imbrique `AP_*_Tableaux`, remis a `FALSE` juste **apres**), pour que le hook partage sache quel tableau rafraichir **sans dependre uniquement** de la valeur d'`Id` recue |
+Donner au second tableau son `Fperso` et son `Nom='<X>'`, puis ecrire une serie
+`DefProcInterro_<X>_*` **dediee**. Un ecran du standard fait exactement ca -- tableau principal
+sans `Perso`, tableau imbrique avec.
 
-> **AVERTISSEMENT -- le choix doit etre applique UNIFORMEMENT.** A tous les hooks du tableau
-> secondaire, pas seulement a celui qui a casse en premier. Le cas vecu est exactement
-> celui-la : `_Charger` avait ete distingue des le depart, **`_Apres` non** -- faute d'avoir
-> remarque que le meme risque portait sur tous les hooks. C'est `_Apres` qui a leve l'erreur.
-
-> **Ne PAS supprimer `&Id`** du hook partage pour « regler » le compte de parametres. C'est
-> la premiere piste tentee par le partenaire, et elle est **fausse** : la signature officielle
-> l'exige.
-
-> **Ce n'est PAS le nombre de tableaux qui commande.** La premiere version de cette page le
-> disait ; c'etait juste dans l'effet et faux dans la cause. Le nombre ne fait que correler.
+> **Ce n'est PAS le nombre de tableaux qui commande.** Le croire est juste dans l'effet
+> et faux dans la cause. Le nombre ne fait que correler.
 
 Detail et catalogue : [callbacks-catalogue.md](callbacks-catalogue.md).
 
@@ -83,10 +62,6 @@ parametres -- pas pour leur **mode de passage**.
 
 **Le piege** : ecrire `1A Sortie B = false` au lieu de `1 Sortie B = false`.
 
-**Le symptome mesure par un partenaire** : compilation a **0 erreur**, puis perte totale de
-la possibilite de selectionner une ligne dans le tableau. Aucun message, aucun retour
-utilisateur.
-
 **Ce que `1A` signifie vraiment.** Ce n'est **pas** « un type adresse ou pointeur » -- c'est
 le **niveau 1 avec forçage d'alignement**. Le manuel de reference l'ecrit :
 
@@ -109,43 +84,9 @@ voit donc `1A` a cote de `1` dans un fichier livre, sans indication de ce qui le
 **La regle** : sur un parametre de callback, **reproduire exactement le niveau du prototype**.
 Ne jamais ajouter `A` « pour faire comme la ligne du dessus ».
 
-> **Mecanisme non demontre.** Que la casse vienne **precisement** du decalage d'implantation
-> induit par l'alignement est notre **deduction** -- coherente avec la doc et avec le
-> symptome, mais nous ne l'avons pas prouvee. Ce qui est etabli : `A` est un modificateur
-> d'alignement, et le mettre la ou le prototype ne le met pas casse a l'execution.
+## 4. Le retour d'une callback, et la sortie du tableau
 
-## 4. La valeur de retour d'une callback : **`0` = « je gere », `1` = « laisse faire »**
-
-> **C'est le fait le plus couteux a ignorer de tout A5PMTAB.** Il ne provoque aucune erreur,
-> et il gele l'ecran entier.
-
-**La regle**, pour toute callback `DefProc*` a retour `Int` :
-
-| Retour | Ce que ca veut dire pour A5PMTAB |
-|---|---|
-| **`0`** | « **je gere cet evenement moi-meme** -- NE PAS faire le traitement par defaut », navigation et sortie standard **comprises** |
-| **`1`** | « je ne gere pas cet evenement -- **laisse A5PMTAB faire son traitement normal** » |
-
-**Donc `1` est le repli normal en fin de fonction.** On ne met `0` que dans **la ou les
-branches** ou l'on veut reellement se substituer au moteur.
-
-```diva
-Function int DefProcInterro_<Nom>_ArretSpecifique(&Sortie)
-    1 Sortie  B = False
-beginf
-    Switch <l evenement>
-    Case <mon cas a moi>
-        <mon traitement>
-        Freturn 0                    ; je m'en occupe : A5PMTAB ne fait rien de plus
-    EndSwitch
-
-    Freturn 1                        ; REPLI : tout le reste, c'est A5PMTAB qui le gere
-endf
-```
-
-### Pourquoi le squelette livre induit en erreur
-
-Le prototype ecrit :
+Le prototype d'une callback `DefProc*` a retour `Int` rend `0` :
 
 ```diva
     1 Retour  L = 0
@@ -154,18 +95,9 @@ beginf
 endf
 ```
 
-**Il retourne `0` -- et c'est normal : c'est un STUB, pas un defaut fonctionnel.** Corps vide
-plus « je gere moi-meme » equivaut a « ne rien faire du tout » : d'ou le tableau fige. Le
-`Retour` du prototype est une **variable que vous etes cense positionner**, pas une valeur a
-conserver telle quelle.
-
-Et le commentaire de l'extrait de code est **tronque dans le fichier livre** --
-`; 0 => A5PMTAB testera le parametre sortie,` s'arrete sur une virgule. C'est ce qui a fait
-lire ce `0` comme une valeur neutre.
-
-**Le cout reel, rapporte** : un tableau qui s'affiche avec les bonnes donnees mais
-entierement fige -- ligne non changeable, Valider et Echap inertes, croix de fermeture morte,
-aucune erreur. Plus d'une heure et une douzaine de corrections sans rapport avec la cause.
+et le commentaire de l'extrait de code s'arrete sur une virgule :
+`; 0 => A5PMTAB testera le parametre sortie,`. Le sens general d'un retour `0` ou `1` n'est
+ecrit ni dans le prototype ni dans les extraits : ne pas le deduire de ce squelette.
 
 ### Sortir du tableau : deux voies
 
@@ -177,57 +109,12 @@ aucune erreur. Plus d'une heure et une douzaine de corrections sans rapport avec
 `AP_Finir_tableau` a un pendant, **`AP_Annule_Finir_Tableau`**. Les deux vivent dans le
 module protege `a5pmtab` : appelables, corps non lisible.
 
-> **Correction du 2026-08-28.** La premiere version de cette page declarait ce point
-> « **non resolu** », au motif que le RETEX et le prototype se contredisaient. Ils ne se
-> contredisent pas : le prototype est un stub. **La semantique etait ecrite dans le RETEX
-> lui-meme**, dans sa section « Suggestion », que nous n'avions pas lue avec assez
-> d'attention. Le partenaire demandait d'ailleurs explicitement d'en faire un point de tete
-> de chapitre.
-
-## 5. L'aller-retour saisie <-> tableau : le motif `bFirstInput` / `XmeNext`
-
-**Ce que rapporte un RETEX** : un motif trouve dans **deux sources partenaires deployees en
-production** orchestre l'alternance « saisie de la page selection -> tableau -> retour
-saisie » avec un drapeau `bFirstInput`, mis a `false` au premier `XmeInput` et **jamais
-reinitialise**. Toute reprise ulterieure passe par
-`XmeNext(Harmony.Retour, Harmony.Cplretour)`, en supposant que ces variables systeme decrivent
-encore une session de saisie valide. Resultat : **le premier aller-retour marche, le second
-part en boucle infinie** -- programme non repondant, arret force.
+## 5. L'aller-retour saisie <-> tableau : pas de `XmeNext`
 
 **Ce que nous avons mesure** : sur les **56 routines** du standard qui appellent
-`AP_Interroger_Tableaux` ou `AP_Saisir_Tableaux`, **ZERO** n'utilise `XmeNext`.
-
-**Conclusion** : ce motif **n'a aucune base dans le standard**. Qu'il figure dans du code de
-production ne le rend pas correct -- il rend seulement son echec plus tardif.
-
-**La cause exacte** : le drapeau est mis a `false` au premier `XmeInput` et **jamais
-reinitialise**. Toute reprise ulterieure passe donc par `XmeNext`, en supposant que
-`Harmony.Retour` / `Harmony.Cplretour` decrivent encore une session de saisie valide -- alors
-qu'elles ont ete ecrasees entre-temps.
-
-### Le correctif
-
-**Reinitialiser le drapeau a `TRUE` a CHAQUE sortie du tableau** -- et non a la seule
-initialisation du programme. L'endroit : dans `ArretSpecifique`, **au meme endroit** ou l'on
-positionne le parametre de sortie a `True` (ou ou l'on appelle `AP_Finir_tableau`).
-
-```diva
-Function int DefProcInterro_<Nom>_ArretSpecifique(&Sortie)
-    1 Sortie  B = False
-beginf
-    Switch <l evenement de sortie>
-    Case <retour a la saisie>
-        Sortie       = TRUE          ; on quitte le tableau
-        bFirstInput  = TRUE          ; <-- LE CORRECTIF : la prochaine reprise de
-        Freturn 0                    ;     saisie fera un XmeInput FRAIS
-    EndSwitch
-
-    Freturn 1
-endf
-```
-
-Ainsi **chaque** retour vers la page de saisie declenche un `XmeInput` neuf -- positionne sur
-`Harmony.Sourisseq` -- et jamais un `XmeNext` sur un contexte perime.
+`AP_Interroger_Tableaux` ou `AP_Saisir_Tableaux`, **ZERO** n'utilise `XmeNext`. Un motif qui
+reprend la saisie de la page selection apres le tableau par
+`XmeNext(Harmony.Retour, Harmony.Cplretour)` n'a donc **aucune base dans le standard**.
 
 **Ce que fait le standard** quand le flux est a sens unique (selection -> tableau, sans
 retour) : une boucle de saisie simple, sans drapeau et sans `XmeNext`.
@@ -240,28 +127,18 @@ EndLoop
 XmeRet
 ```
 
-> **La lecon que le partenaire tire lui-meme, et qui depasse ce cas** : ne jamais supposer
-> qu'un motif trouve dans du code client **en production** couvre tous les cas d'usage, y
-> compris les plus evidents -- ici, **plusieurs allers-retours successifs**. Faire tester le
-> cycle **repete**, pas un aller-retour unique, avant de considerer un motif comme valide.
-
-> **Correction du 2026-08-28.** La premiere version de cette page declarait ne pas pouvoir
-> montrer la forme correcte d'un aller-retour, faute d'exemple dans le standard. **Le
-> correctif etait dans le RETEX**, section « Contournement ». La mesure (0 des 56 routines
-> n'utilise `XmeNext`) restait juste, mais nous en avions tire une conclusion trop large.
-
 ## Recapitulatif
 
-| # | Piege | Se voit a la compilation ? | Symptome |
-|---|---|---|---|
-| 1 | `Fperso` / forme des callbacks | non -- message runtime, parfois | erreur d'appel, tableau inerte |
-| 2 | `Id` sans `&` (forme du prototype) | **non** | comportement casse, sans message |
-| 3 | `1A` sur un parametre | **non** | selection de ligne perdue |
-| 4 | **valeur de retour d'une callback** (`0` = je gere, `1` = laisse faire) | **non** | tableau entierement fige |
-| 5 | `bFirstInput` non reinitialise a chaque sortie | **non** | boucle infinie au 2e aller-retour |
+| # | Piege | La regle |
+|---|---|---|
+| 1 | `Fperso` / forme des callbacks | la forme declaree est celle que commande `Fperso` ; le suffixe est la valeur de `Nom=` |
+| 2 | `Id` sans `&` (forme du prototype) | `&Id`, comme les extraits et les ecrans du standard |
+| 3 | `1A` sur un parametre | le niveau du prototype, sans `A` ajoute |
+| 4 | le retour d'une callback | son sens n'est pas ecrit dans les fichiers livres : ne pas le deduire du prototype |
+| 5 | reprendre la saisie par `XmeNext` | le standard ne le fait jamais (0 des 56 routines) |
 
 ## Voir aussi
 
 - [callbacks-catalogue.md](callbacks-catalogue.md) -- les signatures, et la regle du suffixe
 - [invocation.md](invocation.md) -- `Creer_Parametre`, `AP_Interroger_Tableaux`, les options
-- [keywords-verifies.json](keywords-verifies.json) -- le releve date, et les 3 points non resolus
+- [keywords-verifies.json](keywords-verifies.json) -- le releve date, et les points non resolus

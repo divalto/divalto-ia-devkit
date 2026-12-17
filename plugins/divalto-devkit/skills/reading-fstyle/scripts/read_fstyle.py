@@ -255,7 +255,7 @@ def _decode_type1(raw):
         d["couleur_texte_brut"] = zone
 
     # Le reste de l'enregistrement n'est PAS interprete : le dire plutot que de laisser
-    # croire a un decodage complet (c'est la demande du retour terrain a l'origine).
+    # croire a un decodage complet.
     d.setdefault("attributs_non_decodes", [])
     d["attributs_non_decodes"] = d["attributs_non_decodes"] + [
         "semantique_composante_4", "drapeaux_apres_famille"]
@@ -572,4 +572,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

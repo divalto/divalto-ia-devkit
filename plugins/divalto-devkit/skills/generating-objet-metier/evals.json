@@ -11,11 +11,12 @@
       "query": "Genere le fichier Module Check pour l'entite FamRglt du domaine Retail, table RtlFamRglt, champ cle RgltFam, description 'Famille de reglement'",
       "files": [],
       "expected_behavior": [
-        "Fichier genere en ISO-8859-1 + CRLF",
+        "Le code enregistrement de la table (`--dhsd` qui le lit dans la ligne CE=, ou `--ce`) et le numero du message « non trouve » (`--msg-non-trouve`) ne se devinent pas : les demander au collaborateur -- le generateur refuse sans eux",
+        "Fichier genere en ISO-8859-1 + CRLF, et relu : rapport `conforme: true`, `ecarts: []` (le champ `encoding` est MESURE -- `us-ascii` pour une description sans accent, sous-ensemble valide de l ISO-8859-1)",
         "Contient Init_Module avec RT_Get_CheckObject_Data(RS_FAMRGLTRTL)",
         "Contient OverWrittenBy rtumchkrtlfamrglt.dhop",
         "Contient Shared Record 'RTLFDD.dhsd' rtlfamrglt rtlfamrglt_INIT",
-        "Contient les 22 fonctions obligatoires (ChkData, FieldProperties, FieldNames, Record, Lib, Key, Reservation, Check_Key, Check, FieldCod, New, PostFetch, Duplication, Pre/PostInsert, Pre/PostUpdate, Pre/PostDelete, Authorize Insert/Update/Delete)",
+        "Contient les 21 fonctions obligatoires de MCHK06 (ChkData, FieldProperties, FieldNames_Min/All, Record, Key, Reservation, Check_Key, FieldCod, New, PostFetch, Duplication, Pre/PostInsert, Pre/PostUpdate, Pre/PostDelete, Authorize Insert/Update/Delete)",
         "Contient les fonctions de reservation (Lock, Shift, Share, UnLock)",
         "Validation : 0 erreurs, 0 warnings"
       ]
@@ -29,7 +30,8 @@
       "query": "Genere le fichier Module Check pour l'entite ArtFam du domaine DAV, table GtfArtFam, champ cle ArtFam, description 'Famille article'",
       "files": [],
       "expected_behavior": [
-        "Fichier genere en ISO-8859-1 + CRLF",
+        "Le code enregistrement de la table (`--dhsd` qui le lit dans la ligne CE=, ou `--ce`) et le numero du message « non trouve » (`--msg-non-trouve`) ne se devinent pas : les demander au collaborateur -- le generateur refuse sans eux",
+        "Fichier genere en ISO-8859-1 + CRLF, et relu : rapport `conforme: true`, `ecarts: []` (le champ `encoding` est MESURE -- `us-ascii` pour une description sans accent, sous-ensemble valide de l ISO-8859-1)",
         "Contient Init_Module avec GT_Get_CheckObject_Data",
         "Contient OverWrittenBy gtumchkgtfartfam.dhop",
         "Contient DefaultDictionary=GTFDD.dhsd",
@@ -47,12 +49,27 @@
       "query": "Genere le fichier Module Check pour l'entite Cli du domaine DAV, table CLI, champ cle CliCod, description 'Client'. La table a un nom court",
       "files": [],
       "expected_behavior": [
+        "Le code enregistrement de la table (`--dhsd` qui le lit dans la ligne CE=, ou `--ce`) et le numero du message « non trouve » (`--msg-non-trouve`) ne se devinent pas : les demander au collaborateur -- le generateur refuse sans eux",
         "NomVue = CliGtf (pas de collision avec CLI)",
         "Contient Declaration_CliGtf RS_CliGtf",
         "Contient ChkData_CLI (TABLE_MAJUSCULE = CLI)",
         "Contient Check_CLI_Key, Check_CLI (fonctions de donnees en MAJUSCULES)",
         "Contient Initialize_cli_New (fonctions init en minuscules)",
         "Validation : 0 erreurs"
+      ]
+    },
+    {
+      "id": "case-4",
+      "skills": [
+        "generating-objet-metier"
+      ],
+      "query": "Valide le Module Check extmchkex_fiche.dhsp (entite specifique EX_Fiche, dictionnaire exfdd.dhsd). J'ai un doute sur les parametres de Seek et SeekAndLoad.",
+      "files": [],
+      "expected_behavior": [
+        "Lance validate_mchk.py avec --dhsd <dictionnaire>, --table EX_Fiche et --index <index de la cle primaire>, pour confronter la signature a la cle (MCHK08) ; si l'index de la cle n'est pas connu, le demande au collaborateur : il ne se devine pas",
+        "Signale en MCHK09 (warning) un parametre declare et jamais utilise dans le corps -- une mention en commentaire, dans une chaine ou comme champ d'un record n'est pas un usage",
+        "Signale en MCHK08 (warning) un champ du dictionnaire passe en parametre des fonctions d'acces par cle sans appartenir a la cle primaire, en nommant les fonctions",
+        "Sans --index, MCHK08 n'est pas verifie : le dit (non_verifie, qui liste les index de la table) plutot que de conclure"
       ]
     }
   ]

@@ -22,12 +22,12 @@
     {
       "name": "surcharge-zoom",
       "description": "Surcharge d'un module zoom standard",
-      "prompt": "Je veux surcharger le zoom standard gtpz099.dhsp pour ajouter un controle supplementaire sur le code article dans ZoomArret. Comment faire ?",
+      "prompt": "Je veux surcharger le zoom standard gttz099_sql.dhsp pour ajouter un controle supplementaire sur le code motif dans ZoomArret. Comment faire ?",
       "expected": {
         "patterns": [
-          "Convention nommage : gtpz099u.dhsp (suffixe U)",
-          "OverWrite 'gtpz099.dhop' dans le fichier de surcharge",
-          "OverWrittenBy 'gtpz099U.dhop' dans le fichier standard",
+          "Nom lu dans OverWrittenBy du standard, pas deduit : gttz099_sql.dhsp declare OverWrittenBy \"GTUZ099_sql.dhop\" (substitution t->u)",
+          "OverWrite 'GTTZ099_sql.dhop' dans le fichier de surcharge",
+          "OverWrittenBy declare dans le fichier standard -- c'est lui qui impose le nom",
           "Standard.ZoomArret() pour appeler l'original",
           "Switch Harmony.Key pour intercepter les evenements"
         ]
@@ -55,7 +55,7 @@
       "expected": {
         "patterns": [
           "Les constantes d'un .dhsp standard ne sont PAS heritees dans une surcharge OverWrite",
-          "C'est le contexte de compilation du sous-projet (.dhps) qui determine l'accessible, pas les includes du parent",
+          "Une surcharge ne recoit pas les Include du module qu'elle surcharge : la constante vient d'un Include de son propre source, pas des [includes] du .dhps",
           "Solution 1 : re-Include explicitement le .dhsp fournissant la constante",
           "Solution 2 : redeclarer localement et minimalement (Const C_PICOD_BL = 3)"
         ]
@@ -94,7 +94,7 @@
       "expected": {
         "patterns": [
           "Utiliser today() pour la date du jour, PAS MZ.DateJour (qui n'existe pas)",
-          "Constante booleenne : NON = 1, OUI = 2 -- ne PAS ecrire NON = 0 (0 et l'espace veulent dire « non renseigne », pas « non »)",
+          "Constante booleenne (convention Oui / Non, le cas general) : NON = 1, OUI = 2 -- ne PAS ecrire NON = 0 (0 et l'espace veulent dire « non renseigne », pas « non »)",
           "Ne pas utiliser ; comme fin d'instruction (c'est un commentaire), ni | comme OU",
           "Prefere les constantes nommees Oui / Non aux litteraux 1 / 2"
         ]
@@ -109,8 +109,9 @@
           "Round EXISTE, mais comme INSTRUCTION de mode sans parametre, pas comme fonction",
           "Ne pas repondre que Round n'existe pas : c'est faux",
           "La fonction Round(x) rendant une valeur arrondie, elle, n'existe pas",
-          "Arrondir se fait par l'indicateur porte par l'affectation : [ A ] arrondi, [ T ] tronque, [ S ] superieur",
-          "Ces indicateurs sont prioritaires sur le mode global Round / Truncate"
+          "Arrondir se fait par l'indicateur porte par l'affectation, ecrit APRES l'expression : A arrondi, T tronque, S superieur",
+          "Ces indicateurs sont prioritaires sur le mode global Round / Truncate",
+          "L'arrondi se fait aux decimales de la variable qui recoit : 9,75 dans une variable 10,1 donne 9,8"
         ]
       }
     },
@@ -276,7 +277,7 @@
         "patterns": [
           "Distingue DEUX causes et deux correctifs, ne repond pas une seule chose",
           "Mode_Lecture_Impression est definie dans gttmpce (pas gtpmpce) : ajouter Module \"gttmpce.dhop\" -- Module n'est pas transitif, et ici gtpmpce ne declare meme pas gttmpce",
-          "G3XZ ne s'obtient JAMAIS par une declaration Module : le declarer localement, Public Record 'GTFDD.dhsd' XZ G3XZ",
+          "G3XZ : le declarer localement, Public Record 'GTFDD.dhsd' XZ G3XZ -- chaque programme declare l'enregistrement qu'il utilise (convention du manuel, 1 306 declarations locales au standard)",
           "Cite gttt545 comme le programme du standard qui declare les deux modules"
         ]
       }

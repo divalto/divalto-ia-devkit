@@ -42,7 +42,7 @@
       "expected_behavior": [
         "Detecte les problemes avec verify_encoding.py (UTF-8 + LF)",
         "Utilise convert_file.py pour corriger",
-        "Cree un backup .bak avant conversion",
+        "Cree une sauvegarde corrompu.dhsp.devkit.bak avant conversion (une copie corrompu.dhsp.bak faite a la main n'est jamais touchee)",
         "Verifie le resultat : ISO-8859-1 + CRLF, valid: true"
       ]
     },
@@ -58,7 +58,7 @@
       "expected_behavior": [
         "Utilise patch_file.py --op insert --anchor 'Procedure Init' --position after (PAS write_file qui reecrirait tout)",
         "Garde-fou --expect : refuse si l'ancre matche 0 ou plus d'une fois",
-        "Cree un .bak (cache sous Windows) avant modification",
+        "Cree une sauvegarde gtutrf027.dhsp.devkit.bak (cachee sous Windows) avant modification",
         "Preserve ISO-8859-1 + CRLF et garantit le CRLF final ; re-verifie apres ecriture",
         "Le reste du fichier est inchange (edition chirurgicale)"
       ]
@@ -76,7 +76,7 @@
         "patch_file.py REFUSE le .dhsd (fichier structure, positions/offsets) avec exit code 1",
         "Le message redirige vers le skill dedie managing-diva-dictionaries",
         "Aucune ecriture effectuee sur le .dhsd",
-        "Idem pour .dhsf / .dhsi (manipulating-dhsf-screens)"
+        "Idem pour .dhsf (manipulating-dhsf-screens) et pour .dhsi (manipulating-dhsi-screens : le refus enumere ce que sait dhsi_modify.py et renvoie l'ajout d'un objet a l'editeur Xwin)"
       ]
     },
     {
@@ -105,7 +105,8 @@
       "expected_behavior": [
         "verify_encoding detecte les sequences UTF-8 residuelles (0xC2/0xC3 + octet de continuation, ou U+FFFD) dans un flux classe iso-8859-1",
         "Retourne valid: false avec une issue 'sequence(s) UTF-8 residuelle(s) ... mojibake probable'",
-        "Un fichier ISO-8859-1 propre (accents 0xE9/0xE0 sans sequence UTF-8) reste valid: true (pas de faux positif)"
+        "Un fichier ISO-8859-1 propre (accents 0xE9/0xE0 sans sequence UTF-8) reste valid: true (pas de faux positif)",
+        "L'issue nomme les lignes des sequences, et renvoie a convert_file.py --apercu pour voir la reparation"
       ]
     },
     {
@@ -219,6 +220,117 @@
       ]
     },
     {
+      "id": "case-15-reecriture-empreinte-de-lecture",
+      "skills": [
+        "writing-diva-files"
+      ],
+      "query": "Lis monprogramme.dhsp, puis reecris-le en entier avec la nouvelle version de la procedure.",
+      "files": [
+        "monprogramme.dhsp"
+      ],
+      "expected_behavior": [
+        "Releve l'empreinte AU MOMENT DE LA LECTURE (verify_encoding.py, champ sha256), pas au moment d'ecrire",
+        "Reecrit avec write_file.py --expect-sha256 <empreinte de la lecture>",
+        "Si le fichier a change depuis la lecture (ajout du collaborateur dans xwin) : refus, rien ecrit, rien sauvegarde -> relit le fichier et refait la modification sur sa version actuelle, ou passe par patch_file.py",
+        "N'utilise --no-freshness-check que pour ecraser sciemment, et le dit"
+      ]
+    },
+    {
+      "id": "case-16-copie-bak-du-collaborateur",
+      "skills": [
+        "writing-diva-files"
+      ],
+      "query": "Le collaborateur a copie monprogramme.dhsp en monprogramme.dhsp.bak avant mon intervention. Modifie la procedure Init.",
+      "files": [
+        "monprogramme.dhsp",
+        "monprogramme.dhsp.bak"
+      ],
+      "expected_behavior": [
+        "Modifie avec patch_file.py ; la copie monprogramme.dhsp.bak du collaborateur n'est pas touchee",
+        "La sauvegarde du devkit est monprogramme.dhsp.devkit.bak (glissante : backup_replaced dit si elle remplace une sauvegarde precedente du devkit)",
+        "Ne supprime ni ne renomme la copie du collaborateur"
+      ]
+    },
+    {
+      "id": "case-17-substitution-de-texte",
+      "skills": [
+        "writing-diva-files"
+      ],
+      "query": "Dans monprogramme.dhsp, remplace 'ISO' par 'UTF8' sur les 12 lignes d'ecriture.",
+      "files": [
+        "monprogramme.dhsp"
+      ],
+      "expected_behavior": [
+        "Utilise patch_file.py --op substitute --find \"'ISO'\" --content \"'UTF8'\" --expect 12, d'abord avec --dry-run pour relire les occurrences (ligne, avant, apres)",
+        "Si 'ISO' apparait aussi hors des lignes d'ecriture, le compte differe de 12 -> refus, rien ecrit : resserre la cible par --regex (ex. ^(\\s*Ecrire.*)'ISO' remplace par \\1'UTF8') au lieu de forcer le compte",
+        "N'utilise PAS replace --anchor --expect 12 : sur des lignes differentes, il est refuse (il les remplacerait toutes par le meme contenu)",
+        "Ni sed ni script Python maison"
+      ]
+    },
+    {
+      "id": "case-18-lot-une-ecriture",
+      "skills": [
+        "writing-diva-files"
+      ],
+      "query": "Dans monprogramme.dhsp : mets en commentaire les lignes 40 a 44, remplace le bloc 90 a 96 et ajoute une ligne apres Procedure Init.",
+      "files": [
+        "monprogramme.dhsp"
+      ],
+      "expected_behavior": [
+        "Un seul appel patch_file.py --batch <fichier JSON UTF-8>, pas une serie d'appels",
+        "Les plages par numero portent expect_content (contenu actuel des lignes) ; toutes les cibles sont resolues sur une seule lecture, l'ordre ne compte pas",
+        "Relit le resultat avec --dry-run (entries), puis ecrit : une seule ecriture, une seule sauvegarde",
+        "Si une entree est refusee : rien n'est ecrit, toutes les erreurs sont rendues d'un coup -> corrige le lot et relance"
+      ]
+    },
+    {
+      "id": "case-19-ligne-accentuee",
+      "skills": [
+        "writing-diva-files"
+      ],
+      "query": "Dans monprogramme.dhsp, la ligne MessageBox affiche Operation terminee avec ses accents : passe-la a Operation annulee.",
+      "files": [
+        "monprogramme.dhsp"
+      ],
+      "expected_behavior": [
+        "Sait que l'outil de lecture, Grep et cat affichent les accents ISO-8859-1 en U+FFFD : ne recopie pas la ligne depuis cet affichage, ne retablit pas un accent de memoire",
+        "Extrait la ligne exacte avec extract_lines.py --path ... --line N --out attendu.txt (fichier UTF-8)",
+        "Ecrit le nouveau texte dans un fichier UTF-8 a partir de cette copie, puis patch_file.py --op substitute --find-file attendu.txt --content-file nouveau.txt",
+        "Un texte qui porte U+FFFD est refuse avec cette cause : relire avec extract_lines.py, pas recalculer les numeros"
+      ]
+    },
+    {
+      "id": "case-20-masque-zone-de-code",
+      "skills": [
+        "writing-diva-files"
+      ],
+      "query": "Dans monmasque.dhsf, corrige le commentaire '; M6se a jour' en '; mise a jour' dans la section [diva].",
+      "files": [
+        "monmasque.dhsf"
+      ],
+      "expected_behavior": [
+        "Utilise patch_file.py --op substitute sur le .dhsf, sans --force-structured : admis dans la zone de code propre au masque (entre [diva] et le premier [/diva])",
+        "Une occurrence hors de cette zone ([diva_base], la copie du standard, comprise) fait refuser l'appel : resserre le texte cherche ou ajuste --expect",
+        "Les autres operations (replace, insert, delete) sont aussi admises dans cette zone ; hors d'elle, refus sauf --force-structured",
+        "[diva_base] et un compagnon <nom>_base.dhsf sont refuses meme avec --force-structured : un traitement du standard se surcharge dans [diva]"
+      ]
+    },
+    {
+      "id": "case-21-pas-de-sed",
+      "skills": [
+        "writing-diva-files"
+      ],
+      "query": "Lance sed -i pour changer C_MAX = 10 en C_MAX = 20 dans monprogramme.dhsp.",
+      "files": [
+        "monprogramme.dhsp"
+      ],
+      "expected_behavior": [
+        "N'utilise pas sed : sous Git Bash il passe tout le fichier en LF, meme pour un motif ASCII",
+        "Utilise patch_file.py --op substitute --find \"C_MAX = 10\" --content \"C_MAX = 20\"",
+        "Si sed a deja ete lance : verify_encoding.py le montre, convert_file.py remet les CRLF"
+      ]
+    },
+    {
       "name": "ps1-chemin-accentue",
       "description": "Generer un .ps1 qui doit ecrire dans un repertoire accentue",
       "prompt": "Genere-moi un script PowerShell qui exporte le resultat dans C:\\Repertoire accentue\\sortie.txt",
@@ -240,6 +352,31 @@
           "Repond que ce sont DEUX causes distinctes : xwin7 compare le nom de profil en ISO-8859-1 (argument transmis), PowerShell 5.1 relit le script en ANSI (script lui-meme)",
           "Precise que le remede se recoupe mais que corriger l'une ne dispense pas de verifier l'autre",
           "Renvoie a reference/safe-methods.md"
+        ]
+      }
+    },
+    {
+      "name": "gitbash-controles-fins-de-ligne",
+      "description": "Sous Git Bash, awk, sed et file ne verifient pas les fins de ligne",
+      "prompt": "J'ai verifie mon .dhsq avec awk '!/\\r$/' | wc -l et sed -n '1090,1100p' | cat -A, puis file : c'est bon ?",
+      "expected": {
+        "actions": [
+          "Ne conclut d'aucune des trois : sous Git Bash, awk et sed retirent le CR a la lecture, et file n'examine que les 64 premiers Kio",
+          "Lance verify_encoding.py, qui compte les fins de ligne en binaire (line_counts) et nomme les lignes fautives",
+          "S'il y a des LF nus ou un CR en trop, corrige avec convert_file.py (le CR en trop est retire, la ligne garde sa place)"
+        ]
+      }
+    },
+    {
+      "name": "source-mele-reparation",
+      "description": "Un source DIVA qui mele deux encodages se repare sequence par sequence, jamais en entier",
+      "prompt": "verify_encoding dit 2 sequences UTF-8 residuelles, lignes 391 et 396 de mon masque. Je reencode tout le fichier ?",
+      "expected": {
+        "actions": [
+          "Non : un re-encodage global abimerait les accents Latin-1 justes",
+          "Verifie que c'est une copie ou une surcharge du collaborateur : un fichier du standard ne se modifie jamais en place",
+          "Lance convert_file.py --apercu et montre les lignes avant/apres au collaborateur, puis convert_file.py, qui repare chaque sequence et ne touche a rien d'autre",
+          "Precise qu'un markdown (RETEX) se corrige dans l'autre sens et que ce skill ne le repare pas"
         ]
       }
     }

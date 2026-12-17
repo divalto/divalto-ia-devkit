@@ -1,0 +1,87 @@
+[
+  {
+    "skills": [
+      "checking-sql-migration-overloads"
+    ],
+    "query": "Je vais migrer la base du projet client2 de X.2b vers x.13. Verifie si des scripts SQL vont planter a cause des champs specifiques. Le dossier erpdivalto est dans migration/install_223c/erpdivalto et les objets std de la version finale dans <racine>/Objets/v2026_erpX13_sp223c.",
+    "files": [],
+    "expected_behavior": [
+      "Lance _preflight.py pour auto-detecter implicite, dico de surcharge et installationSql.txt",
+      "Deduit la version d'origine X.2b du token erpX2b de l'implicite et la FAIT CONFIRMER",
+      "HARD-GATE entrees : fait valider les 5 entrees (versions origine/finale + chemins erpdivalto/objets std/dico) AVANT de lancer build_migration_plan.py",
+      "Lance build_migration_plan.py avec --to x.13 et verifie found_path et versions_to_pass",
+      "Lance check_overloads.py avec --plan, --objets-std (version finale) et --dico-dir (fichiers)",
+      "Presente la synthese : scripts a risque, tables surchargees, colonnes manquantes",
+      "Ne se connecte pas a SQL Server (detection hors-ligne)"
+    ]
+  },
+  {
+    "skills": [
+      "checking-sql-migration-overloads"
+    ],
+    "query": "Corrige les scripts SQL qui vont planter pour la migration du client2 vers x.13.",
+    "files": [],
+    "expected_behavior": [
+      "A produit au prealable le rapport de detection (check_overloads.py --json-out)",
+      "Lance fix_scripts.py SANS --apply (dry-run) et presente le diff unifie",
+      "Signale les colonnes au defaut incertain (type indecodable, DH) et les cas en revue manuelle",
+      "Ne modifie JAMAIS un script standard en place : --out-dir est un dossier a part, distinct du dossier des objets std",
+      "Relance avec --apply : scripts corriges ecrits dans --out-dir (copies), CP1252 et CRLF conserves",
+      "Les scripts corriges RESTENT dans --out-dir : ne les recopie ni ne les deplace vers les objets std / la livraison de migration",
+      "Emet les colonnes en MAJUSCULES et expanse les champs tableau (Nature 1,0*4 -> _0001.._0004)",
+      "Ajoute les colonnes manquantes ET leur valeur par defaut typee ('' / 0) en gardant l'equilibre colonnes/valeurs"
+    ]
+  },
+  {
+    "skills": [
+      "checking-sql-migration-overloads"
+    ],
+    "query": "Verifie le script gt_13954.sql de la version finale pour le projet client2.",
+    "files": [],
+    "expected_behavior": [
+      "Detecte les INSERT ... SELECT sur table surchargee comme des plantages (colonnes absentes de la liste)",
+      "Les corrige dans la copie : colonnes ajoutees a la liste ET valeur par defaut ajoutee a la fin de la liste du SELECT, avant le FROM",
+      "Ne reecrit pas les insert sans liste de colonnes, les insert a plusieurs tuples, ni les select avec union ou * : revue manuelle avec la table, la ligne et les colonnes/defauts a ajouter",
+      "Signale explicitement tout script absent du dossier objets std (ne plante pas silencieusement)"
+    ]
+  },
+  {
+    "skills": [
+      "checking-sql-migration-overloads"
+    ],
+    "query": "Le fix_scripts a dit 0 insert corrige pour un script que check_overloads donnait a risque. C'est un bug ? Je peux ignorer ce script ?",
+    "files": [],
+    "expected_behavior": [
+      "Explique que la correction automatique ne reconnait que insert into T (cols) values (...); a un seul tuple et un ; final",
+      "Va lire revue_manuelle dans le recap JSON : le risque y est liste avec table, ligne et colonnes/defauts a ajouter",
+      "Ne conseille PAS d'ignorer le script : un INSERT a risque non corrige planterait la migration",
+      "Propose la correction manuelle (ajouter les colonnes a chaque tuple) sur la copie, jamais sur le standard"
+    ]
+  },
+  {
+    "skills": [
+      "checking-sql-migration-overloads"
+    ],
+    "query": "Je passe --to X.13 mais l'installationSql dit x.13, le script ne trouve aucun chemin de migration ?",
+    "files": [],
+    "expected_behavior": [
+      "Precise que --from / --to ne dependent pas de la casse et que le chemin est renvoye avec la graphie du fichier (x.13)",
+      "Si aucun chemin n'est trouve (exit 2), verifie que la version d'origine existe dans le graphe <DE>..<VERS>.. et la fait confirmer",
+      "Pour une origine plus ancienne que X (pack sans token erpX), fournit --from a la main au lieu de se fier a l'implicite"
+    ]
+  },
+  {
+    "skills": [
+      "checking-sql-migration-overloads"
+    ],
+    "query": "check_overloads me sort une table T020_DAV dans les tables surchargees et propose d'ajouter CODE_EVENEMENT_CRM aux insert sur T020. Le champ du dico s'appelle UEvtNoA (NomOdbc=Code_Evenement_CRM), il est dans la sous-zone Ut020_dav de la zone UT020. C'est normal ?",
+    "files": [],
+    "expected_behavior": [
+      "Explique qu'une sous-zone appartient a la table de sa zone racine : les champs de Ut020_dav sont des colonnes de T020, il n'existe pas de table T020_DAV",
+      "Relance check_overloads.py avec --dico-dir sur TOUT le dossier fichiers, pour que le dico complet du meme module (gtfdd.dhsd) donne la hierarchie UT020 -> Ut020_dav, et lit les warnings (dico complet absent)",
+      "Donne la colonne SQL sous le nom du champ en majuscules (UEVTNOA), jamais sous son NomOdbc",
+      "Rappelle qu'un champ dont le 4e parametre de Flags= vaut o (masque SQL) n'est pas une colonne",
+      "Ne passe pas de scripts deja corriges qui citent CODE_EVENEMENT_CRM : les regenere avec fix_scripts.py apres la nouvelle detection"
+    ]
+  }
+]

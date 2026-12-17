@@ -1,0 +1,83 @@
+[TOTAL_ERRORS]0
+[INFO]---------------Compilation. Reconstruction de tout le projet c:/specifs/monworkspace/projets/monprojet.dhpt (28/09/2026 15:49:59). Profil courant : monprofil---------------
+[INFO]Construction du plan de compilation
+[INFO]Création/Effacement des objets
+[INFO]Première passe de compilations
+[INFO]</specifs/monworkspace/sources/masource2.dhsq>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource3.dhsq>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource4.dhsq>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource5.dhsq>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource6.dhsq>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource7.dhsq>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource8.dhsq>  version : 7.2a-205d
+[INFO]Calcul de la liste de compilation des sources
+[INFO]Création/Effacement des objets
+[INFO]Compilations des sources
+[INFO]/specifs/monworkspace/sources/moncommun.dhsp sera automatiquement recompilé
+[INFO]</specifs/monworkspace/sources/moncommun2.dhsp>  version : 6.1a-101n
+[INFO]</specifs/monworkspace/sources/masource01.dhsp>  version : 7.1a-203c
+[INFO]</specifs/monworkspace/sources/masource02.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/fichiers/masource03.dhsd>  version : 6.1-101a
+[INFO]</fichiers/v75e_erp75e_p210f/masource04.dhsd>  version : 6.1-101a
+[INFO]</specifs/monworkspace/sources/masource05.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource06.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource07.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource08.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource09.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource10.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource99.dhsp>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource11.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource12.dhsp>  version : 6.1-101a
+[INFO]</specifs/monworkspace/sources/masource9.dhsp>  version : 7.1b-203c
+[INFO]</specifs/monworkspace/sources/masource13.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource14.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource15.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource16.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource17.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource18.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/monmasque2.dhsf>  version : 7.1-203c
+[WARNING]/specifs/monworkspace/sources/monmasque2.dhsf Page 1. Warning : 13 , Attention ! La saisie d'un sous-champ de dates/heures peut provoquer des erreurs, ces champs ne devant pas contenir d'espaces. Champ : g3xq.stafdta
+[INFO]</specifs/monworkspace/sources/monmasque.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource19.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource20.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource21.dhsp>  version : 6.1-101a
+[INFO]</specifs/monworkspace/sources/masource1.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource22.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource23.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource24.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource25.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource26.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource27.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource28.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource29.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource30.dhsp>  version : 7.2a-205d
+[INFO]</specifs/monworkspace/sources/masource31.dhsp>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource32.dhsp>  version : 6.1-101a
+[INFO]</specifs/monworkspace/sources/masource33.dhsi>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource34.dhsi>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource35.dhsi>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource36.dhsi>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource37.dhsi>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource38.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource39.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource40.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource41.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource42.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource43.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource44.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource45.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource46.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource47.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource48.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource49.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource50.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource51.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource52.dhsf>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource53.dhsi>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/masource54.dhsi>  version : 7.1-203c
+[INFO]</specifs/monworkspace/sources/moncommun.dhsp>  version : 6.1-101a
+[INFO]Vérification des fonctions
+[INFO]Mise à jour des includes
+[INFO]
+========== Erreur(s)=0   Warning(s)=1   Diva=29   Masques=30   Dictionnaires=2   Sql=7 ==========
+Durée=0:0:12

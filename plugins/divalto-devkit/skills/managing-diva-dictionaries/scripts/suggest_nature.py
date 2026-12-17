@@ -191,20 +191,24 @@ SUFFIX_FK_TARGET = {
     "Dev": {"target": "T007", "kind": "t-table", "confidence": 0.93, "zoom_num": 9047},
     "Devise": {"target": "T007", "kind": "t-table", "confidence": 0.93, "zoom_num": 9047},
     "Depo": {"target": "T017", "kind": "t-table", "confidence": 0.97, "zoom_num": 9057},
-    "Cpostal": {"target": "T057", "kind": "t-table", "confidence": 1.00, "zoom_num": None},
+    # T057 n'a pas de Get_T057_Lib (son module rend la ville : Get_T057_Vil) : pas de fonction de libelle.
+    "Cpostal": {"target": "T057", "kind": "t-table", "confidence": 1.00, "zoom_num": None, "lib": None},
     "Sref1": {"target": "T019", "kind": "t-table", "confidence": 1.00, "zoom_num": None},
     "Sref2": {"target": "T019", "kind": "t-table", "confidence": 1.00, "zoom_num": None},
-    # Comptes comptables (dict CCFDD, framework Compta)
-    "Cpt": {"target": "C3", "kind": "c-compta", "confidence": 0.97, "zoom_num": 9055},
-    "Col": {"target": "C3", "kind": "c-compta", "confidence": 1.00, "zoom_num": 9055},
-    "Axe": {"target": "C5", "kind": "c-compta", "confidence": 1.00, "zoom_num": 9056},
-    "Jnl": {"target": "C4", "kind": "c-compta", "confidence": 0.89, "zoom_num": None},
+    # Comptes comptables (dict CCFDD, module cctmchk<cible>.dhop). Pas de zoom unique : le standard a
+    # plusieurs zooms de plan comptable (C_ZOOM_Compte_19030...) et d'axes (C_ZOOM_Axe_19010...),
+    # dans a5tczoom.dhsp -- a choisir avec le collaborateur (9055 et 9056 sont la classe de
+    # commission et le code langue).
+    "Cpt": {"target": "C3", "kind": "c-compta", "confidence": 0.97, "zoom_num": None, "module": "cctmchkc3.dhop"},
+    "Col": {"target": "C3", "kind": "c-compta", "confidence": 1.00, "zoom_num": None, "module": "cctmchkc3.dhop"},
+    "Axe": {"target": "C5", "kind": "c-compta", "confidence": 1.00, "zoom_num": None, "module": "cctmchkc5.dhop"},
+    "Jnl": {"target": "C4", "kind": "c-compta", "confidence": 0.89, "zoom_num": None, "module": "cctmchkc4.dhop"},
     # Entites metier majeures (module Gttmchk<abrege>.dhop)
     "Dos": {"target": "SOC", "kind": "entity", "confidence": 1.00, "zoom_num": 9020},
     "Ind": {"target": "ART", "kind": "entity", "confidence": 0.90, "zoom_num": 9000},
     "Affaire": {"target": "PRJAP", "kind": "entity", "confidence": 0.91, "zoom_num": None},
     # Configs applicatives
-    "Caisse": {"target": "PAR", "kind": "config", "confidence": 1.00, "zoom_num": None},
+    "Caisse": {"target": "PAR", "kind": "config", "confidence": 1.00, "zoom_num": None, "module": "pvtmchkpar.dhop"},
     "Contact": {"target": "T2", "kind": "config", "confidence": 1.00, "zoom_num": None},
 }
 
@@ -222,13 +226,20 @@ SUFFIX_FK_AMBIGUOUS = {
 
 
 def enrich_fk_target(fk: dict) -> dict:
-    """Enrichit un mapping {target, kind, confidence, zoom_num} avec module + fonctions."""
+    """Enrichit un mapping {target, kind, confidence, zoom_num} avec module + fonctions.
+
+    Le module de controle n'est pas toujours Gttmchk<cible> : une entree le donne par `module`
+    (cctmchk pour la comptabilite, pvtmchk pour la caisse). Une entree sans fonction de libelle le
+    dit par `lib: None`."""
+    fk = dict(fk)
     target = fk["target"]
+    module = fk.pop("module", None) or f"Gttmchk{target.lower()}.dhop"
+    lib = fk.pop("lib", f"Get_{target}_Lib")
     return {
         **fk,
-        "module_dhop": f"Gttmchk{target.lower()}.dhop",
+        "module_dhop": module,
         "find_fn": f"Find_{target}",
-        "get_lib_fn": f"Get_{target}_Lib",
+        "get_lib_fn": lib,
     }
 
 
@@ -376,4 +387,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

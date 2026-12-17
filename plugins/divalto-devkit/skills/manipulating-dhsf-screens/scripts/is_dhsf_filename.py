@@ -65,6 +65,8 @@ def parse_mask_filename(filename: str) -> dict:
 
     if ext.lower() != ".dhsf":
         result["reason"] = f"extension '{ext}' attendue '.dhsf'"
+        if ext.lower() == ".dhsi":
+            result["reason"] += " -- masque d'impression : skill manipulating-dhsi-screens"
         return result
 
     if len(stem) < 4:
@@ -81,23 +83,25 @@ def parse_mask_filename(filename: str) -> dict:
     result["domain"] = stem[:2].lower()
     result["type"] = stem[3].lower()
     result["id"] = stem[4:]
-    # PRESOMPTION, pas un fait. Un `.dhsf` ne porte AUCUN marqueur interne de
-    # surcharge -- verifie sur 2962 fichiers reels (2438 du standard X.13 + 524
-    # d'un specifique) : zero occurrence de `overwrite`/`overwrittenby`. Le suffixe
-    # du nom est donc le seul signal disponible ici, et ce script ne voit qu'un nom
-    # (il n'ouvre aucun fichier). Consequence : tout nom finissant par la lettre `u`
-    # est flague, y compris pour des raisons purement lexicales.
+    # PRESOMPTION, pas un fait. Ce script ne voit qu'un nom (il n'ouvre aucun
+    # fichier) : le suffixe est le seul signal dont il dispose. Le signe d'une
+    # surcharge est dans le fichier -- `surcharge=oui` dans `[masque]`, qu'ecrit
+    # surcharge_mask.py et qu'aucun des 2438 masques du standard X.13 ne porte -- ou
+    # dans le compagnon `<nom>_base.dhsf` a cote. Consequence ici : tout nom finissant
+    # par la lettre `u` est flague, y compris pour des raisons purement lexicales.
     result["is_surcharge"] = stem.endswith("u")
     result["is_surcharge_base"] = "suffixe du nom de fichier -- PRESOMPTION"
     if result["is_surcharge"]:
         result["is_surcharge_avertissement"] = (
-            "Deduit du SEUL suffixe 'u' : un .dhsf ne porte aucun marqueur interne "
-            "de surcharge (verifie sur 2962 fichiers). Tout nom finissant par la "
-            "lettre u est donc flague a tort -- les 5 masques du standard X.13 dans "
-            "ce cas sont a5eepersmenu, rceebordereau, rcembordereau, "
-            "rceztreressimu, speewebscru, et AUCUN n'est une surcharge. Confirmer "
-            "autrement : emplacement du fichier (zone specifique) ou en-tete du "
-            ".dhps qui le reference."
+            "Deduit du SEUL suffixe 'u' : ce script ne lit que le nom, pas le "
+            "fichier. Tout nom finissant par la lettre u est donc flague, a tort "
+            "parfois -- les 5 masques du standard X.13 dans ce cas sont "
+            "a5eepersmenu, rceebordereau, rcembordereau, rceztreressimu, "
+            "speewebscru, et AUCUN n'est une surcharge. Confirmer dans le fichier : "
+            "surcharge=oui dans [masque] (aucun des 2438 masques du standard X.13 "
+            "ne porte cette cle), ou compagnon <nom>_base.dhsf a cote ; a defaut, "
+            "emplacement du fichier (zone specifique) ou en-tete du .dhps qui le "
+            "reference."
         )
     return result
 
@@ -116,4 +120,9 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

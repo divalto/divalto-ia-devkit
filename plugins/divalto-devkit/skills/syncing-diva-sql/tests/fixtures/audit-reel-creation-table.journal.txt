@@ -1,0 +1,42 @@
+*** Serveur DSN=BaseDivalto;Trusted_Connection=Yes;APP=Divalto Infinity;WSID=POSTE-INTEGRATEUR;DATABASE=BASE_CLIENT_X13;
+*** UID
+*** PWD     **********
+
+set fichier sqlodbc standard*** Dico    c:/specifs/monworkspace/zzfdd.dhsd
+*** Fichier ZZFTAB
+
+maj variables
+<ifBeginTransaction>1<ifCreateFunction>0<ifCreateFile>0<ifCreateEraseProc>0<ifAlterTable>0<ifCreateIndex>0<ifDropEraseProc>0<ifDropFile>0<ifMoveTable>0<ifGarnissage>0
+
+
+*** SQLCreationTables _ACTION
+Fichier des commandes pour SQL Server 2008 et superieur 03/01/2021
+Debut transaction
+
+maj variables
+<ifCreateFunction>1<ifCreateFile>0<ifCreateEraseProc>0<ifAlterTable>0<ifCreateIndex>0<ifDropEraseProc>0<ifDropFile>0<ifMoveTable>0<ifGarnissage>0
+
+
+*** SQLCreationTables _ACTION
+Fichier des commandes pour SQL Server 2008 et superieur 03/01/2021
+
+maj variables
+<ifCreateFile>1<ifCreateEraseProc>0<ifCreateTable>1<ifTableName>TYPEFORET<ifDropIndex>0<ifHandleRowVersion>0<ifCreateIndex>1<ifIndexName>*
+
+
+*** SQLCreationTables _ACTION
+Fichier des commandes pour SQL Server 2008 et superieur 03/01/2021
+Creation de la table TYPEFORET
+Creation de la table TYPEFORET ok
+Creation des index de la table TYPEFORET ok
+Creation des declencheurs de la table TYPEFORET ok
+*** Dico    c:/specifs/monworkspace/zzfdd.dhsd
+*** Fichier ZZFTAB
+
+maj variables
+<ifCommitTransaction>1<ifCreateFunction>0<ifCreateFile>0<ifCreateEraseProc>0<ifAlterTable>0<ifCreateIndex>0<ifDropEraseProc>0<ifDropFile>0<ifMoveTable>0<ifGarnissage>0
+
+
+*** SQLCreationTables _ACTION
+Fichier des commandes pour SQL Server 2008 et superieur 03/01/2021
+Validation transaction

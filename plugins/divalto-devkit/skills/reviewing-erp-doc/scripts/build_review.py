@@ -11,13 +11,14 @@ Tri deterministe des items : entite alpha -> categorie (E1, E3, E4, E2)
 -> severite (erreur, warning, info) -> yaml_path. Timestamps exclus du diff
 d'idempotence.
 
-Si un fichier `.detect_eN.json` est absent, il est simplement ignore
-(0 items pour cette categorie).
+Un fichier `.detect_eN.json` absent arrete l'assemblage (exit 2) avant toute
+ecriture : ignore, il rendrait un rapport sans les detections de sa categorie,
+et un verdict « publiable en l'etat » sur ce qui n'a pas ete relu.
 
 Usage :
-  py build_review.py --ir ir.json \\
-      --detections detect_e1.json,detect_e3.json,detect_e4.json \\
-      --template templates/review.md.j2 \\
+  py reviewing-erp-doc/scripts/build_review.py --ir ir.json \\
+      --detections detect_e1.json,detect_e2.json,detect_e3.json,detect_e4.json \\
+      --template reviewing-erp-doc/templates/review.md.j2 \\
       --out-md review.md --out-json review.json --out-stats review.stats.json
 """
 import argparse
@@ -41,8 +42,6 @@ def collect_detections(paths: list[Path]) -> tuple[list[dict], list[str]]:
     all_items: list[dict] = []
     warnings_global: list[str] = []
     for p in paths:
-        if not p.is_file():
-            continue
         data = json.loads(p.read_text(encoding="utf-8"))
         category = data.get("category") or "?"
         for item in (data.get("items") or []):
@@ -142,6 +141,13 @@ def main():
     ir = json.loads(ir_path.read_text(encoding="utf-8"))
 
     detection_paths = [Path(p.strip()) for p in args.detections.split(",") if p.strip()]
+    absents = [str(p) for p in detection_paths if not p.is_file()]
+    if absents:
+        print("ERREUR : detection(s) introuvable(s) : %s -- aucun rapport produit. "
+              "Chaque etape 2 a 6 ecrit son .detect_eN.json (E2 compris, vide s'il n'y a "
+              "aucune citation) : passer leurs chemins complets." % ", ".join(absents),
+              file=sys.stderr)
+        sys.exit(2)
     items, warnings_global = collect_detections(detection_paths)
     items.sort(key=sort_key)
 
@@ -215,4 +221,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

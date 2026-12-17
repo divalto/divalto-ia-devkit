@@ -1,0 +1,14 @@
+[TOTAL_ERRORS]100
+[INFO]---------------Compilation. Reconstruction de tout le projet c:/specifs/monworkspace/harness/projet/harness.dhpt (28/09/2026 15:40:53). Profil courant : monprofil---------------
+[INFO]<c:/specifs/monworkspace/harness/objet/masource1.dhsp>  version : 2019-404
+[ERROR]/objets/monpack/monobjet.dhop (156) Erreur 166 : L'instruction ALIAS nécessite une version 2019-404 de Divalto [Alias GT_Insert_Table_Temporaire Insert_Table_Temporaire]
+[ERROR]/objets/monpack/monobjet.dhop (157) Erreur 166 : L'instruction ALIAS nécessite une version 2019-404 de Divalto [Alias GT_ClearAllCondition G3_ClearAllCondition]
+[ERROR]/objets/monpack/monobjet.dhop (158) Erreur 166 : L'instruction ALIAS nécessite une version 2019-404 de Divalto [Alias GT_DeactivateJoin G3_DeactivateJoin]
+[ERROR]Plus de 100 erreurs...
+[INFO]
+========== Erreur(s)=100   Warning(s)=0 ==========
+Durée=0:0:2
+
+2 ERREUR(S) autre(s) que des erreurs de compilation
+Ouverture du fichier des chemins implicites Fichier  /divalto/sys/implicites_absent_harness.txt  absent ou inaccessible. Code=0x14  CodeSys=0x0  CodeCompl=65535
+Ouverture du fichier des chemins implicites Fichier  /divalto/sys/implicites_absent_harness.txt  absent ou inaccessible. Code=0x14  CodeSys=0x0  CodeCompl=65535

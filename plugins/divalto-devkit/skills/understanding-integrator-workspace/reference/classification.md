@@ -33,15 +33,15 @@ Ce document detaille **R-14** -- le protocole de session-opening qui produit une
 | `<2-char-module><nom>.<ext>` (sans `u` final, sans `_base`) | **STANDARD** (livre par Divalto) |
 | `<2-char-module><nom>u.<ext>` (suffixe `u` avant l'extension) | **SPECIFIQUE** -- surcharge d'un fichier standard |
 | `<2-char-module><nom>_base.<ext>` (ou `<2-char-module><nom>_sql_base.<ext>`) | **SPECIFIQUE** -- compagnon AGL d'une surcharge masque |
-| Prefixe custom (`mi`, `dgs`, ou autre code partenaire), sans 2-char-module | **SPECIFIQUE** -- fichier custom invente par l'integrateur |
+| Prefixe custom (`zz`, ou le code du partenaire), sans 2-char-module | **SPECIFIQUE** -- fichier custom invente par l'integrateur |
 | Aucun fichier avec ces patterns / dossier vide / fichiers d'outils (`.exe`, `.dll`, `.cfg`) | **RUNTIME** ou **autre** -- pas un dossier de sources ERP |
 
 ### Procedure obligatoire au demarrage de session
 
 1. **Appliquer R-1 + R-2** pour obtenir la liste ordonnee des chemins du workspace.
-2. **Produire une classification draft** : pour chaque ligne du fichier implicite, marquer un type pressenti parmi `STANDARD`, `SPECIFIQUE`, `RUNTIME`, `URL SQL`, `?`.
+2. **Produire une classification draft** : pour chaque ligne du fichier implicite, marquer un type pressenti parmi `STANDARD`, `SPECIFIQUE`, `RUNTIME`, `URL SQL`, `CHEMIN RESEAU`, `?`. Une ligne `//<serveur>/<a>/<b>` (type `network_path` de l'audit) est un chemin reseau Xlan, servi par le serveur Harmony : l'audit ne la resout pas, et un acces direct depuis le poste n'est pas garanti. Le dire, et demander au collaborateur ce qu'elle porte (standard, specifique) et un chemin lisible si elle doit entrer dans le contrat de session.
 
-   **Pre-check sur l'etat du workspace** : detecter si le workspace contient au moins un `.dhpt` de surcharge (chercher recursivement `*.dhpt` puis filtrer ceux avec en-tete `xwin-s-projet 2.0`). Cela conditionne l'usage de R-15 :
+   **Pre-check sur l'etat du workspace** : l'etape 1 du protocole de session (SKILL.md) a deja releve les `.dhpt` du workspace et leurs en-tetes ; ceux en `xwin-s-projet` sont les `.dhpt` de surcharge. Cela conditionne l'usage de R-15 :
    - **Workspace deja initie** (>=1 `.dhpt` de surcharge) -> **invoquer R-15 d'abord** pour chaque `.dhpt` de surcharge present. Les paths types extraits donnent le signal formel le plus fort. La classification R-14 confronte ensuite le contenu de l'implicite a ces paths types.
    - **Workspace en cours d'initialisation** (aucun `.dhpt` de surcharge encore) -> R-15 ne s'applique pas. R-14 enchaine directement sur les signaux suivants.
 

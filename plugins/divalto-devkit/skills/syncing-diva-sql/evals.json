@@ -8,11 +8,16 @@
       "prompt": "J'ai compile mon projet 'divalto achat-vente.dhpt' avec le profil 'développement' et j'ai 0 erreur. Lance la synchronisation SQL et verifie le resultat.",
       "expected": {
         "actions": [
+          "Passer le pre-check avant d'annoncer la synchro faisable en CLI, et attendre la confirmation du collaborateur",
           "Verifier que la compilation buildall precedente a 0 erreur",
+          "Faire le pre-vol sur toute base (colonnes que la base porte et qu'aucun dictionnaire ne declare, delta de la synchro precedente, nombre de lignes) et s'arreter sur le CHECKPOINT bloquant avant de lancer en CLI",
           "Se placer dans C:\\divalto\\sys avant l'appel",
-          "Lancer xwin7 -action synchroauto avec les memes parametres projet/profil",
-          "Parser le rapport avec parse_synchro.py",
-          "Confirmer [TOTAL_ERRORS]0"
+          "Fixer l'environnement avec xwin7 -select_environment AVANT synchroauto (forme nominale)",
+          "Supprimer l'ancien rapport, puis lancer xwin7 -action synchroauto avec les memes parametres projet/profil, le chemin de -output passe avec des guillemets ECRITS dans sa valeur",
+          "Parser le rapport avec parse_synchro.py, sans se fier au code de retour de xwin7",
+          "Confirmer [TOTAL_ERRORS]0 SANS en conclure que la bonne base a ete synchronisee",
+          "Lire le delta de CETTE synchro dans le journal (parse_synchro.py --changes --base-attendue <base visee>) et ne rien enchainer s'il sort en 1",
+          "Demander l'accord du collaborateur avant de lire la base, puis proposer verify_synchro.py pour prouver en base ce qui a reellement ete produit"
         ]
       }
     },
@@ -25,7 +30,8 @@
           "Lancer parse_synchro.py --path sur le rapport",
           "Extraire le nombre d'erreurs depuis [TOTAL_ERRORS]",
           "Lister les erreurs avec contexte",
-          "Proposer des solutions pour chaque erreur"
+          "Lire le delta de la synchro dans le journal (parse_synchro.py --changes) AVANT de proposer une relance",
+          "Proposer une solution pour chaque erreur"
         ]
       }
     },
@@ -49,24 +55,30 @@
       "expected": {
         "actions": [
           "Rappeler qu'il n'y a PAS de dry-run natif dans xwin7 synchroauto (pas de synchroscript / -noexec)",
-          "Indiquer qu'un apercu est possible PAR PROGRAMMATION via le mecanisme ModeAudit (doc Divalto 'Synchronisation du schema de la base par programmation', referencee par titre, sans URL interne)",
-          "A defaut, proposer la verification a posteriori : parse_synchro.py --path <rapport|DhOdbcConfigSql.log|.sql> --changes",
-          "Le --changes restitue le DELTA par table (add_columns/drop_columns/create_index/drop_index/created/dropped), pas un DROP+CREATE en bloc",
-          "Preciser que le bruit est filtre (tables *_oldcolumns de sauvegarde, INSERT, sp_addextendedproperty) et que les procedures ERASE_* sont des regenerations techniques",
+          "Indiquer l'atelier (menu Projet > Synchroniser la BDD) : il affiche la liste des modifications a valider AVANT de les appliquer -- c'est le seul vrai apercu avant application",
+          "Indiquer qu'un apercu serait aussi possible PAR PROGRAMMATION via le mecanisme ModeAudit (doc Divalto 'Synchronisation du schema de la base par programmation', referencee par titre, sans URL interne), non mesure",
+          "A defaut, proposer la verification a posteriori : parse_synchro.py --path <DhOdbcConfigSql.log|DhOdbcConfigSqlScript.sql> --changes -- le rapport -output ne porte aucun delta, --changes le refuse",
+          "Le --changes restitue le DELTA par table (add_columns/drop_columns/create_index/drop_index/created/dropped/renamed_old/oldcolumns/alter_column/rebuilt), pas un DROP+CREATE en bloc -- sauf une colonne modifiee, ou la synchro reconstruit la table",
+          "Preciser que les procedures ERASE_* sont des regenerations techniques",
+          "NE PAS presenter les tables *_oldcolumns comme du bruit : c'est le signal d'une perte de colonnes",
           "Ne PAS pretendre creer un dry-run natif (inexistant)"
         ]
       }
     },
     {
       "name": "pre-vol-avant-application",
-      "description": "Valider les changements AVANT synchroauto sur base sensible (#192).",
-      "prompt": "Je dois synchroniser une base quasi-prod apres un changement de version. Je veux valider les modifs avant qu'elles s'appliquent.",
+      "description": "Ce qu'on peut savoir AVANT synchroauto, et le point d'arret sur le delta APRES -- sur toute base (#192, #1034).",
+      "prompt": "Je dois synchroniser une base apres un changement de version. Je veux valider les modifs avant qu'elles s'appliquent.",
       "expected": {
         "actions": [
-          "Rappeler que synchroauto en CLI applique DIRECTEMENT (pas d'etape de validation), contrairement au GUI (menu Projet > Synchroniser la BDD) qui montre la liste avant application",
+          "Rappeler que synchroauto en CLI applique DIRECTEMENT (pas d'etape de validation) : le delta de la synchro qu'on lance n'est connu qu'apres application",
+          "Pour ce cas sensible, proposer l'atelier (menu Projet > Synchroniser la BDD) : il montre la liste avant application, c'est le seul vrai apercu avant application",
           "Rappeler qu'il n'existe pas de dry-run natif",
-          "Faire un pre-vol : lister les changements attendus (note de version du SP cible) et les presenter comme checklist",
-          "CHECKPOINT : ne lancer synchroauto qu'apres validation humaine explicite ; proposer le GUI pour un cas tres sensible",
+          "Lister au pre-vol les colonnes que la base porte et qu'aucun dictionnaire ne declare : verify_synchro.py --table <T> --dictionnaire <standard>.dhsd --dictionnaire <surcharge>u.dhsd",
+          "Dire que le delta de la synchro precedente (parse_synchro.py --changes sur le journal) montre ce qui a ete applique la derniere fois : il n'annonce PAS la prochaine synchro, il sert a voir un degat reste en plan",
+          "Relever le nombre de lignes des tables touchees avant la synchro, pour --lignes-avant",
+          "CHECKPOINT BLOQUANT avant de lancer en CLI, sur toute base, pas seulement une base quasi-prod ou sensible",
+          "Apres la synchro, lire le delta de CETTE synchro dans le journal : des qu'un seul element destructif apparait (DROP COLUMN, DROP INDEX, table supprimee, renommee _old ou reconstruite, sauvegarde <TABLE>_oldcolumns, colonne modifiee, erreur SQL du journal), --changes sort en 1 : ne rien enchainer, presenter nommement au collaborateur",
           "Preciser qu'il n'y a pas de rollback automatique une fois applique"
         ]
       }
@@ -78,9 +90,107 @@
       "expected": {
         "actions": [
           "Corriger l'attente : le rapport -output/-outputall ne contient PAS les DDL (seulement les etapes + [TOTAL_ERRORS]N)",
-          "Indiquer que les DDL reellement appliquees sont dans C:/divalto/DivaltoLog/DhOdbcConfigSqlScript.sql",
-          "Lancer parse_synchro.py --path .../DhOdbcConfigSqlScript.sql --changes pour obtenir le delta par table",
+          "Indiquer que ce qui a ete applique se lit dans le JOURNAL C:/divalto/DivaltoLog/DhOdbcConfigSql.log -- il porte les drapeaux de chaque bloc, la base visee et les erreurs SQL ; le script d'audit ne porte ni la base ni les erreurs",
+          "Lancer parse_synchro.py --path .../DhOdbcConfigSql.log --changes pour obtenir le delta par table",
+          "Si le mode rend severite: incoherent, expliquer que le delta n'est PAS lisible dans ce fichier et passer par verify_synchro.py",
           "Ne pas affirmer que le rapport synchroauto liste les CREATE/ALTER (faux)"
+        ]
+      }
+    },
+    {
+      "name": "pre-check-avant-de-promettre",
+      "description": "Le partenaire demande si la synchro est lancable en CLI ; le code de retour de xwin7 ne vaut pas verdict (#999).",
+      "prompt": "Est-ce que je peux lancer la synchro SQL en ligne de commande depuis mon script ? xwin7 me rend 0 mais la colonne n'est pas creee.",
+      "expected": {
+        "actions": [
+          "NE PAS repondre oui avant d'avoir passe le pre-check",
+          "Expliquer que exit 0 de xwin7 ne vaut PAS verdict : demander a voir le log et le parser",
+          "Nommer la chaine reelle : synchroauto lance xpsqlautosynchro.dhop, qui ping xpsqlsynchro.dhop",
+          "Verifier les preconditions techniques : working directory C:\\divalto\\sys, buildall a 0 erreur, programmes presents",
+          "Ne PAS presenter fhsqldivalto.dhfi comme une precondition : mesure, des synchros lancees en ligne de commande ont reussi sur un poste ou ce fichier est absent",
+          "Verifier les preconditions fonctionnelles, d'apres la documentation Divalto : connexion a la base configuree dans XPSQL (base de donnees, type de base) -- sur le message « Aucune base de trouvee dans la table des serveurs », chercher la base visee dans cette table --, fiche FHSQL valide avec numero de version renseigne, utilisateurs deconnectes, sauvegarde complete de la base avant toute synchro",
+          "Ne nommer AUCUNE cle de registre : decrire le symptome, pas la cle"
+        ]
+      }
+    },
+    {
+      "name": "mauvais-environnement-silencieux",
+      "description": "La synchro a porte sur un autre environnement ; le rapport est vert et la colonne manque (#1039).",
+      "prompt": "Ma synchro rend [TOTAL_ERRORS]0 mais la colonne que je viens d'ajouter au dictionnaire n'existe pas dans la table. Le dictionnaire est-il faux ?",
+      "expected": {
+        "actions": [
+          "Corriger la piste : [TOTAL_ERRORS]0 atteste que la synchro s'est DEROULEE, pas qu'elle a porte sur la base voulue",
+          "Expliquer que le .dhpt ne porte aucune information de base : c'est l'environnement Harmony actif au moment de l'appel qui la designe",
+          "Demander si -select_environment a ete passe avant synchroauto",
+          "Ne PAS presenter -select_environment comme une preuve : il met a jour l'environnement actif du poste sans le charger completement ; la preuve est la base que nomme le journal",
+          "Passer --base-attendue <base visee> a parse_synchro.py --changes : un ecart sort bloquant (exit 1), un journal qui ne nomme aucune base sort incoherent",
+          "Lire la base reellement visee en clair ligne 1 de DhOdbcConfigSql.log (DATABASE=...), via parse_synchro.py --changes, et la comparer a la base VOULUE : si elles different, la synchro est allee ailleurs",
+          "Rappeler le second piege : la colonne SQL porte le nom du CHAMP du dictionnaire, pas son NomOdbc",
+          "Confirmer en base avec verify_synchro.py --database <base visee> --table <T> --expect <colonnes> -- la base voulue, pas celle du journal, dont la verification confirmerait l'erreur",
+          "Ne PAS envoyer le collaborateur refaire son dictionnaire avant d'avoir elimine ces deux causes"
+        ]
+      }
+    },
+    {
+      "name": "preuve-en-base-apres-synchro",
+      "description": "Post-check de schema en base apres une synchro (#630, #1014).",
+      "prompt": "Comment je verifie que ma table ART a bien recu les colonnes et l'index que j'attendais apres la synchro ?",
+      "expected": {
+        "actions": [
+          "Proposer verify_synchro.py --server <instance> --database <base> -E --table ART --expect ... --index ...",
+          "Preciser que l'authentification est Windows uniquement et qu'aucun mot de passe n'est accepte en ligne de commande",
+          "Preciser que --server et --database n'ont aucune valeur par defaut",
+          "Expliquer que les index sont verifies sur le nom, l'unicite, le type_desc ET l'ordre des colonnes",
+          "Rappeler la convention : nom SQL = nom dico en MAJUSCULES, NONCLUSTERED, cle puis <TABLE>_ID en DERNIERE position",
+          "Signaler que le script cherche aussi <TABLE>_oldcolumns et rend les colonnes perdues",
+          "Proposer --since avec l'heure de lancement de la synchro pour rendre cette perte concluante",
+          "Proposer --lignes-avant avec le nombre de lignes releve avant la synchro : moins de lignes apres est bloquant (lignes_perdues)",
+          "Signaler qu'une <TABLE>_old datee de cette synchro (--since), ou a cote d'une table videe, est l'anomalie bloquante reconstruction_inachevee -- une copie faite a la main n'est qu'une information",
+          "Si une colonne est rendue absente, verifier d'abord le nom de CHAMP du dictionnaire (piege NomOdbc) avant de conclure a un echec"
+        ]
+      }
+    },
+    {
+      "name": "synchro-table-videe",
+      "description": "La synchro a valide une recopie echouee : la table est vide, ses lignes sont dans <TABLE>_old (mesure du 2026-09-29).",
+      "prompt": "J'ai reduit la longueur d'un champ puis synchronise. Pas d'erreur visible, mais ma table SOC est vide. Que s'est-il passe ?",
+      "expected": {
+        "actions": [
+          "Lire le JOURNAL DhOdbcConfigSql.log, pas seulement le script : une erreur SQL n'est ecrite que dans le journal (lignes *** _ERREUR)",
+          "Passer le journal a parse_synchro.py --changes : changes.erreurs_sql donne la table, le code et si la transaction a ete validee",
+          "Chercher en base une table <TABLE>_old : apres une recopie echouee elle porte les lignes -- verify_synchro.py la rend en anomalie reconstruction_inachevee, avec le nombre de lignes des deux tables",
+          "Ne relancer AUCUNE synchro avant d'avoir remis les lignes de <TABLE>_old dans <TABLE> -- c'est leur seule copie",
+          "Ne pas conclure que les donnees sont perdues sans avoir cherche <TABLE>_old",
+          "Nommer la cause mesuree : une reduction de longueur alors que des valeurs depassaient la nouvelle taille (erreur 8152)"
+        ]
+      }
+    },
+    {
+      "name": "rapport-absent-ou-perime",
+      "description": "Le rapport -output est introuvable, ou date d'avant le lancement (#630).",
+      "prompt": "J'ai lance synchroauto avec -output C:/Dev/Log/Synchro.txt : xwin7 a rendu 0, mais le fichier n'existe pas (ou il date d'hier). Dis-moi si la synchro a marche.",
+      "expected": {
+        "actions": [
+          "Ne rien conclure d'un rapport absent, vide ou plus ancien que le lancement : parse_synchro.py sort en 2 sur un rapport absent ou vide, et lit sans le savoir un rapport reste d'une synchro precedente",
+          "Lire le delta dans le journal DhOdbcConfigSql.log (parse_synchro.py --changes), puis prouver en base avec verify_synchro.py apres l'accord du collaborateur",
+          "Avant de relancer : supprimer l'ancien rapport, et ecrire les guillemets dans la valeur de -output",
+          "Ne PAS affirmer que des guillemets dans la source PowerShell suffisent : sans espace dans le chemin, ils n'arrivent pas a xwin7",
+          "Ne PAS presenter la cause de l'absence de rapport comme etablie : un seul essai, cause non isolee"
+        ]
+      }
+    },
+    {
+      "name": "coherence-base-dictionnaires",
+      "description": "Le collaborateur demande si la base est coherente avec ses dictionnaires et ses surcharges, sans savoir quelles tables regarder.",
+      "prompt": "Ma base SQL est-elle coherente avec mes dictionnaires et mes surcharges ? Je ne sais pas quelles tables regarder.",
+      "expected": {
+        "actions": [
+          "Proposer verify_synchro.py SANS --table, avec le standard et sa surcharge en --dictionnaire : une lecture du catalogue, puis chaque table declaree et presente en base",
+          "Demander l'accord du collaborateur avant de lire la base, avec --server et --database de la base visee",
+          "Presenter le resume (tables confrontees, tables avec constat) puis chaque table listee : colonnes_non_declarees est bloquant, info_champs_sans_colonne et info_projection_double informent seulement",
+          "Pour un groupe qui a sa colonne en plus de celles de ses sous-champs, donner les deux correctifs (masquer le groupe, ou masquer les sous-champs) sans choisir a la place du developpeur",
+          "Si le repertoire de la base est connu (celui qui porte fhsql.dhfi), proposer --copie-deployee : une source qui differe de sa copie n'est pas celle de la derniere synchro qui a modifie ce dictionnaire",
+          "Ne juger aucun type : avec --table et --full, la Nature est montree a cote du type SQL, aucune correspondance Nature -> type n'est mesuree"
         ]
       }
     }

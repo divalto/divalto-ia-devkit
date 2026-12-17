@@ -1,0 +1,2 @@
+[TOTAL_ERRORS]1
+[ERROR]Erreur de lancement lors du ProgramCall %M. Lieu=%3. Code=0x1626 CodeSys=0x0 CodeCompl=10000

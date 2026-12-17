@@ -1,0 +1,105 @@
+{
+    "Dictionnaire": "rnfdd.dhsd",
+    "Table": "ch60",
+    "Base": "gtfdmc",
+    "PhysicalFile": "gtfdmc.dhfi",
+    "PhysicalPath": "<module>\\fichier\\",
+    "TailleEnreg": 420,
+    "Redater": "Index_A",
+    "Rang": {"Valeur": "valeur", "Libelle": "choix", "Definition": ["Ce", "modbitmap"]},
+    "Commentaire": "Un choix Normal (Type 1) porte son texte dans `choix` et sa valeur dans `valeur` ; un choix de Type 3 lit la meme zone en choix_enreg..choix_ifin. Ecrire ou retirer un choix date `datemc` et redate tout le multi-choix (Redater), comme l'outil natif ; un choix se retire par son rang (Rang), une valeur vide valant le rang ; retirer le premier fait du deuxieme le premier, qui garde les champs de Definition.",
+    "Keys": {
+        "Index_A": {
+            "Letter": "A",
+            "Fields": [
+                "Nc"
+            ],
+            "Commentaire": "Cle physique = Nc SEUL. Le champ Ce est le code enregistrement (1 = definition du multichoix, 2 = un choix) : il discrimine les enregistrements mais ne fait PAS partie de la cle de cet index. Verifie par sonde (validate_structure.py --probe-key) : avec Ce en tete le positionnement est inefficace. #291."
+        }
+    },
+    "Structure": [
+        {
+            "Nom": "Ce",
+            "Offset": 0,
+            "Taille": 1,
+            "Description": "Code enreg multichoix : 1 ou 2"
+        },
+        {
+            "Nom": "Nc",
+            "Offset": 1,
+            "Taille": 16,
+            "Description": "Nom du multichoix (ex: TPSTYP_3, NONOUI)"
+        },
+        {
+            "Nom": "Type",
+            "Offset": 17,
+            "Taille": 1,
+            "Description": "Type du multichoix"
+        },
+        {
+            "Nom": "choix",
+            "Offset": 18,
+            "Taille": 104,
+            "Type": "C",
+            "Description": "Texte du choix (Type 1, Normal), espaces de tete compris (Type C : 22 choix du standard en ont). MEMES octets que choix_enreg..choix_ifin, la vue d'un choix de Type 3 : deux vues fournies ensemble doivent dire la meme chose"
+        },
+        {
+            "Nom": "choix_enreg",
+            "Offset": 18,
+            "Taille": 32,
+            "Description": "Nom d'enreg (Type 3 ; meme zone que choix)"
+        },
+        {
+            "Nom": "choix_donnee",
+            "Offset": 50,
+            "Taille": 32,
+            "Description": "Nom du champ (sous-champ de choix)"
+        },
+        {
+            "Nom": "choix_prefixe",
+            "Offset": 82,
+            "Taille": 32,
+            "Description": "Prefixe (sous-champ de choix)"
+        },
+        {
+            "Nom": "choix_ideb",
+            "Offset": 114,
+            "Taille": 4,
+            "Type": "N",
+            "Description": "Indice debut"
+        },
+        {
+            "Nom": "choix_ifin",
+            "Offset": 118,
+            "Taille": 4,
+            "Type": "N",
+            "Description": "Indice fin"
+        },
+        {
+            "Nom": "modbitmap",
+            "Offset": 122,
+            "Taille": 1,
+            "Description": "Mode bitmap ? Propre au premier enregistrement du multi-choix (Ce=1) : au standard, jamais rempli sur un choix suivant"
+        },
+        {
+            "Nom": "datemc",
+            "Offset": 123,
+            "Taille": 8,
+            "Description": "Date du dernier enregistrement du multi-choix : FILETIME UTC, octets de poids fort d'abord. Posee a l'ecriture si absente",
+            "Type": "B",
+            "Horodatage": true
+        },
+        {
+            "Nom": "valeur",
+            "Offset": 131,
+            "Taille": 80,
+            "Description": "Valeur du choix, facultative : vide, elle vaut le rang du choix dans le multi-choix (1, 2, ...)"
+        },
+        {
+            "Nom": "Noms",
+            "Offset": 211,
+            "Taille": 80,
+            "Description": "Noms"
+        }
+    ]
+}

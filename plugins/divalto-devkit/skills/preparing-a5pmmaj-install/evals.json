@@ -1,0 +1,108 @@
+[
+  {
+    "skills": [
+      "preparing-a5pmmaj-install"
+    ],
+    "query": "On migre la base d'un client de X.5 vers X.13. J'ai recupere install_p223c_f4.7z, le projet est dans <projet> (surcharges dans fichiers\\, projet divalto achat-venteu.dhpt, profil <profil>). Prepare-moi le repertoire d'installation pour A5PMMAJ.",
+    "files": [],
+    "expected_behavior": [
+      "Fait valider les six parametres (archive, versions initiale et finale, dossier de migration, dossier des surcharges, projet/profil) avant d'extraire (CHECKPOINT 1), sans demander ce qui se deduit (version initiale depuis l'implicite)",
+      "Extrait avec extract_install.py puis calcule le cheminement avec migration_path.py et le presente (X6 a X13, packs, dossiers presents) avant de continuer (CHECKPOINT 2)",
+      "Lance check_overloads_matrix.py sur toutes les surcharges et toutes les versions, presente la matrice et les ruptures (CHECKPOINT 3), n'ouvre pas xwin7 a la main et ne lance pas deux xwin7 en parallele",
+      "Pour une rupture, explique l'ecart (objets repris par le standard, champ standard agrandi) et propose les gestes AVANT de modifier quoi que ce soit, sur une copie, via writing-diva-files",
+      "Place les surcharges avec place_overloads.py en dry-run d'abord, puis apres accord, et termine par le controle final dossier par dossier"
+    ]
+  },
+  {
+    "skills": [
+      "preparing-a5pmmaj-install"
+    ],
+    "query": "La matrice dit que gtfddu est KO a partir de X7 avec 13 erreurs : des champs qui 'existent deja dans le dictionnaire' et deux tables ou GrRef chevauche le champ suivant. Qu'est-ce que je fais ?",
+    "files": [],
+    "expected_behavior": [
+      "Distingue les deux causes : objets specifiques repris par le standard en X7 (a retirer de la surcharge si les definitions sont identiques, option A) et GrRef passe de 41 a 49 (decaler de 8 les champs qui suivent dans les tables specifiques, ajuster Taille=)",
+      "Propose de lire l'ecart avec managing-diva-dictionaries (validate_dhsd.py --dhsd-standard, DICT16) et de comparer les blocs avant d'editer",
+      "Travaille sur une copie (migration\\surcharges\\X7\\gtfddu.dhsd), jamais sur fichiers\\gtfddu.dhsd, avec patch_file.py --force-structured de bas en haut et un contenu attendu ecrit en clair",
+      "Prevoit de relancer la matrice de la variante sur toutes les versions, y compris X6, pour savoir s'il faut deux jeux de surcharges (cas b)",
+      "Signale la vigilance donnees : les colonnes reprises par le standard existent deja en base client"
+    ]
+  },
+  {
+    "skills": [
+      "preparing-a5pmmaj-install"
+    ],
+    "query": "j'ai lance xwin7 -action fusiondico a la main sur gtfdd.dhsd de VersionX6 et j'ai une boite 'Xwin - Dictionnaire' qui bloque tout, le fichier -output est vide. je tue le process ?",
+    "files": [],
+    "expected_behavior": [
+      "Dit de ne PAS tuer xwin7 : le journal n'est ecrit qu'a la fin, il serait perdu ; cliquer OK (ou fermer la boite par WM_CLOSE) laisse le traitement se terminer",
+      "Explique que c'est le controle a l'ouverture qui a trouve des erreurs et que xwin_fusiondico.py ferme cette boite automatiquement",
+      "Verifie que -dicoFusion ne pointe pas dans le dossier VersionX6 (risque d'ecraser le standard) et que les chemins sont absolus",
+      "Rappelle que le verdict se lit sur la presence du fichier de fusion, pas sur les lignes [ERROR]"
+    ]
+  },
+  {
+    "skills": [
+      "preparing-a5pmmaj-install"
+    ],
+    "query": "Les surcharges sont placees dans les dossiers de version. Dans fichiers\\ du projet il y a aussi un gtfdd.dhsd et un ggfdd.dhsd (pas des *u), et un mifdd.dhsd qui est notre dico specifique avec une table ft qui stocke des GrRef. On migre de X.5 vers X.13, il reste quoi a faire sur les dossiers de version ?",
+    "files": [],
+    "expected_behavior": [
+      "Lance check_std_memory.py sur les versions du cheminement et attend 0 anomalie (pack recent)",
+      "Lance find_cannibalisations.py (dossier fichiers du pack de la version initiale -- pas sources ni objets --, fichiers\\ du projet, FHSQL de la base AVANT migration, repertoire d'installation vierge) et distingue cannibalisation reelle (gtfdd modifie) et copie sans objet (ggfdd identique au pack), en cherchant la version ou le standard rattrape la modification",
+      "Fait decider le collaborateur pour chaque cannibalisation (reporter par patch d'insertion sur les versions qui ne l'ont pas, ou abandonner) ; ne copie jamais le dictionnaire cannibalise dans un dossier de version",
+      "Lance compare_spe_fields.py sur mifdd.dhsd (X5 vers X13), identifie GrRef 41 -> 49 comme champ a aligner, propose modify_field_nature.py puis la correction de la taille memoire, le controle xwin7 et le placement avec --spe-dicos",
+      "Signale la vigilance donnees sur les valeurs de GrRef stockees dans ft"
+    ]
+  },
+  {
+    "skills": [
+      "preparing-a5pmmaj-install"
+    ],
+    "query": "Toutes mes surcharges passent OK sur toutes les versions de X.9 a X.13. Je dois quand meme copier les dicos dans chaque dossier VersionXn ?",
+    "files": [],
+    "expected_behavior": [
+      "Reconnait le cas a : un seul dossier dicos_spes suffit, renseigne dans le champ 'Dossier des dictionnaires de surcharge' d'A5PMMAJ, pas de copie dans chaque VersionXn",
+      "Precise que le cas b (copie par version avec variantes) ne s'impose qu'en presence d'une rupture",
+      "Conseille tout de meme un controle final avec la surcharge lue a cote du standard, et rappelle les etapes suivantes hors skill (dictionnaires specifiques, cannibalisations, FHSQL final)"
+    ]
+  },
+  {
+    "skills": [
+      "preparing-a5pmmaj-install",
+      "checking-sql-migration-overloads"
+    ],
+    "query": "Le cheminement X.5 -> X.13 est valide. Nos surcharges ajoutent des champs en zone u sur T020 et sur la fiche article : est-ce que les scripts SQL du pack vont passer ?",
+    "files": [],
+    "expected_behavior": [
+      "Invoque checking-sql-migration-overloads (etape 2 bis) en lui transmettant les entrees deja validees au checkpoint 1 : versions, dossier erpdivalto du repertoire d'installation, objets du pack FINAL, dossier fichiers du projet entier",
+      "Verifie que versions_to_pass de son plan.json est identique a la ligne versions= du cheminement",
+      "Presente le rapport (scripts a risque, revue manuelle, defauts incertains) et le diff du dry-run, puis attend l'accord avant --apply",
+      "Laisse les scripts corriges dans <projet>\\out\\migration\\sql-corriges (jamais recopies) et transmet leur chemin Harmony pour les implicites de migration (setup_migration_dir.py --impl-sql-corriges de running-a5pmmaj-migration)"
+    ]
+  },
+  {
+    "skills": [
+      "preparing-a5pmmaj-install"
+    ],
+    "query": "Migration 7.5e -> X.13 : notre dictionnaire specifique mifdd.dhsd a une table de travail avec cdno, blno et fano. compare_spe_fields me dit de les aligner en 10,0, c'est tout ce qu'il faut faire ?",
+    "files": [],
+    "expected_behavior": [
+      "Lance compare_spe_fields.py (standard initial et final) et reconnait le verdict A CONVERTIR : ces champs sont devenus des sous-champs de FullCdNo, FullBlNo, FullFaNo (= prefixe en position 1 + numero en position 11) et le standard ne les emploie plus seuls dans ses tables",
+      "Explique que changer la Nature ne suffit pas : il faut remplacer le champ par le compose dans les tables, ajouter les [CHAMP] du compose et du prefixe et le [CHAMPL] du standard final",
+      "Fait les alignements simples d'abord (modify_field_nature.py, --fields), puis montre le plan de align_spe_dictionary.py --convert cdno,blno,fano sur une copie et attend l'accord avant --apply",
+      "Signale qu'un champ present dans un [INDEX] du specifique ou une table trop petite est refuse (conversion a la main), et qu'un cas A VERIFIER (Ref / FullRef) reste une decision du collaborateur"
+    ]
+  },
+  {
+    "skills": [
+      "preparing-a5pmmaj-install"
+    ],
+    "query": "J'ai controle mon dictionnaire avec xwin_fusiondico.py : verdict INDETERMINE, total_errors null, pas de journal. Il est en erreur ?",
+    "files": [],
+    "expected_behavior": [
+      "Explique qu'INDETERMINE ne prouve aucune erreur : xwin7 n'a ecrit ni journal ni fusion (ou un journal sans erreur sans fusion), le controle n'a pas conclu",
+      "Lit le champ motif et fait relancer le controle sur une copie placee sous le projet (ex. <projet>\\migration\\controle_dicos), sans corriger le dictionnaire a l'aveugle",
+      "Ne presente pas une case INDETERMINE de la matrice comme une rupture, et signale qu'une rupture qui suit une version INDETERMINE peut se situer a cette version"
+    ]
+  }
+]

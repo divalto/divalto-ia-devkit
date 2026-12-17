@@ -12,7 +12,7 @@ L'interrogation du graphe est le travail de l'orchestrateur LLM (convention du p
 le test, lui, garde la trace ecrite honnete.
 
 Lancer :
-    py .claude/skills/coding-diva-advanced/tests/run_all.py
+    py coding-diva-advanced/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -23,16 +23,39 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITES = [
     "test_syntaxe_verifiee.py",
+    "test_convention_surcharge.py",
     "test_surcharge_verifiee.py",
     "test_recordsql_verifiee.py",
     "test_appels_programmes_verifiee.py",
     "test_log_anomalies_verifiee.py",
+    "test_select_ou_reader.py",
+    "test_hooks_zoom.py",
+    "test_retour_hook.py",
+    "test_zoom_vs_programme.py",
+    "test_hooks_zoom_execution.py",
+    "test_contrat_condition.py",
+    "test_pages_erreurs_compilation.py",
+    "test_tunnels_casse.py",
+    "test_tunnels_cle.py",
+    "test_tolerances.py",
+    "test_explorateur.py",
+    "test_appel_standard.py",
+    "test_services_web.py",
+    "test_points_accroche.py",
+    "test_surcharge_menu.py",
 ]
 
 
 def main():
     if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")
+
+    # Une suite posee dans tests/ et absente de SUITES ne tournerait jamais : le passage tombe et la nomme.
+    oubliees = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py") and f not in SUITES)
+    if oubliees:
+        print("ECHEC : %d suite(s) de tests/ absente(s) de SUITES, jamais lancee(s) : %s"
+              % (len(oubliees), ", ".join(oubliees)))
+        sys.exit(1)
 
     failed = []
     for suite in SUITES:

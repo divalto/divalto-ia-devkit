@@ -12,13 +12,13 @@
 
 Cet exemple sert **a la fois** de specification de sortie du skill (criteres CA1 a CA7)
 et de cas de test pour toute modification du skill. Toute regression detectee
-ici doit etre corrigee avant de merger une modification.
+ici doit etre corrigee avant de modifier le skill.
 
 ---
 
 ## Entree
 
-Copie d'ecran de chat interne (Teams), un collegue (ici « Alex »), 09:03 :
+Message de chat d'un collegue (ici « Alex »), 09:03 :
 
 > je suis bloque sur quelque chose que personne a fait gerer les tiers par etablissement
 > on a pas eu le cas recemment quand j'active l'option dans le dossier je ne vois plus mes clients
@@ -86,11 +86,11 @@ Patterns connus (cf. `reference/patterns-causes.md`, a venir) :
 Contraintes :
 - **< 40 lignes** au total
 - Paragraphe d'introduction (< 3 lignes)
-- 4-5 causes numerotees, chacune 2-4 lignes max avec `fichier:ligne`
+- 4-5 causes numerotees, chacune 2-4 lignes max avec `fichier:ligne` et la procedure de la ligne
 - Check-list finale ordonnee (4-6 items)
 - **Pas** de couche strategique / tactique / technique
 - Langue : francais, registre collegial (tutoiement possible, prenom du demandeur nomme)
-- Pas de disclaimer X.12, pas de balises markdown lourdes (#, ##)
+- Pas de disclaimer du graphe, pas de balises markdown lourdes (#, ##)
 
 ---
 
@@ -112,17 +112,19 @@ Contraintes :
 >
 > - **`SOC.EntCodN(22) = 2`** doit aussi etre a 2 (gestion des etablissements tout court).
 >   C'est un prerequis de `EntCodN(24)` -- sans ca tout le mecanisme est inoperant.
->   Regarde `grpp001.dhsp:9235` ou `grtm000.dhsp:1196`, le code teste toujours les deux.
+>   Regarde `grtm000.dhsp:1196`, dans `Controler_Tiers` : le code teste toujours les deux.
 > - **`MZ.Etb` de ton utilisateur** : a la creation, le module check fait
->   `FOU.Etb = MZ.Etb` (cf. `gttmchkfou.dhsp:3546`, idem pro et cli). Si ton utilisateur
->   n'a pas d'etablissement par defaut, le client est cree avec Etb vide -> invisible.
+>   `FOU.Etb = MZ.Etb` (cf. `gttmchkfou.dhsp:3546`, dans `Initialize_FOU_New`, idem pro
+>   et cli). Si ton utilisateur n'a pas d'etablissement par defaut, le client est cree
+>   avec Etb vide -> invisible.
 > - **Fourchettes tiers sur l'etablissement (table ETS)** : le zoom charge
 >   `Etab.Tiers1(*)` / `Etab.Tiers2(*)` et borne sa selection
->   (cf. `grtz002_sql.dhsp:247-253`). Si les fourchettes ne sont pas configurees sur
->   l'etablissement, ou mal parametrees, ton nouveau client sort des bornes. C'est
->   souvent ca qu'on oublie.
+>   (cf. `grtz002_sql.dhsp:247-253`, dans `ZoomDebut`). Si les fourchettes ne sont pas
+>   configurees sur l'etablissement, ou mal parametrees, ton nouveau client sort des
+>   bornes. C'est souvent ca qu'on oublie.
 > - **Confidentialite** : si `SOC.ConfEnr(1) = Oui`, il faut aussi que l'utilisateur ait
->   le droit sur l'etablissement (cf. `grpp001.dhsp:5000-5006`, `Give_ETS` + `G3_Protection`).
+>   le droit sur l'etablissement (cf. `gttm000.dhsp:2913-2922`, dans `Controle_Ets` :
+>   `Give_ETS`, puis `G3_Protection(ETS.CONF)` quand on lui demande la confidentialite).
 >
 > Ma check-list dans l'ordre :
 > 1. `SOC.EntCodN(22) = 2` ? (sinon c'est mort avant de commencer)
@@ -138,9 +140,9 @@ Contraintes :
 
 | CA | Cible | Realise |
 |----|-------|---------|
-| CA1 | < 40 lignes | 38 lignes |
+| CA1 | < 40 lignes | 37 lignes |
 | CA2 | 1-5 causes classees par probabilite | 5 causes (haute/moyenne/basse implicite) |
-| CA3 | fichier:ligne cliquable pour chaque cause | `a5rsrub.dhsq:758-766`, `grpp001.dhsp:9235`, `gttmchkfou.dhsp:3546`, `grtz002_sql.dhsp:247-253`, `grpp001.dhsp:5000-5006` |
+| CA3 | fichier:ligne cliquable pour chaque cause, et la procedure ou fonction de la ligne | `a5rsrub.dhsq:758-766` (RecordSql, hors procedure), `grtm000.dhsp:1196` dans `Controler_Tiers`, `gttmchkfou.dhsp:3546` dans `Initialize_FOU_New`, `grtz002_sql.dhsp:247-253` dans `ZoomDebut`, `gttm000.dhsp:2913-2922` dans `Controle_Ets` |
 | CA4 | check-list actionnable ordonnee | 4 items ordonnes du plus critique au plus specifique |
 | CA5 | cycle < 5 min | ~5 min (5 grep + 3 read) |
 | CA6 | precision ciblee si ambigu | Pas de precision demandee (question autosuffisante) |

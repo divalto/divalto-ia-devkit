@@ -4,7 +4,9 @@
 
 ### Titre de page
 
-Format : `{Entite} - Papyrus (vX.12) - {Mode} - {Ref} {Designation}`
+Format : `{Entite} - {Dossier} (vX.13) - {Mode} - {Ref} {Designation}` en X.13 (deduit du titre de
+la page d'accueil X.13, non verifie). `{Dossier}` est le nom du dossier ouvert (`Papyrus` sur le
+dossier de demonstration).
 
 Modes possibles :
 - **Consultation** : lecture seule (defaut a l'ouverture)

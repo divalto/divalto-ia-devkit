@@ -2,9 +2,9 @@
 """
 translate_keywords.py -- Traduit un texte conversationnel francais en symboles techniques DIVA.
 
-Lit le lexique `reference/lexique-metier-technique.md` du skill et applique un
-matching naif (substring, case-insensitive, normalisation accents) pour extraire
-les symboles techniques candidats.
+Lit le lexique `reference/lexique-metier-technique.md` du skill et cherche chaque libelle
+dans le texte, mot par mot (un mot du texte commence par le mot du libelle ; casse, accents et
+pluriel ignores ; un mot outil ne suffit pas) pour extraire les symboles techniques candidats.
 
 Usage :
     echo "quand j'active l'option tiers par etablissement ..." | py translate_keywords.py
@@ -34,60 +34,148 @@ def normalize(text):
     return ''.join(c for c in text if not unicodedata.combining(c))
 
 
+# Un nom de fichier source DIVA (joker compris), suivi ou non de `:ligne` ou `:debut-fin`.
+FICHIER_SOURCE = re.compile(r'^([\w*.-]+\.dhs[pqfdie])(?::\d+(?:-\d+)?)?$', re.IGNORECASE)
+
+
+def _cellules(line):
+    """Les cellules d'une ligne de table Markdown, sans les `|` de bord."""
+    return [c.strip() for c in line.strip().strip('|').split('|')]
+
+
+def _concepts(cellule):
+    """Les libelles d'une cellule de concept : chaque texte entre guillemets s'il y en a
+    (`"a" / "b"`, `"a" (precision)`), sinon la cellule entiere."""
+    entre = [c.strip() for c in re.findall(r'"([^"]+)"', cellule) if c.strip()]
+    return entre or [cellule.strip('" ')]
+
+
+def _symboles(cellule):
+    """Les spans entre accents graves s'il y en a ; sinon la cellule decoupee sur `,` et `;`."""
+    spans = [s.strip() for s in re.findall(r'`([^`]+)`', cellule) if s.strip()]
+    if spans:
+        return spans
+    return [s.strip() for s in re.split(r'[,;]', cellule) if s.strip()]
+
+
+def _fichiers(cellule):
+    """Les fichiers sources DIVA cites entre accents graves dans une cellule « Fichier »."""
+    return [m.group(1) for m in (FICHIER_SOURCE.match(s.strip()) for s in re.findall(r'`([^`]+)`', cellule)) if m]
+
+
 def load_lexique(lexique_path):
-    """Parse le lexique markdown et extrait les entrees (concept, symboles, fichier)."""
+    """Parse le lexique markdown et extrait les entrees (concept, symboles, fichiers).
+
+    Les colonnes se lisent par l'EN-TETE de chaque table : la colonne dont l'en-tete contient
+    « Symbole » porte les symboles (a defaut, la 2e : tables des symptomes et des situations),
+    celle dont l'en-tete contient « Fichier » les fichiers a lire en premier. La ligne d'en-tete
+    (celle que suit le separateur `|---|`) n'est pas une entree. Une cellule de concept
+    `"a" / "b"` donne une entree par libelle entre guillemets."""
     if not lexique_path.exists():
         return []
-    content = lexique_path.read_text(encoding='utf-8')
+    lignes = lexique_path.read_text(encoding='utf-8').splitlines()
+    separateur = re.compile(r'^\s*\|[\s:|-]+\|\s*$')
     entries = []
     current_section = None
-    for line in content.splitlines():
+    col_sym, col_fic, dans_table = 1, None, False
+    for i, line in enumerate(lignes):
         section_match = re.match(r'^##\s+(.+?)\s*$', line)
         if section_match:
             current_section = section_match.group(1).strip()
+            dans_table = False
             continue
-        row_match = re.match(r'^\|\s*"?([^"|]+?)"?\s*\|\s*(.+?)\s*\|', line)
-        if not row_match:
+        if not line.lstrip().startswith('|'):
+            dans_table = False
             continue
-        concept = row_match.group(1).strip()
-        if concept in ('Concept', 'Concept conversationnel', '---', 'Symptome conversationnel'):
+        if separateur.match(line):
             continue
-        if concept.startswith('-'):
+        cellules = _cellules(line)
+        suivante = lignes[i + 1] if i + 1 < len(lignes) else ''
+        if separateur.match(suivante):          # en-tete d'une table
+            entete = [c.lower() for c in cellules]
+            col_sym = next((k for k, c in enumerate(entete) if k > 0 and 'symbole' in c), 1)
+            col_fic = next((k for k, c in enumerate(entete) if k > 0 and 'fichier' in c), None)
+            dans_table = True
             continue
-        symbols_raw = row_match.group(2).strip()
-        symbols = [s.strip().strip('`') for s in re.split(r',|;|\|', symbols_raw) if s.strip()]
-        entries.append({
-            'concept': concept,
-            'symbols': symbols,
-            'section': current_section,
-        })
+        if not dans_table or len(cellules) < 2:
+            continue
+        symbols = _symboles(cellules[col_sym]) if col_sym < len(cellules) else []
+        files = _fichiers(cellules[col_fic]) if col_fic is not None and col_fic < len(cellules) else []
+        for concept in _concepts(cellules[0]):
+            entries.append({
+                'concept': concept,
+                'symbols': symbols,
+                'files': files,
+                'section': current_section,
+                'line': i + 1,
+            })
     return entries
 
 
+# Mots outils de quatre lettres ou plus : ils comptent dans un libelle, mais ne suffisent jamais a eux
+# seuls -- « plus » et « dans » routaient une question sur « je ne vois plus les X dans le zoom ».
+MOTS_OUTILS = (
+    "alors apres aussi avant avec cela cette comme dans depuis donc elle elles encore entre etre "
+    "fait faut leur leurs mais meme nous pendant peut plus pour quand quoi rien sans sont sous "
+    "tous tout toute toutes tres vers vous"
+).split()
+
+
+def singulier(mot):
+    """Un `s` final tombe sur un mot de plus de quatre lettres : « taxes » rencontre « taxe »."""
+    return mot[:-1] if len(mot) > 4 and mot.endswith('s') else mot
+
+
+def mots(texte):
+    """Les mots d'un texte normalise (lettres, chiffres, souligne), au singulier ; une lettre seule
+    (l', d', s') n'est pas un mot."""
+    return [singulier(m) for m in re.findall(r'[a-z0-9_]+', normalize(texte)) if len(m) > 1]
+
+
+VIDES = {singulier(m) for m in MOTS_OUTILS}
+
+
+def jetons(concept):
+    """Les jetons d'un libelle : chaque groupe separe par un blanc, en suite de mots. Un groupe compte
+    s'il porte un mot de quatre lettres ou plus ; un groupe a trait d'union (« eco-contribution »)
+    reste une suite, cherchee d'un seul tenant."""
+    return [suite for suite in (mots(g) for g in normalize(concept).split())
+            if suite and max(len(m) for m in suite) >= 4]
+
+
+def present(suite, texte):
+    """La suite apparait-elle d'un seul tenant dans le texte, chaque mot du texte COMMENCANT par le mot
+    du libelle ? « taxe » trouve « taxes », « grise » trouve « grisee », « etab » trouve
+    « etablissement » ; « syntaxe » ne contient plus « taxe », ni « opportunite » « unite »."""
+    n = len(suite)
+    return any(all(texte[i + k].startswith(suite[k]) for k in range(n)) for i in range(len(texte) - n + 1))
+
+
 def match_concepts(text, lexique):
-    """Detecte les concepts du lexique presents dans le texte (match sur sous-chaine normalisee)."""
-    text_norm = normalize(text)
+    """Detecte les concepts du lexique presents dans le texte : deux jetons du libelle trouves (un seul
+    pour un libelle d'un jeton), dont au moins un qui n'est pas un mot outil."""
+    texte = mots(text)
     matches = []
     for entry in lexique:
-        concept_norm = normalize(entry['concept'])
-        if len(concept_norm) < 4:
+        toks = jetons(entry['concept'])
+        if not toks:
             continue
-        tokens = [t for t in concept_norm.split() if len(t) >= 4]
-        if not tokens:
-            continue
-        hits = sum(1 for t in tokens if t in text_norm)
-        if hits >= min(2, len(tokens)):
+        trouves = [t for t in toks if present(t, texte)]
+        if len(trouves) >= min(2, len(toks)) and any(len(t) > 1 or t[0] not in VIDES for t in trouves):
             matches.append({
                 'concept': entry['concept'],
                 'symbols': entry['symbols'],
+                'files': entry.get('files', []),
                 'section': entry['section'],
-                'match_score': hits / len(tokens),
+                'line': entry.get('line'),
+                'match_score': len(trouves) / len(toks),
             })
-    matches.sort(key=lambda m: (-m['match_score'], m['concept']))
+    matches.sort(key=lambda m: (-m['match_score'], m['concept'], m['line'] or 0))
+    # Deux lignes de meme libelle sont deux entrees : aucune ne masque l'autre.
     seen = set()
     dedup = []
     for m in matches:
-        key = m['concept']
+        key = (m['concept'], m['line'])
         if key not in seen:
             seen.add(key)
             dedup.append(m)
@@ -95,12 +183,15 @@ def match_concepts(text, lexique):
 
 
 def pick_priority_files(matches):
-    """Heuristique : fichiers a grep en priorite selon les concepts detectes."""
+    """Fichiers a grep en priorite : ceux de la colonne « Fichier » des concepts detectes, puis les
+    symboles qui sont des fichiers sources DIVA."""
     priority = []
     for m in matches:
+        priority.extend(m.get('files', []))
         for sym in m['symbols']:
-            if sym.endswith('.dhsq') or sym.endswith('.dhsp') or sym.endswith('.dhsf') or sym.endswith('.dhsd'):
-                priority.append(sym)
+            fm = FICHIER_SOURCE.match(sym)
+            if fm:
+                priority.append(fm.group(1))
     seen = set()
     out = []
     for f in priority:
@@ -146,4 +237,9 @@ def main():
 
 
 if __name__ == '__main__':
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

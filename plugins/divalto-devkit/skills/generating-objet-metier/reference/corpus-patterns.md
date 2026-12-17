@@ -5,7 +5,7 @@
 ## Contenu
 
 - Vue d'ensemble
-- 1. Taux de presence des 22 fonctions canoniques du pattern MCHK06
+- 1. Taux de presence des 23 fonctions mesurees (les 21 de MCHK06, `Init_Module` et `Get_*_Lib`)
 - 2. Distribution du nombre total de fonctions par mchk
 - 3. Architecture mixte Function / Procedure / DObj
 - 4. Implications pour le generateur `generating-objet-metier`
@@ -48,7 +48,7 @@
 
 ---
 
-## 1. Taux de presence des 22 fonctions canoniques du pattern MCHK06
+## 1. Taux de presence des 23 fonctions mesurees (les 21 de MCHK06, `Init_Module` et `Get_*_Lib`)
 
 Presence mesuree sur les 1 244 mchk, en unifiant la typologie graphe `Function` + `Procedure` + `DObj` (le template mixe les trois).
 
@@ -80,7 +80,7 @@ Presence mesuree sur les 1 244 mchk, en unifiant la typologie graphe `Function` 
 
 ### Observations
 
-- **21 fonctions sur 22 ont un taux de presence > 94 %** -- le template genere des noms qui correspondent massivement au standard X.12.
+- **22 fonctions sur 23 ont un taux de presence d'au moins 94 %** -- le template genere des noms qui correspondent massivement au standard X.12.
 - **`get_*_lib` est l'exception** : seulement 46 % de presence. Logique -- cette fonction n'a de sens que pour une entite ayant un champ "Libelle". Dans le template actuel, elle est conditionnelle (`{% if has_libelle %}`), coherent avec l'observation.
 - **Aucun ecart critique de nommage detecte** (contrairement au skill `generating-zoom-sql` ou une procedure etait nommee differemment de la convention majoritaire).
 
@@ -100,7 +100,7 @@ Nombre total de `Function` declarees dans chaque mchk (hors procedures et DObj) 
 | 56-80 | 85 | mchk metier lourds |
 | 81-273 | 31 | cas exceptionnels (mchk de tres grosses entites) |
 
-**Mediane autour de 42-45 fonctions**. C'est plus eleve que les "22 obligatoires" et les "~52 du pattern complet" -- signe que la plupart des mchk respectent bien le pattern etendu et ajoutent typiquement quelques fonctions custom.
+**Mediane autour de 42-45 fonctions**. C'est plus eleve que les "21 obligatoires" et les "~52 du pattern complet" -- signe que la plupart des mchk respectent bien le pattern etendu et ajoutent typiquement quelques fonctions custom.
 
 Un mchk "strict" a ~38-40 fonctions. Les mchk "enrichis" en ont 45+. Les mchk exceptionnels (>80 fonctions) concernent les entites avec beaucoup de metier (probablement : ENT pour les pieces, ART pour les articles).
 
@@ -113,7 +113,7 @@ Un mchk "strict" a ~38-40 fonctions. Les mchk "enrichis" en ont 45+. Les mchk ex
 - `Procedure` : procedures sans retour (ex: `Get_{TABLE}_FieldProperties`, `Initialize_*_PreInsert`)
 - `DObj` : objets declaratifs (ex: `Init_Module` qui peut etre declaree comme DObj selon sa structure)
 
-Une analyse Cypher qui ne filtre que sur `Function` **ratera les procedures et DObj** -- conduisant a des faux "0 % de presence" comme observe lors de la premiere passe sur ce corpus.
+Une analyse Cypher qui ne filtre que sur `Function` **ratera les procedures et DObj** -- d'ou des faux "0 % de presence".
 
 Le validateur `validate_mchk.py` travaille sur le **texte brut du fichier** via regex, il n'est donc pas sensible a cette distinction. Pour les analyses de graphe, toujours utiliser l'union des trois types.
 
@@ -123,20 +123,20 @@ Le validateur `validate_mchk.py` travaille sur le **texte brut du fichier** via 
 
 | Angle | Severite | Action |
 |---|---|---|
-| **Template bien aligne avec le corpus** (22 fonctions canoniques a > 94 %, pas d'ecart de nommage) | Aucune | RAS |
+| **Template bien aligne avec le corpus** (22 des 23 fonctions mesurees a 94 % ou plus, pas d'ecart de nommage) | Aucune | RAS |
 | **`get_*_lib` conditionnelle sur `has_libelle`** | Aucune | Comportement actuel correct (46 % de presence dans le corpus = entites avec libelle) |
-| **Extensions hors 22 canoniques non quantifiees** (~30 autres fonctions canoniques du pattern complet : Seek, Find, Exists, Load, Cache, Reservation, ...) | Faible | A mesurer dans une passe dediee pour validation exhaustive |
+| **Extensions hors des 23 fonctions mesurees, non quantifiees** (~30 autres fonctions canoniques du pattern complet : Seek, Find, Exists, Load, Cache, Reservation, ...) | Faible | A mesurer dans une passe dediee pour validation exhaustive |
 | **Extensions custom par entite** (fonctions metier specifiques) | Faible | Documenter comme extensions optionnelles plutot que generees automatiquement |
 | **Median nb_fn = 42-45** | Informatif | Indicateur de taille attendue pour un mchk valide (benchmark de coherence) |
 
-**Conclusion principale** : contrairement au skill `generating-zoom-sql` ou une anomalie de nommage a ete detectee et corrigee, **le generateur de Module Check est correctement aligne sur le standard X.12**. Aucune correction du template n'est proposee a l'issue de cette passe.
+**Conclusion principale** : **le generateur de Module Check est correctement aligne sur le standard X.12**. Le template ne porte aucun ecart a corriger.
 
 ---
 
 ## 5. Limitations connues de cette analyse
 
 - **Version** : X.12 (et non X.13). Les conventions de nommage des mchk sont tres stables, mais une verification X.13 reste possible si necessaire.
-- **Pattern etendu non mesure** : le skill genere ~52 fonctions (pattern complet du mchk) dont seulement 22 sont testees ici. Les ~30 autres (Seek, Find, Exists, Load, Cache, Reservation, etc.) n'ont pas ete mesurees car chacune est declinee par entite avec un nom unique -- mesure plus couteuse qui demande une extraction par prefixe.
+- **Pattern etendu non mesure** : le skill genere ~52 fonctions (pattern complet du mchk) dont seulement 23 sont mesurees ici. Les ~30 autres (Seek, Find, Exists, Load, Cache, Reservation, etc.) n'ont pas ete mesurees car chacune est declinee par entite avec un nom unique -- mesure plus couteuse qui demande une extraction par prefixe.
 - **Extensions custom** : les fonctions metier specifiques (hors pattern) n'ont pas ete listees. Le seuil d'interet (> 30 programmes) n'a produit aucun candidat, ce qui suggere que les extensions custom sont tres variables d'une entite a l'autre.
 - **Normalisation en minuscules** : les noms d'objets du graphe sont en minuscules. Le mapping vers la forme originale (CamelCase) est implicite.
 
@@ -171,9 +171,10 @@ dictionnaires .dhsd).
 
 **Socle canonique des tables metier** : toute table `<metier>` doit inclure
 `Ce1`+`Dos`+`UserCr`+`UserMo`+`UserCrDh`+`UserMoDh` (~88 % couverture X.12).
-`UserTrace` a **retirer** (0 occurrence corpus).
+`UserTrace` n'est pas a ajouter : c'est le groupe de `UserCrDh` et `UserMoDh` (declare en `[CHAMPR]`),
+que le socle porte deja directement.
 
 **Suffixes typés sur les noms de champ** (correlation nom -> Nature) :
-voir les conventions de nommage internes, tableau "Suffixes typés sur les noms de champ".
+voir le skill `managing-diva-dictionaries`, page [reference/taxonomie-suffixes.md](../../managing-diva-dictionaries/reference/taxonomie-suffixes.md), section « Matrice canonique ».
 Extraits : `Dh`->DH (98 %), `Fl`->1,0 (95 %), `Dt`->D8 (93 %), `Qte`->12,D2 (72 %),
 `Mt`->16,D0 (65 %). Piege : `Tb` = tableau repete (Nature `X*N`), **pas** cle de table.

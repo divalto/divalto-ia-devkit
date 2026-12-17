@@ -2,12 +2,11 @@
 name: reading-multichoix
 description: >
   Lit les dictionnaires de multichoix Divalto (fichiers `XXfdmc.dhfi` d'un module
-  ERP : `gtfdmc`, `ccfdmc`, ...). Liste les multichoix disponibles, detaille les
-  entrees d'un multichoix donne, et (a venir) resout les lookups Type=3 en lisant
-  la table cible. Gere les 3 Types rencontres (1 liste fixe, 3 lookup dynamique,
-  4 identifiant externe). A utiliser pour consulter la definition d'une liste de
-  choix avant de binder un champ de dictionnaire metier via `Choix=<XXfdmc>.dhfi`
-  + `NomChoix=<NC>`. Rappelle aussi la norme (ne jamais modifier un `XXfdmc`
+  ERP : `gtfdmc`, `ccfdmc`, ...). Liste les multichoix disponibles et detaille
+  les entrees d'un multichoix donne. Gere les 3 Types rencontres (1 liste fixe,
+  3 lookup dynamique, 4 identifiant externe). A utiliser pour consulter la
+  definition d'une liste de choix avant de binder un champ de dictionnaire metier
+  via `Choix={XXfdmc}.dhfi` + `NomChoix={NC}`. Rappelle aussi la norme (ne jamais modifier un `XXfdmc`
   standard ; gerer son propre `XXfdmc`) et comment localiser/comparer un `XXfdmc`.
 ---
 
@@ -72,20 +71,22 @@ sur les Nc divergents) et reporte ce qui doit l'etre.
 
 ```bash
 # Lister tous les multichoix d'un module (Nc, Type, nb entrees)
-py .claude/skills/reading-multichoix/scripts/read_multichoix.py \
-    --file "{CHEMIN_ERP_STANDARD}\Achat-Vente\fichier\gtfdmc.dhfi" \
+py reading-multichoix/scripts/read_multichoix.py \
+    --file "<gtfdmc.dhfi du standard>" \
     --list
 
 # Detailler un multichoix precis
-py .claude/skills/reading-multichoix/scripts/read_multichoix.py \
-    --file "{CHEMIN_ERP_STANDARD}\Achat-Vente\fichier\gtfdmc.dhfi" \
+py reading-multichoix/scripts/read_multichoix.py \
+    --file "<gtfdmc.dhfi du standard>" \
     --detail AXENO
 
 # Statistiques par Type
-py .claude/skills/reading-multichoix/scripts/read_multichoix.py \
-    --file "{CHEMIN_ERP_STANDARD}\Achat-Vente\fichier\gtfdmc.dhfi" \
+py reading-multichoix/scripts/read_multichoix.py \
+    --file "<gtfdmc.dhfi du standard>" \
     --stats
 ```
+
+> `{CHEMIN_ERP_STANDARD}` / `{CHEMIN_SPECIFIQUE}` : valeurs du **contrat de session** de `understanding-integrator-workspace` (sa page `reference/contrat-session.md`) -- le standard et le specifique du workspace, jamais un chemin par defaut. Ce sont des **lignes de l'implicite**, a plat : un fichier precis du standard est la premiere copie trouvee dans leur ordre (`find_canonical_file.py`, regle R-13 de `understanding-integrator-workspace`), jamais un sous-chemin ajoute a `{CHEMIN_ERP_STANDARD}`.
 
 ---
 
@@ -97,7 +98,7 @@ py .claude/skills/reading-multichoix/scripts/read_multichoix.py \
 | `--detail <NC>` | `--file --detail NONOUI` | Dump des entrees du multichoix avec decodage selon son Type |
 | `--all-details` | `--file` | Dump de TOUS les multichoix en **une passe** : `multichoix` est un **dictionnaire indexe par Nc** (et non une liste comme `--list`), chaque valeur portant `type`, `entries` (liste decodee) et `lookup` pour les Type 3. Destine aux consommateurs machine (ex: pipeline `documenting-erp` -- le script `extract_codified_values.py` vendore ce script). |
 | `--stats` | `--file` | Distribution des Types rencontres (1 / 3 / 4) |
-| `--resolve <NC>` | `--file --resolve AXENO` | Resout un lookup Type=3 en lisant la table cible |
+| `--resolve <NC>` | `--file --resolve AXENO` | **Non implemente** : rend `resolved: false` et une erreur (exit 1). Pour un Type=3, `--detail` donne la table cible, a lire avec `reading-isam-files` |
 
 Ces modes sont mutuellement exclusifs. Le fichier est toujours passe via `--file` (chemin complet du `gtfdmc.dhfi`).
 
@@ -112,8 +113,8 @@ Ces modes sont mutuellement exclusifs. Le fichier est toujours passe via `--file
 > dictionnaire standard porte **842 caracteres accentues**.
 
 > **`multichoix` n'a pas la meme forme selon le mode** : une **liste** pour `--list`, un
-> **dictionnaire indexe par Nc** pour `--all-details`. C'est le piege qui a coute un
-> script a un partenaire -- lire attentivement les deux exemples ci-dessous.
+> **dictionnaire indexe par Nc** pour `--all-details` -- lire attentivement les deux
+> exemples ci-dessous.
 
 ### `--list`
 
@@ -121,8 +122,8 @@ Ces modes sont mutuellement exclusifs. Le fichier est toujours passe via `--file
 {
   "success": true,
   "file": ".../Achat-Vente/fichier/gtfdmc.dhfi",
-  "total_nc": 881,
-  "total_records": 2869,
+  "total_nc": 879,
+  "total_records": 2858,
   "multichoix": [
     { "nc": "ACOMPTE", "type": "1", "entries": 2 },
     { "nc": "AXENO", "type": "3", "entries": 1 },
@@ -181,7 +182,7 @@ for nc, mc in d["multichoix"].items():            # dict, PAS une liste
 
 ### `--detail <NC>`
 
-Pour Type=1 (liste fixe) -- le champ `choix` est le libelle affiche, `valeur` est parfois vide (le libelle fait office de code), parfois rempli (code numerique separe) :
+Pour Type=1 (liste fixe) -- le champ `choix` est le libelle affiche, `valeur` est parfois vide (elle vaut alors le rang du choix, a partir de 1), parfois rempli (code numerique separe) :
 
 ```json
 {
@@ -194,6 +195,8 @@ Pour Type=1 (liste fixe) -- le champ `choix` est le libelle affiche, `valeur` es
   ]
 }
 ```
+
+**`ce` n'est pas la valeur du choix.** C'est le code enregistrement du fichier : `1` pour le premier enregistrement du multichoix (qui porte aussi sa definition), `2` pour chacun des suivants. Sur `NONOUI` il coincide avec le rang parce qu'il n'y a que 2 choix ; des le troisieme il ne coincide plus -- `AFFETATPFC` rend `ce` = 1, 2, 2, 2, 2, 2 pour des valeurs 1 a 6. Quand `valeur` est vide, la valeur d'un choix est son **rang**, c'est-a-dire sa position dans `entries` a partir de 1 : c'est ce que recoit une donnee numerique ; une donnee alphanumerique recoit le texte du choix (detail : [reference/multichoix-types.md](reference/multichoix-types.md)).
 
 Pour Type=3 (lookup dynamique) -- les champs enreg/donnee/prefixe/ideb/ifin definissent la table cible :
 
@@ -233,11 +236,11 @@ Pour Type=4 (identifiant externe) -- le champ `valeur` porte l'identifiant :
 ```json
 {
   "success": true,
-  "total_nc": 881,
+  "total_nc": 879,
   "by_type": {
-    "1": { "count": 795, "pct": 90.2 },
+    "1": { "count": 793, "pct": 90.2 },
     "3": { "count": 31,  "pct": 3.5 },
-    "4": { "count": 55,  "pct": 6.2 }
+    "4": { "count": 55,  "pct": 6.3 }
   }
 }
 ```
@@ -262,7 +265,7 @@ Documentation generale du dictionnaire multichoix : section dediee du workspace.
 
 | Script | Role | Entree | Sortie |
 |--------|------|--------|--------|
-| `scripts/read_multichoix.py` | Lit et interprete `gtfdmc.dhfi` selon le mode demande | `--file` + `--list` / `--detail NC` / `--stats` / `--resolve NC` | JSON (voir section Format de sortie) |
+| `scripts/read_multichoix.py` | Lit et interprete `gtfdmc.dhfi` selon le mode demande | `--file` + `--list` / `--detail NC` / `--all-details` / `--stats` / `--resolve NC` [+ `--dll-path` / `--sys-dir`] | JSON (voir section Format de sortie) |
 
 **Exit codes** :
 
@@ -275,7 +278,7 @@ Documentation generale du dictionnaire multichoix : section dediee du workspace.
 ## References
 
 - [reference/multichoix-types.md](reference/multichoix-types.md) : detail des 3 Types avec exemples empiriques
-- Structure JSON compatible `reading-isam-files` : `.claude/skills/reading-isam-files/scripts/structures/structure_gtfdmc_ch60.json`
+- Structure JSON compatible `reading-isam-files` : `reading-isam-files/scripts/structures/structure_gtfdmc_ch60.json`
 
 ## Points ouverts
 

@@ -4,7 +4,7 @@
 
 - Quand utiliser
 - Grammaire
-- Regle canonique -- le champ DIVA contient le chemin d'acces au fichier
+- Ce que contient la donnee -- un nom de fichier, un nom de bitmap de la feuille de styles, ou un nom interne `#`
 - Pattern multi-dimensions dans `donnee=`
 - Les 8 valeurs `actionbitmap=`
 - `saisie=non` -- contrainte structurelle
@@ -50,9 +50,9 @@ saisie=non                            ; boilerplate -- voir section "saisie=non"
 
 ---
 
-## Regle canonique -- le champ DIVA contient le chemin d'acces au fichier
+## Ce que contient la donnee -- un nom de fichier, un nom de bitmap de la feuille de styles, ou un nom interne `#`
 
-**Pour un bitmap_variable, le champ DIVA cible (`donnee=record,champ,instance`) contient le CHEMIN D'ACCES au fichier image**. Le runtime Ywpf lit ce chemin et charge l'image en consequence.
+**La donnee liee (`donnee=record,champ,instance`) contient, au moment de l'affichage** (documentation Divalto, page « Objet Image variable », masques ecran) : **soit le nom d'un fichier image** (`.gif`, `.jpg`, `.png`, `.bmp`..., avec l'extension), **soit un nom de bitmap de la feuille de styles** (`AFF_COMPTA`), **soit un nom de bitmap interne precede de `#`** (`#aff_compta`). Cela vaut aussi pour une image placee dans un tableau (`[bitmap_variable_tab]`). Le standard alimente surtout ces champs par un chemin de fichier (champs ci-dessous).
 
 Champs typiques observes dans le standard :
 
@@ -64,7 +64,7 @@ Champs typiques observes dans le standard :
 | `ImageBqy` | "IMage ou bqy affiche sur le menu" | Alpha | Image ou requete bqy |
 | `ChoixRessource` | "Multi-choix des ressources" | Alpha 40*3 | Cle de ressource multi-occurrence |
 
-**Convention** : tous les champs cibles sont de type **Alpha** (texte). Pas de blob, pas d'entier. La valeur est traitee comme chemin a la lecture.
+**Convention** : tous les champs cibles sont de type **Alpha** (texte). Pas de blob, pas d'entier : la valeur est lue comme un nom -- de fichier, ou de bitmap de la feuille de styles.
 
 Pour un champ custom, prevoir une Nature Alpha de capacite suffisante (256 octets pour un path Windows complet).
 
@@ -144,7 +144,7 @@ Conclusion : la ligne `saisie=non` est un **boilerplate** genere automatiquement
 
 ## Pilotage runtime quasi-nul
 
-A la difference du `bitmap_constante` (14% avec `noms=`) et du `cadre` (58%) ou du `champ` (variable selon usage), seuls **4.8%** des `bitmap_variable` ont un `noms=` declare. Et **un seul** est reellement pilote par `XmeSetAttribut` dans le standard : `animation` (utilise dans 4 fichiers, avec un seul attribut `AN_VISIBILITE` -- `AV_CACHE`/`AV_VISIBLE`).
+A la difference du `bitmap_constante` (8 % avec `noms=`) et du `cadre` (65 %) ou du `champ` (variable selon usage), seuls **4,7 %** des `bitmap_variable` (5 sur 107 au standard X.13) ont un `noms=` declare. Et **un seul** est reellement pilote par `XmeSetAttribut` dans le standard : `animation` (utilise dans 4 fichiers, avec un seul attribut `AN_VISIBILITE` -- `AV_CACHE`/`AV_VISIBLE`).
 
 Exemple concret -- `doem000.dhsf` + `dopmfene.dhsp` :
 
@@ -173,9 +173,9 @@ Le pilotage dynamique se fait essentiellement **via le contenu du champ DIVA** (
 
 ## Anti-patterns
 
-1. **Pointer un champ DIVA qui ne contient PAS un chemin** -- bitmap_variable interprete la valeur comme chemin, donc un champ avec une valeur arbitraire (entier, code metier) ne fonctionnera pas.
+1. **Pointer un champ DIVA qui ne contient ni un nom de fichier, ni un nom de bitmap de la feuille de styles** -- une valeur arbitraire (entier, code metier) ne designe aucune image.
 2. **Champ DIVA de Nature non-Alpha** -- les chemins sont des chaines (256 caracteres typique). Un champ entier ou date est inadapte.
-3. **Confondre `bitmap_variable` et `bitmap_constante`** -- variable = chemin dans un champ DIVA, constante = nom dans la feuille de style.
+3. **Confondre `bitmap_variable` et `bitmap_constante`** -- variable = image choisie a l'execution par la valeur d'un champ DIVA (fichier ou bitmap de la feuille de styles), constante = image fixee dans le masque, par la feuille de style.
 4. **Omettre `actionbitmap=`** -- pour une image de taille inconnue au runtime, definir l'adaptation est crucial (`reduire` ou `remplir` les plus utilises).
 5. **Tenter de definir `[param_bitmapv]` avec des proprietes** -- la sous-section est vide a 100% dans le standard.
 6. **Modifier `saisie=`** -- propriete boilerplate, non modifiable via AGL.

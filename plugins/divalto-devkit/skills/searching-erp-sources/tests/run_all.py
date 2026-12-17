@@ -5,7 +5,7 @@
 Aucun poste Divalto requis : cf. tests/README.md pour ce que chaque cas rejoue.
 
 Lancer :
-    py .claude/skills/searching-erp-sources/tests/run_all.py
+    py searching-erp-sources/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -16,12 +16,24 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITES = [
     "test_honnetete_sortie.py",
+    "test_extract_dhop_protos.py",
+    "test_perimetre_workspace.py",
+    "test_preuves_recherche.py",
+    "test_appelants_et_declarations.py",
+    "test_recensement_appelants.py",
 ]
 
 
 def main():
     if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
         sys.stdout.reconfigure(encoding="utf-8")
+
+    # Une suite posee dans tests/ et absente de SUITES ne tournerait jamais : le passage tombe et la nomme.
+    oubliees = sorted(f for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py") and f not in SUITES)
+    if oubliees:
+        print("ECHEC : %d suite(s) de tests/ absente(s) de SUITES, jamais lancee(s) : %s"
+              % (len(oubliees), ", ".join(oubliees)))
+        sys.exit(1)
 
     failed = []
     for suite in SUITES:

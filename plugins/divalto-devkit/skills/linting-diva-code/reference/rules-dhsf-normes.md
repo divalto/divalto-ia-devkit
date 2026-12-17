@@ -63,15 +63,27 @@ Les regex de matching (insensibles a la casse) :
 
 **Detection** : lit les premieres `nb_lig=N` et `nb_col=M` du fichier (typiquement page 1). Verifie presence dans le set autorise. Si hors liste, warning avec la taille trouvee et la liste complete.
 
-**Note** : `35x130` est une derogation tacite acceptee (73 masques X.13 l'utilisent, validation Stephane 2026-04-21).
+**Note** : `35x130` est une derogation tacite acceptee (73 masques X.13 l'utilisent, validee le 2026-04-21).
+
+**Hors perimetre : l'ecran Telnet.** Un ecran Telnet (un terminal radio, une douchette : `17x40` ou
+`22x40` au standard X.13) n'est pas juge par E19. Il se reconnait a un style `TNT_` ou un enregistrement
+`a5tnt*` (`wstyle="TNT_STD"` ; `"a5dd.dhsd",,a5tnttitre,...` declare dans `[enregistrements]`) : le
+menu general des douchettes, `gteerf001.dhsf`, n'a que des styles ordinaires. Ces tailles sont celles
+d'un ecran PC, et le format Telnet est hors perimetre par defaut : on ne s'y attaque que sur demande
+explicite. Mesure : les 59 ecrans Telnet du standard (58 a style `TNT_`, plus `gteerf001.dhsf`) etaient
+tous signales, a tort ; les 6 masques a enregistrement `a5tnt*` sont tous des ecrans Telnet.
 
 ## E20 -- Groupbox sous-dimensionne (2026-04-23)
 
 **Severite** : `error`
 
-**Condition** : pour chaque `[groupbox]` contenant N enfants (`[champ]`, `[obj_texte]`, `[case_a_cocher]`, `[bouton_radio]`, `[groupe_radio]`), verifier `taille_H >= N * 10 + 18` (borne min : espacement 10).
+**Condition** : pour chaque `[groupbox]`, `taille_H >= NbLignes * 10 + 18` (borne min :
+espacement 10). **`NbLignes` est le nombre de positions Y DISTINCTES** parmi les enfants
+(`[champ]`, `[obj_texte]`, `[case_a_cocher]`, `[bouton_radio]`, `[groupe_radio]`), pas le
+nombre d'enfants : une grille 2x2 porte 4 enfants sur 2 lignes. Compter les enfants
+rejetterait une disposition en grille parfaitement correcte.
 
-**Pourquoi** : formule canonique `NbLignes * espacement (10/12/14) + 18` (15 titre + 3 marge bas). Un groupbox sous-dimensionne tronque son titre ou le chevauche avec le premier champ -- incident RaceChat 2026-04-23 : titre "Description" reduit a "...cription".
+**Pourquoi** : formule canonique `NbLignes * espacement (10/12/14) + 18` (15 titre + 3 marge bas). Un groupbox sous-dimensionne tronque son titre ou le chevauche avec le premier champ -- cas observe : un titre "Description" rendu "...cription".
 
 **Heuristique** : scan minimal regex (`_extract_all_groupboxes`). Les groupboxes sans enfants typographiques sont ignores.
 
@@ -89,7 +101,19 @@ Les regex de matching (insensibles a la casse) :
 
 ## Tests
 
-Les 4 regles ont ete validees sur l'echantillon X.13 (2026-04-21) :
+**E20 et E21 n'ont jamais ete validees sur un corpus** -- et E20 ne peut pas se
+declencher. Mesure : **0 groupbox avec un enfant vu**, ni sur les 2 438 masques du pack X.13
+(10 787 groupbox), ni sur les 13 161 masques de l'ensemble des packs livres
+(56 590 groupbox). L'extracteur ne compte comme enfants que les blocs **imbriques** sous le
+groupbox, alors que dans la grammaire reelle les champs d'un groupbox sont ses **freres**,
+au meme niveau d'indentation ; l'appartenance est **geometrique**, pas syntaxique. Un
+`n_children` toujours nul fait sortir la regle avant tout controle.
+
+> Retenir la forme du constat : « 0 faux positif » est aussi ce que rend une regle qui ne
+> voit rien. Un compte de declenchements a zero ne prouve la justesse de rien tant qu'on
+> n'a pas montre que la regle peut se declencher.
+
+Les 4 regles E16-E19 ont ete validees sur l'echantillon X.13 (2026-04-21) :
 - 100 zooms aleatoires : 0 faux positif sur E16 et E17 ; 3 anomalies E19 reelles detectees ; E18 info produite sur tous (stat variable).
 - Templates du skill `manipulating-dhsf-screens` : 0 warning/erreur (apres correction `template_ecran_crud.dhsf` 30x120 -> 33x120).
 

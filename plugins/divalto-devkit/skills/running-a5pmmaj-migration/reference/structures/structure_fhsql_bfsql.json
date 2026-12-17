@@ -1,0 +1,52 @@
+{
+  "Dictionnaire": "sqlfdd.dhsd",
+  "Table": "Bfsql",
+  "Base": "Fhsql",
+  "PhysicalFile": "fhsql.dhfi",
+  "TailleEnreg": 1020,
+  "Ce": "B",
+  "Description": "FHSQL : parametre de connexion (contient la chaine de connexion : ne jamais recopier dans un runbook).",
+  "Keys": {
+    "Clec": {
+      "Letter": "C",
+      "Fields": [
+        "Ce",
+        "Param"
+      ]
+    }
+  },
+  "Structure": [
+    {
+      "Nom": "Ce",
+      "Offset": 0,
+      "Taille": 1
+    },
+    {
+      "Nom": "Param",
+      "Offset": 1,
+      "Taille": 8,
+      "Type": "C"
+    },
+    {
+      "Nom": "Texte",
+      "Offset": 9,
+      "Taille": 256,
+      "Type": "C"
+    },
+    {
+      "Nom": "Typebase",
+      "Offset": 265,
+      "Taille": 1
+    },
+    {
+      "Nom": "CompatibiliteIndexConditionnels",
+      "Offset": 266,
+      "Taille": 1
+    },
+    {
+      "Nom": "PresenceRowVersion",
+      "Offset": 267,
+      "Taille": 1
+    }
+  ]
+}

@@ -11,7 +11,7 @@
       "code": "BAD",
       "label": "Entite avec affirmations non sourcees",
       "module": "TST",
-      "source_file": ".claude\\skills\\reviewing-erp-doc\\test_fixtures\\fixture-simple\\entity\\BAD.yaml",
+      "source_file": "test_fixtures\\fixture-simple\\entity\\BAD.yaml",
       "affirmations": [
         {
           "yaml_path": "business.role",
@@ -78,7 +78,7 @@
       "code": "OKK",
       "label": "Entite propre (sourcee correctement)",
       "module": "TST",
-      "source_file": ".claude\\skills\\reviewing-erp-doc\\test_fixtures\\fixture-simple\\entity\\OKK.yaml",
+      "source_file": "test_fixtures\\fixture-simple\\entity\\OKK.yaml",
       "affirmations": [
         {
           "yaml_path": "business.role",

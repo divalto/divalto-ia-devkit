@@ -2,9 +2,9 @@
 name: reading-fstyle
 description: >
   Lit les feuilles de style ISAM Divalto (`fstyle.dhfi` et 3 variantes WPF /
-  impression / web dans `C:\divalto\sys\`). Liste les styles disponibles,
-  detaille un style, resout les references i18n des libelles `tbl*` (ex:
-  TBLART -> `#tblart`). Gere les 7 Types semantiques : 1 police, 2 couleur
+  impression / web du repertoire systeme Divalto, `sys\`). Liste les styles
+  disponibles, detaille un style, resout les references i18n des libelles `tbl*`
+  (ex: TBLART vers `#tblart`). Gere les 7 Types semantiques : 1 police, 2 couleur
   RGB, 3 reference i18n, 5 style global STD, 6 cadre, 7 style compose,
   9 contexte. A utiliser pour consulter la definition graphique d'un style
   nomme consomme par les multichoix Type=4 (`LstStyleWpf` / `LstStyleImp` /
@@ -31,19 +31,19 @@ description: >
 
 ```bash
 # Lister tous les styles d'une variante (par defaut : wpf)
-py .claude/skills/reading-fstyle/scripts/read_fstyle.py \
+py reading-fstyle/scripts/read_fstyle.py \
     --variant wpf --list
 
 # Detailler un style specifique
-py .claude/skills/reading-fstyle/scripts/read_fstyle.py \
+py reading-fstyle/scripts/read_fstyle.py \
     --variant wpf --detail TBLART
 
 # Statistiques par Type
-py .claude/skills/reading-fstyle/scripts/read_fstyle.py \
+py reading-fstyle/scripts/read_fstyle.py \
     --variant wpf --stats
 
 # Resoudre un nom dans les 3 variantes (wpf -> legacy -> imp)
-py .claude/skills/reading-fstyle/scripts/read_fstyle.py --resolve TBLART
+py reading-fstyle/scripts/read_fstyle.py --resolve TBLART
 ```
 
 Fichier custom via `--file` :
@@ -59,7 +59,7 @@ py read_fstyle.py --file "C:\autre\chemin\fstyle.dhfi" --list
 |------|-----------|-------------|
 | `--list` | `--variant` OU `--file` | Liste des styles (nom, type) en JSON |
 | `--detail <NOM>` | `--variant` OU `--file` + `--detail` | Detail d'un style avec decodage typise |
-| `--all-details` | `--variant` OU `--file` | Dump complet de tous les styles (consommation machine) |
+| `--all-details` | `--variant` OU `--file` | Dump complet de tous les styles en **une passe** : `styles` est un **dictionnaire indexe par nom de style** (en majuscules), et non une liste comme `--list` ; chaque valeur porte le decodage de `--detail` (sans `found`). Destine aux consommateurs machine. |
 | `--stats` | `--variant` OU `--file` | Distribution des Types rencontres |
 | `--resolve <NOM>` | `--resolve` + optionnel `--variant-order` | Interroge les variantes dans l'ordre et retourne la premiere correspondance |
 
@@ -123,7 +123,27 @@ Modes mutuellement exclusifs. `--variant` ou `--file` sont requis sauf pour `--r
 > **`attributs_non_decodes` dit ce que la sortie ignore.** La 4e composante vaut `0` partout et
 > sa semantique n'est **pas** etablie : elle n'est donc pas nommee « alpha ». Le champ de
 > drapeaux qui distingue les 21 collisions restantes n'est pas interprete non plus. **Un
-> decodage muet sur ses trous parait complet** -- c'est le defaut que ce lot corrige.
+> decodage muet sur ses trous parait complet** -- c'est le defaut que ce champ corrige.
+
+### `--all-details`
+
+`styles` y est un **dictionnaire** (cle = nom du style en majuscules), pas la liste de `--list`
+(valeurs abregees ci-dessous ; chacune porte le decodage complet de `--detail`) :
+
+```json
+{
+  "success": true,
+  "file": ".../fstylewpf.dhfi",
+  "total": 1655,
+  "styles": {
+    "ARIAL10": { "type": "1", "nom": "ARIAL10", "taille": "10", "famille": "Arial" },
+    "AFFERR":  { "type": "2", "nom": "AFFERR", "r": 255, "g": 0, "b": 0 }
+  }
+}
+```
+
+Pour parcourir : `for nom, style in data["styles"].items()` -- par exemple, compter les familles
+des polices (`type == "1"`, champ `famille`).
 
 ### `--resolve TBLART`
 
@@ -193,14 +213,21 @@ Detail complet + exemples empiriques dans [reference/fstyle-types.md](reference/
 
 Les 4 variantes du dossier `C:\divalto\sys\` ont la meme structure ISAM -- seul le contenu diverge selon le contexte de rendu.
 
-| Variante | Fichier | Role | Records | TBL* |
-|----------|---------|------|---------|------|
-| `wpf` | `fstylewpf.dhfi` | WPF moderne (**prioritaire**) | 1655 | 223 |
-| `legacy` | `fstyle.dhfi` | WinForms historique | 794 | 73 |
-| `imp` | `fstyleimp.dhfi` | Impression | 588 | 13 |
-| `web` | `fstyleweb.dhfi` | Web (minimal, 0 `tbl*`) | 56 | 0 |
+> **Quelle variante interroger : celle que le masque declare.** Chaque masque nomme sa
+> feuille de styles dans son en-tete : `feuille_style="<fichier>.dhfi"` (parametres
+> generaux du masque, page « Feuille de styles » de la documentation Divalto). Lire cette
+> ligne, puis passer la variante correspondante (`--variant`) ou le fichier (`--file`).
+> **L'extension ne suffit pas** : dans le standard X.13, des masques d'impression `.dhsi`
+> declarent `fstyle.dhfi`, pas `fstyleimp.dhfi`.
 
-L'ordre de resolution par defaut pour `--resolve` est `wpf,legacy,imp` (web exclu car 0 `tbl*`). Personnalisable via `--variant-order "legacy,wpf,imp"`.
+| Variante | Fichier | Role | Declaree par (standard X.13) | Records | TBL* |
+|----------|---------|------|------------------------------|---------|------|
+| `wpf` | `fstylewpf.dhfi` | WPF moderne | masques ecran `.dhsf` (2438 sur 2438) | 1655 | 223 |
+| `legacy` | `fstyle.dhfi` | WinForms historique | 28 masques d'impression `.dhsi` sur 811 | 794 | 73 |
+| `imp` | `fstyleimp.dhfi` | Impression | masques d'impression `.dhsi` (783 sur 811) | 588 | 13 |
+| `web` | `fstyleweb.dhfi` | Web (minimal, 0 `tbl*`) | aucun masque du standard X.13 | 56 | 0 |
+
+L'ordre de resolution par defaut pour `--resolve` est `wpf,legacy,imp` (web exclu car 0 `tbl*`). Personnalisable via `--variant-order "legacy,wpf,imp"`. Cet ordre sert a retrouver un libelle `tbl*` dont on ne connait pas la feuille ; `wpf` y passe en premier parce qu'elle porte le plus de `tbl*`, pas parce qu'elle serait la feuille d'un masque donne. **Pour un masque connu, ne pas passer par `--resolve`** : lire sa `feuille_style`.
 
 ---
 
@@ -208,7 +235,7 @@ L'ordre de resolution par defaut pour `--resolve` est `wpf,legacy,imp` (web excl
 
 | Script | Role | Entree | Sortie |
 |--------|------|--------|--------|
-| `scripts/read_fstyle.py` | Lit et interprete `fstyle*.dhfi` selon le mode demande | `--variant` ou `--file` + mode | JSON (voir Format de sortie) |
+| `scripts/read_fstyle.py` | Lit et interprete `fstyle*.dhfi` selon le mode demande | `--variant` ou `--file` + mode [+ `--dll-path` / `--sys-dir`] | JSON (voir Format de sortie) |
 
 ### Exit codes
 
@@ -220,7 +247,7 @@ L'ordre de resolution par defaut pour `--resolve` est `wpf,legacy,imp` (web excl
 
 ### Prerequis
 
-- `DhxIsam64.dll` accessible sous `C:\divalto\sys\` (meme prerequis que `reading-multichoix`)
+- `DhxIsam64.dll` et les `fstyle*.dhfi` du repertoire systeme Divalto, trouve dans l'ordre `--dll-path` / `--sys-dir` > env `DIVALTO_SYS_DIR` > registre Divalto > repli `C:\divalto\sys` (meme resolution que `reading-multichoix`)
 - Python 3 (pas de dependance externe)
 
 ---
@@ -236,7 +263,6 @@ L'ordre de resolution par defaut pour `--resolve` est `wpf,legacy,imp` (web excl
 
 - **FS-01** : localiser la ressource i18n qui resout `#tblart -> "Article"` (fichier `.lng` ou ressources XAML des DLL WPF `DH.*`). Sans cela, la resolution s'arrete a la cle i18n.
 - **FS-02** : couvrir les 8 orphelins DAV (`TBLAFF`, `TBLMAINT`, `TBLMOINS`, `TBLPLUS`, `TBLSMILEY1-3`, `TBLNOTESEQ`). Verifier : 5e fstyle non identifie, custom, ou generation dynamique.
-- **FS-03** : integrer ce skill dans `documenting-erp` (vendoring + enrichissement rendu `_(icone "TBLART", style WPF)_`). Leve le defaut de rendu des libelles `tbl*` dans les livrables de documentation.
 - **FS-04** : formaliser la semantique des flags Type 3 (`001` / `000AUTOMATIQUE` observes empiriquement).
 - **FS-05** : formaliser le **champ de drapeaux** du Type 1 (octet ~123, observe `0010000000`, `0001011111`, `0.01111011`). C'est lui qui distingue les **21 styles** encore indistinguables apres le decodage de la couleur. Declare `non decode` en attendant.
 - **FS-06** : etablir la semantique de la **4e composante de couleur** du Type 1, constante a `0` sur les 142 enregistrements mesures. Ne pas la supposer equivalente au canal `a` du Type 2 sans preuve.

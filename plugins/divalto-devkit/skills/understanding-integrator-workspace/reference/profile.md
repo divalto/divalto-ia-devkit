@@ -32,7 +32,7 @@ Ce document detaille **R-15** -- la lecture du profil du `.dhpt` pour comprendre
    > | `cheminbases` | `[general]` | **Sources** standard (`/sources/v<X>/`) -- les .dhsp, .dhsq, .dhsd, .dhsf | Resolution des surcharges (xwin7 retrouve les fichiers `<base>_sql.dhsf` etc.) |
    > | `repobjet` | `[profil]` | **Objets compiles** standard (`/objets/v<X>/`) -- les .dhof, .dhoq | Phase de link au build |
    >
-   > Confondre les deux (declarer `cheminbases` vers `/objets/...` au lieu de `/sources/...`) fait ouvrir le `.dhpt` en erreur dans xwin7. Voir [`managing-diva-projects/reference/dhpt-structure.md`](../../managing-diva-projects/reference/dhpt-structure.md) section "[general] -- Sous-section `cheminbases`" pour le detail de la convention (relatif au `.dhpt` avec `flagrelatif=1`, casse lowercase des noms de version, exemple complet).
+   > Confondre les deux (declarer `cheminbases` vers `/objets/...` au lieu de `/sources/...`) fait ouvrir le `.dhpt` en erreur dans xwin7. Voir [`managing-diva-projects/reference/dhpt-structure.md`](../../managing-diva-projects/reference/dhpt-structure.md) section "[general] -- Sous-section `cheminbases`" pour le detail de la convention (relatif au `.dhpt` avec `flagrelatif=1`, exemple complet). La casse des noms de version n'a pas d'effet : les chemins Harmony y sont insensibles.
 
 4. **Resoudre chaque chemin** : tous ces champs contiennent des chemins harmony (`/<alias>/<reste>`) ou Windows absolus -> resolution via R-3/R-4/R-5 (voir [harmony-paths.md](harmony-paths.md)).
 
@@ -56,6 +56,19 @@ Chaque path du profil doit exister dans le search path de l'implicite (ou etre u
 - `repbrowsesurcharge` matche une ligne SPECIFIQUE de l'implicite (ex: `/specifs/<workspace>/navigation/`)
 
 Si un path du profil n'a pas de correspondance dans l'implicite -> configuration incoherente, signaler au collaborateur (P-B), ne pas "reparer" silencieusement.
+
+**Ce que confronte l'audit** (`check_workspace_coherence.py`) :
+- Un profil n'est confronte qu'a l'implicite **qu'il declare** (`implicites=`, compare sur le nom de fichier, casse ignoree) ; un profil sans `implicites=` est confronte. Valeur absente de l'implicite : constat `coherence-profil-implicite`, **avertissement**, un par champ.
+- Les profils qui declarent un **autre** implicite ne sont pas evalues : **un** avertissement `coherence-profil-implicite-non-evaluee` les compte (detail par profil dans `profils`), et dit aussi quand aucun profil ne declare l'implicite audite (`implicites_declares`). L'audit reste alors « a presenter » : une partie n'a pas ete verifiee. Pour l'evaluer, relancer l'audit avec l'implicite que ces profils declarent.
+- Defaut de l'audit, corrige et rejoue par un test (#972) : confronter tous les profils a un implicite substitue levait des avertissements, un par couple (profil, champ), qui noyaient les vraies erreurs du rapport.
+
+### Ce que xwin fait du profil, et le correctif le plus recent
+
+- **A l'ouverture du projet dans xwin, apres le choix du profil**, les repertoires des objets standard (`repobjet`) et des objets specifiques (`repobjetsurcharge`) du profil sont **repetes en tete de l'implicite**. Le profil doit donc etre coherent avec l'implicite que lit l'execution, qui, elle, ne connait pas le profil.
+- **Correctifs** : Divalto livre des **service packs** et des **hot fix**. Ce sont des repertoires distincts, places **avant** le pack dans l'implicite, qui ne contiennent **que** les correctifs, jamais une version complete.
+- **Regle** : le repertoire des objets standard du profil (`repobjet`) et les sources standard de la surcharge (`cheminbases`) doivent pointer le **correctif le plus recent** ; sinon le projet est mal configure, a signaler.
+- **Le nom ne le prouve pas** : il n'y a aucune regle de nommage, le partenaire nomme ses repertoires comme il veut. Le chiffre le plus eleve n'est qu'une presomption. L'audit (`check_workspace_coherence.py`, constat `correctif-plus-recent-presume`, avertissement) presente les repertoires qui prolongent le nom du pack -- vus dans l'implicite ou a cote sur le disque, avec leur date -- et le collaborateur confirme. C'est sa confirmation, pas le nom, qui fait l'erreur de configuration.
+- **`cheminbases` hors de l'implicite** : si le pack qu'il vise n'est pas une ligne de l'implicite, la surcharge se construit sur une autre base que celle du search path, sans erreur de compilation -- constat `cheminbases-implicite`, **erreur**, un par valeur (les `.dhpt` concernes dans `dhpts`).
 
 ### Cas d'usage debloques
 
@@ -86,7 +99,7 @@ Pour un audit complet, comparer les valeurs des 4 champs entre tous les `.dhpt` 
 | `repbrowse` | Identique entre tous les `.dhpt` | Idem |
 | `repobjetsurcharge` | Identique OU specifique par domaine (selon convention partenaire) | Divergence -> verifier si c'est intentionnel |
 | `repbrowsesurcharge` | Identique OU specifique par domaine | Idem |
-| `cheminbases` | Identique entre tous les `.dhpt` | Divergence = bug critique |
-| `versioncible` | Identique entre tous les profils de meme niveau (debug/release) | Divergence = probable typo (cas observe en terrain) |
+| `cheminbases` | Meme pack entre tous les `.dhpt` d'une meme famille (un AddOn a la sienne), casse indifferente | Divergence -> avertissement `coherence-cheminbases` ; pack absent de l'implicite -> erreur `cheminbases-implicite` |
+| `versioncible` | Identique entre tous les profils de meme niveau (debug/release) | Divergence -> verifier (faute de frappe possible) |
 
 Une typo sur `versioncible` (par ex. `X.41` partout sauf un profil ou c'est `X.37`) est une anomalie classique a detecter -- elle ne casse pas necessairement la compilation immediatement mais cree des artefacts incompatibles a terme.

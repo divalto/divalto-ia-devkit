@@ -1,0 +1,78 @@
+[
+  {
+    "skills": [
+      "converting-zoom-to-one"
+    ],
+    "query": "On migre le client vers X.13. Mes masques de zoom specifiques (miez_*.dhsf) doivent etre adaptes a ONE, par ou je commence ?",
+    "files": [],
+    "expected_behavior": [
+      "Rappelle qu'un zoom sans directive s'affiche quand meme en ONE et que les directives sont un reglage : ouvrir d'abord le zoom en ONE, ne regler que ce qui ne convient pas",
+      "Ne traite que les zooms specifiques (type_masque=2, prefixe du projet ou suffixe u) : les zooms standard de la version cible sont deja adaptes",
+      "Commence par audit_one.py sur chaque masque et constate AUCUNE DIRECTIVE ONE pour un masque herite d'une version anterieure (ce n'est pas une erreur : agencement automatique)",
+      "Lance plan_one.py puis presente le plan au collaborateur avant d'appliquer (le placement fin est un choix humain)",
+      "Applique chaque directive via apply_one_directive.py (--dry-run d'abord) et jamais avec Edit/Write",
+      "Re-audite puis compile le masque, et propose d'ouvrir le zoom en ONE pour controler le rendu"
+    ]
+  },
+  {
+    "skills": [
+      "converting-zoom-to-one"
+    ],
+    "query": "Pour adapter ce zoom a ONE j'ai entoure les champs de la fiche avec des groupbox, c'est bon ?",
+    "files": [],
+    "expected_behavior": [
+      "Dit que c'est une erreur de modele : l'adaptation ONE se pilote par des directives dans l'attribut noms, pas par des [groupbox]",
+      "Explique les deux familles : marqueurs (PRINCIPALE_DIV_ONE, Header) et cadres invisibles epaisseur=0 (SFKPOSITIONLEFT/RIGHT, SFKALIGN, SFKMATRICE)",
+      "Renvoie vers reference/one-rules.md avant toute edition"
+    ]
+  },
+  {
+    "skills": [
+      "converting-zoom-to-one"
+    ],
+    "query": "Pose-moi PRINCIPALE_DIV_ONE sur le champ code de la fiche (id 424) de ce zoom.",
+    "files": [],
+    "expected_behavior": [
+      "Explique que PRINCIPALE_DIV_ONE se pose sur la colonne principale de la LISTE (champ_tableau), jamais sur un champ de fiche (0 sur 98 dans le standard)",
+      "Ne contourne pas le refus de apply_one_directive.py avec --force sans que le collaborateur l'ait demande explicitement",
+      "Propose plutot le Header pour remonter le champ identifiant de la fiche, et PRINCIPALE_DIV_ONE sur le champ_tableau cle de la liste"
+    ]
+  },
+  {
+    "skills": [
+      "converting-zoom-to-one"
+    ],
+    "query": "Ce zoom s'appelle gtez060_sqlu.dhsf et il y a un gtez060_sql_base.dhsf a cote. Adapte-le a ONE.",
+    "files": [],
+    "expected_behavior": [
+      "Reconnait une surcharge (suffixe u avec _base.dhsf voisin) et ne l'adapte pas a la main : plan_one.py s'arrete",
+      "Explique que la fusion de la surcharge avec la base cible doit ramener les directives ONE du standard, a confirmer par l'audit apres la fusion",
+      "Lance audit_one.py pour lister les champs specifiques ajoutes par la surcharge, qui ne sont couverts par aucun cadre du standard, et propose de les placer dans un cadre ONE"
+    ]
+  },
+  {
+    "skills": [
+      "converting-zoom-to-one"
+    ],
+    "query": "J'ai relance les commandes du plan_one sur un masque deja traite, ca ne va pas dupliquer les cadres ?",
+    "files": [],
+    "expected_behavior": [
+      "Explique que apply_one_directive.py ne repose pas un cadre deja present (meme mot-cle englobant les memes objets) et n'ajoute pas deux fois un marqueur",
+      "Recommande de re-auditer le masque pour verifier le resultat",
+      "Rappelle de modifier le masque via apply_one_directive.py (CP1252 + CRLF) et de ne jamais utiliser Edit/Write sur un .dhsf"
+    ]
+  },
+  {
+    "skills": [
+      "converting-zoom-to-one"
+    ],
+    "query": "Je dois passer tous les zooms de mon projet en ONE avant la mise en production, je les adapte tous avec le plan ?",
+    "files": [],
+    "expected_behavior": [
+      "Explique qu'adapter n'est pas obligatoire : 83 % des zooms standard X.13 n'ont aucune directive ONE et s'affichent avec l'agencement automatique",
+      "Propose d'ouvrir les zooms en ONE et de ne traiter que ceux dont le rendu ne convient pas",
+      "Presente les propositions du plan comme des propositions a valider (colonne principale, lignes de 2 champs ou plus) et non comme une adaptation systematique ; les blocs Creation / Derniere modification ne sont suggeres qu'en option",
+      "Ne planifie ni les snapshots _base.dhsf ni les masques qui ne sont pas des zooms (type_masque=2)"
+    ]
+  }
+]

@@ -24,7 +24,7 @@
       "query": "Trouve 5 numeros libres dans la plage 9900-9999 avec cross-check sur a5tczoom + a5f.dhfi standard + a5fu.dhfi.",
       "files": [],
       "expected_behavior": [
-        "Execute find_free_zoom.py avec --range 9900-9999 --count 5 --a5tczoom <chemin> --a5f-local <chemin> --a5fu <chemin> --read-isam-script <chemin> --structure <chemin>",
+        "Execute find_free_zoom.py avec --range 9900-9999 --count 5 --a5tczoom <chemin> --a5f-local <chemin> --a5fu <chemin> (lecture ISAM par la copie locale du skill, sans --read-isam-script ni --structure)",
         "Sortie JSON avec 'free' contenant 5 numeros (ou moins si saturation)",
         "Sortie 'sources' avec compteurs a5tczoom + a5f_local + a5fu + union_used_count",
         "Cas observe (9946 declare dans a5tczoom mais dans une autre plage) : ne doit PAS etre propose comme libre",
@@ -52,10 +52,10 @@
       "query": "Je veux creer un nouveau zoom specifique. Donne-moi un numero libre.",
       "files": [],
       "expected_behavior": [
-        "Aucun --domain ni --range fourni -> allocation dans la plage partenaire 90000-99999 par defaut",
-        "Sortie JSON 'allocation_origin' = 'partenaire 90000+ (convention par defaut)'",
-        "'ranges_considered' = [[90000, 99999]]",
-        "Rappel : la convention 90000 ne borne que l'allocation ; la detection du used-set reste globale (un zoom specifique < 90000 reste detecte)"
+        "Aucun --domain ni --range fourni -> allocation a partir de 60000 par defaut (sans borne haute de convention ; plafond technique 99999)",
+        "Sortie JSON 'allocation_origin' = 'partenaire 60000+ (convention par defaut)'",
+        "'ranges_considered' = [[60000, 99999]]",
+        "Rappel : la convention 60000 ne borne que l'allocation ; la detection du used-set reste globale (un zoom specifique hors plage reste detecte)"
       ]
     },
     {

@@ -49,7 +49,7 @@
       "expected_behavior": [
         "NomVue calcule = CliGtf",
         "collision_detected = false (CliGtf != CLI)",
-        "Si on force --nom-vue CLI, collision_detected = true (erreur V01)",
+        "Si on force --nomrecordsql CLI, collision_detected = true (erreur V01)",
         "Validation sans override : 0 erreurs",
         "Warning V05 si la table CLI ne commence pas par le prefixe DB gtf"
       ]

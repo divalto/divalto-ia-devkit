@@ -16,9 +16,15 @@ Nom=Dos,74,4,1,1,1,0,0
 Nom=UserCr,78,20,1,1,1,0,0
 Nom=UserMo,98,20,1,1,1,0,0
 [/CHAMPS]
-[INDEX]
-Nom=IdxOKK_ID,Ce1,Dos,OKK_ID
-Nom=IdxNom,Ce2,Dos,Nom
-Nom=IdxDateCre,Ce3,Dos,DateCre
-Nom=IdxTel,Ce4,Dos,Telephone
-[/INDEX]
+[BASE]
+Nom=Gttokk,Fichier de l'entite OKK,1
+Fichier=I,0,Gttokk.dhfi
+[TABLES]
+Nom=OKK,0
+[/TABLES]
+[INDEXL]
+Nom=Gttokk,OKK,IdxOKK_ID,0
+Nom=Gttokk,OKK,IdxNom,0
+Nom=Gttokk,OKK,IdxDateCre,0
+Nom=Gttokk,OKK,IdxTel,0
+[/INDEXL]

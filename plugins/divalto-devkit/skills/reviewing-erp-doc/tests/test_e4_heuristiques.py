@@ -24,7 +24,7 @@ pouvait pas tomber : H1 extrait le suffixe en FIN de nom. `LotQte` porte `Qte`, 
 `QteCde` porte `Cde`. Un champ dont le token type est en tete echappe a H1.
 
 Lancer :
-    py .claude/skills/reviewing-erp-doc/tests/test_e4_heuristiques.py
+    py reviewing-erp-doc/tests/test_e4_heuristiques.py
 """
 import json
 import os
@@ -105,11 +105,11 @@ def cas4():
     # Limite de forme, mesuree : `QteCde` finit par `Cde`, donc H1 ne le regarde pas
     # comme une quantite. Ce cas garde la portee reelle de l'heuristique -- sans lui,
     # un futur elargissement du motif passerait inapercu.
-    # `DtCde` porte `Dt` EN TETE, et `Dt` est dans la table : lu en fin il donne
-    # `Cde` (rien), lu en tete il donne `Dt` (signale). C'est ce contraste qui rend
-    # le cas discriminant -- ma premiere version utilisait `QteCde` et `MtHT`, dont
-    # les deux suffixes ont ete RETIRES de la table : elle passait quelle que soit
-    # l'extremite lue.
+    # `DtCde` porte `Dt` EN TETE, et `Dt` est dans la table : lu en fin il donne
+    # `Cde` (rien), lu en tete il donne `Dt` (signale). C'est ce contraste qui rend
+    # le cas discriminant -- ma premiere version utilisait `QteCde` et `MtHT`, dont
+    # les deux suffixes ont ete RETIRES de la table : elle passait quelle que soit
+    # l'extremite lue.
     items = detecter(champs(("DtCde", "C20"), ("QteCde", "C20")))
     assert items == [], "un token type EN TETE ne devrait pas declencher H1 : %s" % items
     return "portee de l'heuristique gardee"
@@ -145,7 +145,7 @@ def cas7():
 
 @cas("7bis. H5 -- le module de l'ENTITE est prioritaire sur celui de l'IR")
 def cas7bis():
-    # Decouvert en ecrivant le cas 7, qui ne pouvait pas tomber : changer le module de
+    # Le cas 7 ne le garde pas : changer le module de
     # l'IR sans changer celui de l'entite ne change rien. La precedence est une regle
     # du detecteur, elle merite son cas.
     items = detecter(citations("Rttcli.dhop:44", module="DAV"), module="DOMAINE_INCONNU")

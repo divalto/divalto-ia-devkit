@@ -25,7 +25,9 @@ formel a 3 couches.
 3. **Chat-ready** : le destinataire est un collegue qui lit dans Teams / Slack /
    mail interne. Pas de cartouche administratif, pas de date, pas de metrique.
 4. **Verifiabilite systematique** : chaque cause doit pointer au moins un
-   `fichier:ligne`.
+   `fichier:ligne` et, quand la ligne est dans une procedure ou une fonction, son nom
+   (`gttmchkfou.dhsp:3546`, dans `Initialize_FOU_New`) : c'est ce qui montre au lecteur
+   que la ligne citee est bien dans le traitement en cause (#453).
 5. **Classement par probabilite** : le collegue doit savoir par quoi commencer.
 
 ---
@@ -68,7 +70,10 @@ Check-list dans l'ordre :
 - Tableaux
 - Blocs de code multi-lignes ``` ``` ```
 - Diagrammes Mermaid
-- Disclaimers "Snapshot X.12", "[CONFIRME X.13]" (invisible pour le destinataire)
+- Disclaimers du graphe, statuts internes ("[CONFIRME]") (invisibles pour le destinataire). **Une
+  exception** : quand le code lu n'est pas de la version du client, une ligne le dit (ex. « Lu
+  dans le standard X.13 ; votre site est en X.11 : les numeros de ligne peuvent differer »).
+  Une seule ligne, et seulement dans ce cas.
 - Chemins absolus (`C:\Developpements...`) : prefere `fichier.dhsp:ligne`
 - Mentions meta ("voici une analyse structuree", "l'analyse comporte...")
 - Mention de l'outillage ("apres interrogation Neo4j", "via le skill X")
@@ -104,9 +109,9 @@ Quand Claude formule la reponse finale, il doit se poser ces 4 questions
 >
 > **2) Tes nouveaux clients n'apparaissent pas**
 > Trois causes a verifier :
-> - `SOC.EntCodN(22) = 2` prerequis -- sans, tout tombe (`grpp001.dhsp:9235`)
-> - `MZ.Etb` de l'user pas initialise -- `gttmchkfou.dhsp:3546` fait `.Etb = MZ.Etb`
-> - Fourchettes `ETS.Tiers1/Tiers2` mal parametrees (`grtz002_sql.dhsp:247`)
+> - `SOC.EntCodN(22) = 2` prerequis -- sans, tout tombe (`grtm000.dhsp:1196`, dans `Controler_Tiers`)
+> - `MZ.Etb` de l'user pas initialise -- `gttmchkfou.dhsp:3546`, dans `Initialize_FOU_New`, fait `.Etb = MZ.Etb`
+> - Fourchettes `ETS.Tiers1/Tiers2` mal parametrees (`grtz002_sql.dhsp:247`, dans `ZoomDebut`)
 >
 > Check-list :
 > 1. Option etablissement (22) active ?

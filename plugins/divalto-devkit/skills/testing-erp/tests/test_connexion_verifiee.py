@@ -2,27 +2,24 @@
 # -*- coding: utf-8 -*-
 """Tests du flux de connexion de `testing-erp` -- #222.
 
-Le retour terrain qui a produit ces cas est un **feuilleton de debogage en cinq episodes**
-dont les trois du milieu se sont reveles etre une **fausse piste** : le remede a ete cherche
-du cote de `utilisateurHtml5.txt` pendant trois sessions, avant que la page de login ne
-resolve le probleme.
-
 Ce que ces cas gardent, et pourquoi :
 
-- **La fausse piste ne doit pas revenir comme prescription** (cas 2). Le fichier est nomme
-  dans la page -- il faut bien le nommer pour dire de ne pas y aller -- donc le controle
+- **`utilisateurHtml5.txt` ne doit pas revenir comme prescription** (cas 2). Le fichier est
+  nomme dans la page -- il faut bien le nommer pour dire de ne pas le creer -- donc le controle
   travaille **phrase par phrase** et n'accepte le nom que dans une phrase qui le **refute**.
   Interdire le mot partout tomberait sur la mise en garde elle-meme : c'est une erreur deja
-  commise ailleurs dans ce cycle.
-- **La reserve reste ecrite** (cas 3). On ne sait pas si `/LCWeb` redirige de lui-meme vers
-  `login.aspx` sur une install saine : l'observation vient d'une mise en service. D'ou un
-  **repli**, pas un changement d'URL de depart -- et le cas garde les deux sens.
+  commise ailleurs.
+- **La redirection est une mesure, et le cas vecu n'est plus raconte** (cas 3). `/LCWeb`
+  redirige de lui-meme vers `login.aspx` (302, mesure) : l'URL de depart reste `/LCWeb`, la
+  navigation explicite est un **repli**. Le symptome rapporte par l'issue (message du journal,
+  sessions passees sur la mauvaise piste), non reproduit, ne s'ecrit pas : le cas tombe s'il
+  revient, ou si une reserve « non verifie » reapparait.
 - **La frontiere avec le deploiement est ecrite** (cas 5). Les quatre autres episodes du
   feuilleton sont hors perimetre : conversion en application IIS, pool, compte de service.
   Sans cette phrase, le skill invite a repartir dans un terrier ou Claude ne peut rien.
 
 Lancer :
-    py plugin/skills/testing-erp/tests/test_connexion_verifiee.py
+    py testing-erp/tests/test_connexion_verifiee.py
 """
 import io
 import json
@@ -78,7 +75,7 @@ def cas1():
     t = lire(PAGE)
     # Ancrer sur L'ETAPE du workflow : l'URL figure aussi dans le texte explicatif, donc
     # une assertion sur la page entiere survivrait a sa disparition du mode operatoire.
-    # C'est une mutation qui l'a montre -- la classe d'erreur la plus tenace de ce cycle.
+    # C'est une mutation qui l'a montre -- une classe d'erreur tenace.
     debut = t.index("## 3. Connexion a l'ERP")
     fin = t.index("### Le formulaire n'apparait pas")
     etapes = [e for e in re.findall(r"^\d+\. .*(?:\n   .*)*", t[debut:fin], re.M)
@@ -101,20 +98,33 @@ def cas2():
     return "nomme, et refute dans chacune de ses phrases"
 
 
-@cas("3. La reserve sur la redirection est ecrite, dans les DEUX sens")
+@cas("3. La redirection est ecrite comme MESUREE, l'URL de depart reste /LCWeb, le cas vecu n'est pas raconte")
 def cas3():
     t = lire(PAGE)
-    bloc = [p for p in phrases(t) if "redirige" in p.lower()]
-    assert bloc, "l'incertitude sur la redirection n'est pas ecrite"
-    assert any("Non verifie" in p or "non verifie" in p.lower() for p in bloc) \
-        or "**Non verifie**" in t, "l'incertitude n'est pas declaree comme telle"
-    assert "repli" in t.lower(), \
-        "la consequence de l'incertitude -- un REPLI, pas un changement d'URL -- a disparu"
+    debut = t.index("### Le formulaire n'apparait pas")
+    fin = t.index("**Ce qui n'est PAS du ressort de ce skill**", debut)
+    section = t[debut:fin]
+    bloc = [p for p in phrases(section) if "redirige" in p.lower()]
+    assert bloc, "la redirection de /LCWeb vers la page de login n'est pas ecrite"
+    assert "302" in section and "login/login.aspx?ReturnUrl" in section, \
+        "la redirection n'est pas donnee comme une mesure (code et cible)"
+    assert not re.search(r"non verifie", section, re.I), \
+        "une reserve « non verifie » est revenue alors que la redirection est mesuree"
+    assert "repli" in section.lower(), \
+        "la navigation explicite n'est plus presentee comme un REPLI"
+    assert "DhsDivaAgent" in section and "Identification en mode" in section, \
+        "le mecanisme (authentification Windows par le formulaire) n'est plus cite depuis la documentation"
     depart = re.search(r"1\. `browser_navigate` vers `([^`]+)`", t)
     assert depart and depart.group(1).rstrip("/").endswith("/LCWeb"), \
-        "l'URL de DEPART a ete changee alors que la redirection n'est pas verifiee : %s" \
-        % (depart.group(1) if depart else "introuvable")
-    return "incertitude ecrite, URL de depart inchangee"
+        "l'URL de DEPART a ete changee : %s" % (depart.group(1) if depart else "introuvable")
+    # Le cas vecu de l'issue (message du journal, sessions perdues, portail qui « ignore » le
+    # fichier) n'a pas ete reproduit : il ne s'ecrit ni dans la page ni dans les evals.
+    for chemin in (PAGE, EVALS):
+        trace = re.search(r"GetLastError|LogonUser|trois sessions|mise en service|Vecu sur|"
+                          r"portail infinity l'ignore", lire(chemin))
+        assert not trace, "cas vecu non reproduit revenu dans %s : %s" \
+            % (os.path.basename(chemin), trace.group(0))
+    return "redirection mesuree, URL de depart inchangee, aucun cas vecu"
 
 
 @cas("4. Le workflow de connexion est numerote sans trou ni doublon")

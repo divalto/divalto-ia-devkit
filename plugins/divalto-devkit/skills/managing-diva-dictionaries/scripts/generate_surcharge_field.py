@@ -32,6 +32,12 @@ Usage :
         --prefix spe \
         (--output "C:/.../fichiers/gtfddu.dhsd"
          | --append-to "C:/.../fichiers/gtfddu.dhsd")
+        [--dry-run] [--no-backup]
+
+    --dry-run : calcule tout (offset, capacite du container U, place restante) et rend le
+    meme JSON que l'ecriture, sans rien ecrire. En --append-to, la surcharge est sauvegardee
+    en `<fichier>.devkit.bak` avant d'etre reecrite (--no-backup pour s'en passer) ; une copie
+    `<fichier>.bak` faite a la main n'est jamais touchee.
 
 Sortie :
     JSON sur stdout. Exit 0 = succes, 1 = validation echoue, 2 = erreur.
@@ -54,6 +60,11 @@ import re
 import struct
 import sys
 from pathlib import Path
+
+# Le convertisseur du skill (meme repertoire), pour juger la Nature DEMANDEE -- voir main().
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from nature_to_size import nature_to_size  # noqa: E402
+from _ecriture_sure import ecrire_octets, encoder_ou_refuser, sauvegarder  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -281,13 +292,20 @@ def parse_champs_for_u_container(table: dict, container_name: str):
 # Parser surcharge existante : calcul offset cumule deja consomme dans un U-container
 # ---------------------------------------------------------------------------
 
-def consumed_offset_in_container(surcharge_path: Path, container_name: str, global_champs_surcharge: dict) -> int:
+def consumed_offset_in_container(surcharge_path: Path, container_name: str, global_champs_surcharge: dict,
+                                 global_champs_standard: dict = None) -> int:
     """Parcourt le .dhsd surcharge, identifie les `[CHAMPR] nom=U<table>` actifs,
     pour chaque ligne `[CHAMPL] Nom=<champ>,<offset>,...` calcule l'offset+taille,
     retourne le max(offset_fin) trouve dans le container demande.
 
     Si aucun champ surcharge n'ancre le container, retourne 0 (le 1er champ partira a offset 1).
+
+    La Nature d'un champ ancre se lit dans les [CHAMP] de la surcharge, puis dans ceux du
+    standard (un champ standard reutilise tel quel n'est pas redeclare). Un champ ancre dont la
+    taille reste inconnue -- aucune declaration, Nature non reconnue, ou offset illisible --
+    leve ValueError : il comptait 0 octet, et le champ ajoute etait pose par-dessus lui.
     """
+    global_champs_standard = global_champs_standard or {}
     if not surcharge_path.exists():
         return 0
     with surcharge_path.open('r', encoding='iso-8859-1', newline='') as f:
@@ -333,22 +351,28 @@ def consumed_offset_in_container(surcharge_path: Path, container_name: str, glob
             else:
                 if active_container != target:
                     continue
-                if len(parts) < 2:
-                    continue
                 field_name = parts[0]
+                refus = (f"Champ '{field_name}' deja ancre dans '{container_name}' ({ls}) : ")
+                suite = (" -- le champ ajoute serait pose par-dessus lui. Corriger la "
+                         "surcharge avant d'y ajouter un champ.")
                 try:
                     offset = int(parts[1])
-                except ValueError:
-                    continue
-                # Recuperer la Nature depuis les [CHAMP] globaux
+                except (IndexError, ValueError):
+                    raise ValueError(refus + "offset illisible" + suite) from None
+                # Recuperer la Nature depuis les [CHAMP] globaux : surcharge, puis standard
                 champ = global_champs_surcharge.get(field_name.lower())
-                if champ and 'nature' in champ:
-                    try:
-                        size = nature_size(champ['nature'])
-                    except ValueError:
-                        size = 0
-                else:
+                if not champ or 'nature' not in champ:
+                    champ = global_champs_standard.get(field_name.lower())
+                if not champ or 'nature' not in champ:
+                    raise ValueError(refus + "aucune declaration [CHAMP] avec Nature, ni dans la "
+                                     "surcharge ni dans le standard : taille inconnue" + suite)
+                try:
+                    size = nature_size(champ['nature'])
+                except ValueError:
                     size = 0
+                if size <= 0:
+                    raise ValueError(refus + f"Nature '{champ['nature']}' non reconnue, taille "
+                                     f"inconnue" + suite)
                 end = offset + size - 1
                 if end > max_end:
                     max_end = end
@@ -428,11 +452,23 @@ def build_baseu_block(base: dict, ft_hex_le: str) -> list:
 # Ecriture ISO-8859-1 + CRLF
 # ---------------------------------------------------------------------------
 
-def write_iso_crlf(path: Path, lines: list):
+def write_iso_crlf(path: Path, lines: list, sauvegarde: bool = False):
+    """Encode AVANT d'ouvrir, sauvegarde, puis ecrit atomiquement (cf. _ecriture_sure).
+
+    En mode `--append-to`, `path` est une surcharge EXISTANTE : ouvrir en 'w' la tronquait
+    a 0 octet avant que l'encodage ne leve sur un caractere hors ISO-8859-1 (mesure du
+    2026-09-29 : 609 octets -> 0, via `--label`). L'encodage passe donc avant la sauvegarde
+    (un refus ne laisse pas de sauvegarde trompeuse), et un echec de la sauvegarde arrete
+    tout avant l'ecriture. Rend (sauvegarde, sauvegarde_remplacee).
+    """
     content = '\r\n'.join(lines) + '\r\n'
+    donnees = encoder_ou_refuser(content, 'iso-8859-1', path.name)
+    backup, remplacee = None, False
+    if sauvegarde and path.exists():
+        backup, remplacee = sauvegarder(str(path))
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('w', encoding='iso-8859-1', newline='') as f:
-        f.write(content)
+    ecrire_octets(str(path), donnees)
+    return backup, remplacee
 
 
 # ---------------------------------------------------------------------------
@@ -450,8 +486,9 @@ def mode_output(args, table, bases, user_padded, ts_aaaa, ft_hex_le, offset, fie
     out_path = Path(args.output)
     if out_path.exists():
         raise FileExistsError(f"Le fichier existe deja : {out_path}. Utiliser --append-to pour ajouter dans une surcharge existante.")
-    write_iso_crlf(out_path, lines)
-    return out_path
+    if args.dry_run:
+        return out_path, (None, False)
+    return out_path, write_iso_crlf(out_path, lines)
 
 
 def mode_append_to(args, table, bases, user_padded, ts_aaaa, ft_hex_le, offset, field_name, dico_internal_name):
@@ -582,8 +619,9 @@ def mode_append_to(args, table, bases, user_padded, ts_aaaa, ft_hex_le, offset, 
         if not has_baseu:
             out_lines.extend(build_baseu_block(base, ft_hex_le))
 
-    write_iso_crlf(src_path, out_lines)
-    return src_path
+    if args.dry_run:
+        return src_path, (None, False)
+    return src_path, write_iso_crlf(src_path, out_lines, sauvegarde=not args.no_backup)
 
 
 # ---------------------------------------------------------------------------
@@ -626,17 +664,28 @@ def main():
     grp = parser.add_mutually_exclusive_group(required=True)
     grp.add_argument('--output', help="Chemin de creation d'un nouveau .dhsd surcharge.")
     grp.add_argument('--append-to', help="Chemin d'un .dhsd surcharge existant a enrichir.")
+    parser.add_argument('--dry-run', action='store_true',
+                        help="N'ecrit rien : rend le meme JSON que l'ecriture (offset dans le "
+                             "container U, capacite, place restante).")
+    parser.add_argument('--no-backup', action='store_true',
+                        help="En --append-to, ne pas sauvegarder la surcharge en "
+                             "<fichier>.devkit.bak avant de la reecrire.")
     args = parser.parse_args()
 
     try:
         # Validation prefixe
         validate_prefix(args.field_name, args.prefix)
 
-        # Calcul taille
-        try:
-            field_size = nature_size(args.nature)
-        except ValueError as e:
-            raise ValueError(f"Nature du champ invalide : {e}")
+        # Calcul taille. La Nature DEMANDEE -- celle que ce script ecrit dans la surcharge --
+        # se juge avec le convertisseur du skill, comme dans generate_dhsd_block.py et
+        # modify_field_nature.py. `nature_size`, plus tolerant, ne sert qu'a LIRE les
+        # Natures deja ecrites : il rendait 12 octets pour `12,DX`, 0 pour `0,D2` et `0`,
+        # 6 pour `D6`, et ces Natures partaient dans le dictionnaire.
+        info = nature_to_size(args.nature)
+        if info is None:
+            raise ValueError(f"Nature du champ invalide : '{args.nature}' (forme non "
+                             f"reconnue par nature_to_size.py, cf. reference/nature-types.md)")
+        field_size = info["size"]
 
         # Parse standard
         std_path = Path(args.dhsd_standard)
@@ -676,7 +725,8 @@ def main():
                 global_surcharge = surcharge_doc.global_champs
             else:
                 global_surcharge = {}
-            consumed_end = consumed_offset_in_container(surcharge_path, container_name, global_surcharge)
+            consumed_end = consumed_offset_in_container(surcharge_path, container_name, global_surcharge,
+                                                        std.global_champs)
             offset = consumed_end + 1 if consumed_end > 0 else 1
         else:
             offset = 1
@@ -700,14 +750,17 @@ def main():
 
         # Mode
         if args.output:
-            written = mode_output(args, table, bases, user_padded, ts_aaaa, ft_hex_le, offset, args.field_name, dico_internal_name)
+            written, (backup, backup_replaced) = mode_output(args, table, bases, user_padded, ts_aaaa, ft_hex_le, offset, args.field_name, dico_internal_name)
         else:
-            written = mode_append_to(args, table, bases, user_padded, ts_aaaa, ft_hex_le, offset, args.field_name, dico_internal_name)
+            written, (backup, backup_replaced) = mode_append_to(args, table, bases, user_padded, ts_aaaa, ft_hex_le, offset, args.field_name, dico_internal_name)
 
         result = {
             "status": "ok",
             "file": str(written),
             "mode": "create" if args.output else "append",
+            "dry_run": args.dry_run,
+            "backup": backup,
+            "backup_replaced": backup_replaced,
             "field": args.field_name,
             "nature": args.nature,
             "size_bytes": field_size,
@@ -744,4 +797,9 @@ def main():
 
 
 if __name__ == '__main__':
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

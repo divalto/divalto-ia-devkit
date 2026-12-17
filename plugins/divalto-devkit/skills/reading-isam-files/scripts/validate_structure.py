@@ -2,7 +2,7 @@
 """Valide un fichier de structure JSON pour l'ecriture ISAM.
 
 Usage:
-    py .claude/skills/writing-isam-files/scripts/validate_structure.py --path structure_m4.json
+    py writing-isam-files/scripts/validate_structure.py --path structure_m4.json
 
 Sortie JSON:
     {valid: bool, errors: [str], fields: int, record_size: int}
@@ -125,4 +125,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

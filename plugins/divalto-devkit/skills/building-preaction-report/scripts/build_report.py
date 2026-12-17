@@ -232,7 +232,7 @@ _RESUME_NOISE_PATTERNS = [
     re.compile(r"\bParametrage\s+de\s+(?:l['\u2019]|la\s+)", re.IGNORECASE),
     # Duplication titre ticket myService au debut du resume
     re.compile(r"^Ticket myService\s*-\s*", re.IGNORECASE),
-    # --- Extensions P2 RETEX 2026-04-18 Session 2 ---
+    # --- Extensions P2 ---
     # Noms de fichiers images attaches : image-YYYYMMDD-HHMMSS.png et variantes
     re.compile(r"\bimage[-_]\d{4,}[-_\d]*\.\w{2,5}\b", re.IGNORECASE),
     # Reference numero de dossier de test : "en 222e", "en 123e :"
@@ -248,7 +248,7 @@ _RESUME_NOISE_PATTERNS = [
 _KEYWORDS_STOPWORDS = {
     "bonjour", "merci", "cordialement", "document", "reproduit", "voir",
     "leur", "probleme", "active", "faudrait", "word",
-    # --- Extensions P2 RETEX 2026-04-18 Session 2 ---
+    # --- Extensions P2 ---
     # Formats de fichiers
     "image", "png", "jpg", "jpeg", "pdf", "docx", "xlsx",
     # Verbes d'action utilisateur (descriptions de reproduction, pas de signal metier)
@@ -316,7 +316,7 @@ def _rank_confirmed_by_relevance(confirmed: list[dict], request: dict) -> list[d
 
     Un confirmed avec `targeted_symbol` qui contient un keyword est prioritaire sur un confirmed
     sans symbole (snippet fallback middle-of-file). Essentiel pour que les symboles cles de la
-    demande (ex: `Supprimer_LienContremarque` pour un ticket contremarque) ne soient pas tronques
+    demande (ex: `ActionERP_Contremarque_Client_SupprLienCtm` pour un ticket contremarque) ne soient pas tronques
     par `examples[:3]`.
     """
     kws_raw = (request.get("keywords_techniques") or []) + (request.get("keywords_metier") or [])
@@ -357,6 +357,7 @@ def _seed_type_1(evidence: dict, request: dict) -> dict:
             "snippet": ctx.get("snippet", ""),
             "status": c.get("status", "CONFIRME X.13"),
             "targeted_symbol": c.get("targeted_symbol"),
+            "origine": c.get("origine"),
         }
         examples.append(example)
     return {
@@ -380,6 +381,10 @@ def _seed_type_2(evidence: dict) -> dict:
             "name": name,
             "usage_file": item.get("file_path", ""),
             "usage_line": blk.get("decl_line", 0),
+            # Le statut et l'origine de la trouvaille qui l'a fait voir : une fonction vue
+            # dans une decouverte n'est pas « confirmee », et elle peut venir du specifique.
+            "status": item.get("status", "CONFIRME"),
+            "origine": item.get("origine"),
         })
         if len(fns) >= 10:
             break
@@ -395,16 +400,17 @@ def _seed_type_3(evidence: dict, candidates: dict) -> dict:
             "line": c.get("line", 0),
             "callee": c.get("callee", ""),
             "status": c.get("status", "CONFIRME X.13"),
+            "origine": c.get("origine"),
             "text_excerpt": c.get("text", ""),
         })
     # Fallback : si evidence.impact.callers est vide, recuperer depuis
-    # candidates.relations.callers_of (advisory X.12). Le format est une liste de
+    # candidates.relations.callers_of (advisory du graphe). Le format est une liste de
     # {"caller": ..., "callee": ..., "status": ...}.
     if not callers:
         relations = candidates.get("relations") or {}
         for r in (relations.get("callers_of") or [])[:10]:
             callers.append({
-                "file": "(advisory X.12, a confirmer en X.13)",
+                "file": "(graphe, a confirmer dans le code du workspace)",
                 "line": 0,
                 "callee": r.get("callee", "?"),
                 "status": "X.12 advisory",
@@ -525,21 +531,24 @@ def _seed_type_4(evidence: dict, request: dict) -> dict:
                     "pour identifier la site modifiant l'etat observe dans le ticket."
                 )
             hypothese = " ".join(parts)
+            # Les racines sont celles du contrat de session (specifique puis standard), jamais un
+            # « X.13/ » presume : le projet peut compiler contre une autre version.
             next_step = (
-                f"rg '\\b{best_action}\\b' X.13/"
+                f"rg '\\b{best_action}\\b' <racines du workspace>"
                 if best_action
-                else f"rg '\\b{symbol}\\b' X.13/"
+                else f"rg '\\b{symbol}\\b' <racines du workspace>"
             )
         elif request_type == "feature":
-            action_kind = f"reutiliser le pattern de `{symbol}` comme reference"
+            # Ce que la recherche mesure : `symbol` est present dans le code lu. Pas qu'il soit un
+            # modele a reproduire, ni le comportement demande deja programme (#901) : a lire.
+            action_kind = f"lire `{symbol}` avant de choisir la voie"
             hypothese = (
-                f"Pattern confirme en X.13 dans `{symbol}`. Ouvrir ce fichier pour comprendre "
-                "la structure existante (declarations, procedures, appels framework) puis decliner "
-                "pour la nouvelle entite en preservant la nomenclature du domaine cible."
+                f"`{symbol}` est present dans le code du workspace : c'est ce que la recherche mesure, "
+                "pas qu'il soit un modele a reproduire. Le lire pour etablir ce qu'il est pour la "
+                "demande : le comportement demande, deja programme (le recenser alors en entier) ; "
+                "un code voisin dont reprendre la structure ; ou un code sans rapport."
             )
-            # Commande concrete pour explorer le pattern : grep des callers du symbole + ouverture
-            # du fichier exemple. Pas de liste de UC : le skill gere ca dans une autre session.
-            next_step = f"rg '\\b{symbol}\\b' X.13/  # voir qui consomme ce pattern"
+            next_step = f"rg '\\b{symbol}\\b' <racines du workspace>  # ou ce nom est declare et appele"
         else:
             action_kind = f"clarifier puis analyser `{symbol}`"
             hypothese = ("Type de demande non confirme -- clarification requise avec le "
@@ -615,15 +624,17 @@ def _seed_type_5(request: dict, evidence: dict) -> dict:
             blk_name = blk.get("name", "?")
             hints.append({
                 "intent": f"Examiner le new_finding le plus informatif (`{blk_name}`)",
-                "command": f'py .claude/skills/searching-erp-sources/scripts/extract_context.py --file "{fp}" --line {line}',
+                "command": f'py searching-erp-sources/scripts/extract_context.py --file "{fp}" --line {line}',
                 "expected": f"contexte complet autour de `{blk_name}`",
             })
     if len(confirmed) < 3:
         hints.append({
             "intent": "Elargir la recherche hors du domaine pressenti",
-            "command": ('py .claude/skills/searching-erp-sources/scripts/verify_x13.py '
-                        '--candidates output/candidates_x12.json --request output/request.json '
-                        '--erp-root <CHEMIN_ERP_STANDARD> --domain-scope all --max-files 50'),
+            "command": ('py searching-erp-sources/scripts/verify_x13.py '
+                        '--candidates "{REPERTOIRE_SORTIE}/candidates_x12.json" '
+                        '--request "{REPERTOIRE_SORTIE}/request.json" '
+                        '--spec-root {CHEMIN_SPECIFIQUE} --erp-root {CHEMIN_ERP_STANDARD} '
+                        '--domain-scope all --max-files 10000 --timeout 300'),
             "expected": "candidats dans d'autres modules (Retail, Reglement, Comptabilite...)",
         })
     return {"hints": hints}
@@ -670,7 +681,8 @@ def _seed_type_6(evidence: dict) -> dict:
 _KNOWN_LITERAL_TABLES: dict[str, dict] = {
     "Ce4": {
         "name": "Ce4 (etat piece)",
-        "canonical_source_code": "Achat-Vente/source/Dav/dav_sd.dhsq:453",
+        # Le nom seul : le pack des sources est a plat, `_premiere_copie` le trouve sous ce nom.
+        "canonical_source_code": "dav_sd.dhsq:453",
         "table": CE4_TABLE,
         "note": "Pas de constantes nommees -- litteraux bruts dans 30+ sites.",
     },
@@ -684,7 +696,7 @@ def _seed_type_7(literals_detected: tuple[str, ...], request: dict | None = None
     plutot que livrer une ligne vide "a documenter". Un placeholder transmis au dev = bruit.
     Quand un pattern est detecte mais omis, on le signale dans `omitted_patterns`.
 
-    V4 (RETEX Session 3) : si la request mentionne des libelles d'etat metier specifiques
+    V4 : si la request mentionne des libelles d'etat metier specifiques
     (ex: "preparation", "valide en facture", "facture en avoir"), enrichir la note du Ce4 avec
     une proposition de correspondance pour donner un point de depart au dev.
     """
@@ -743,12 +755,40 @@ def _seed_type_8(ctx: ReportContext) -> dict:
     probe = probe_kws[0].lower()[:4] if probe_kws else "ctm"
     grep_hint = (
         f'rg -ni "{probe}" '
-        '"<ERP>/Fichier/gtfdd.dhsd"'
+        '"<ERP>/gtfdd.dhsd"'
     )
     return {"triggers_hit": triggers, "grep_hint": grep_hint}
 
 
-def _seed_type_10(request: dict, evidence: dict, erp_root: str) -> dict:
+def _racines(erp_root) -> list[str]:
+    """`--erp-root` se repete : les lignes STANDARD du contrat de session, dans leur ordre."""
+    if isinstance(erp_root, (list, tuple)):
+        return [str(r) for r in erp_root if r]
+    return [str(erp_root)] if erp_root else []
+
+
+def _premiere_copie(relatif: str, erp_root) -> str:
+    """Un fichier du standard : la premiere ligne STANDARD qui le porte, sous son chemin relatif
+    puis sous son seul nom (un pack livre est a plat). La premiere ligne peut n'etre qu'un
+    correctif, qui ne contient que ce qu'il corrige : y joindre le chemin ne suffit pas.
+    A defaut, sous la premiere racine."""
+    racines = [r.replace("\\", "/").rstrip("/") for r in _racines(erp_root)]
+    rel = relatif.replace("\\", "/").lstrip("/")
+    for r in racines:
+        for candidat in dict.fromkeys((rel, Path(rel).name)):
+            if (Path(r) / candidat).is_file():
+                return f"{r}/{candidat}"
+    return f"{racines[0]}/{rel}" if racines else rel
+
+
+def _dictionnaire(erp_root) -> str:
+    """`gtfdd.dhsd` du standard. Son dictionnaire vit dans la ligne `Fichiers`, pas avec les
+    sources ; le chemin `<racine>/Fichier/gtfdd.dhsd` d'avant supposait une arborescence que le
+    partenaire n'a pas."""
+    return _premiere_copie("gtfdd.dhsd", erp_root)
+
+
+def _seed_type_10(request: dict, evidence: dict, erp_root) -> dict:
     """Verification prealable : commandes CIBLEES (pas de rg global qui ramene 2000 matches).
 
     V3 :
@@ -759,6 +799,8 @@ def _seed_type_10(request: dict, evidence: dict, erp_root: str) -> dict:
     """
     verifs: list[dict] = []
     confirmed = evidence.get("confirmed", [])
+    # Toutes les lignes STANDARD : la premiere peut n'etre qu'un correctif (hot fix).
+    cibles = " ".join(f'"{r}"' for r in _racines(erp_root))
 
     # Piste 1 : grep du symbole cible (word boundary pour eviter les matches partiels)
     # V10 : eviter les symboles trop generiques (ex: `ActionERP_Contremarque` ramenera 200+ matches).
@@ -774,7 +816,7 @@ def _seed_type_10(request: dict, evidence: dict, erp_root: str) -> dict:
     if chosen_sym:
         verifs.append({
             "intent": f"Confirmer la cascade d'appels autour de `{chosen_sym}`",
-            "command": f'rg -n "\\b{chosen_sym}\\b" "{erp_root}"',
+            "command": f'rg -n "\\b{chosen_sym}\\b" {cibles}',
             "expected": "appelants directs du symbole (1-20 matches typiquement)",
         })
 
@@ -787,7 +829,7 @@ def _seed_type_10(request: dict, evidence: dict, erp_root: str) -> dict:
     if best_action:
         verifs.append({
             "intent": f"Identifier les listeners de `{best_action}` (action ERP detectee dans le snippet)",
-            "command": f'rg -n "\\b{best_action}\\b" "{erp_root}"',
+            "command": f'rg -n "\\b{best_action}\\b" {cibles}',
             "expected": "site qui consomme l'action (listener candidat pour la cause racine)",
         })
 
@@ -798,17 +840,32 @@ def _seed_type_10(request: dict, evidence: dict, erp_root: str) -> dict:
         probe = kws_tech[0].lower()[:4] if kws_tech else "ctm"
         verifs.append({
             "intent": "Localiser les champs dossier lies au parametrage mentionne",
-            "command": f'rg -ni "{probe}" "{erp_root}/Fichier/gtfdd.dhsd"',
+            "command": f'rg -ni "{probe}" "{_dictionnaire(erp_root)}"',
             "expected": "champs dossier candidats (ex: CtmActif, CtmMode, ...) dans le dictionnaire",
         })
 
     if not verifs:
         verifs.append({
             "intent": "Requete Cypher pour elargir la recherche",
-            "command": 'MATCH (n) WHERE (n:Program OR n:DObj OR n:Procedure) AND toLower(n.name) CONTAINS "<keyword>" RETURN n LIMIT 25',
-            "expected": "candidats advisory X.12 complementaires",
+            "command": 'MATCH (f:File) WHERE f.name CONTAINS toLower("<keyword>") RETURN f.name AS name, f.kind AS kind LIMIT 25 UNION MATCH (r:Routine) WHERE toLower(r.name) CONTAINS toLower("<keyword>") RETURN r.name AS name, r.kind AS kind LIMIT 25',
+            "expected": "candidats complementaires du graphe (advisory)",
         })
     return {"verifications": verifs[:3]}
+
+
+_EXT_SOURCE_DIVA = re.compile(r"\.dhs[a-z]$", re.IGNORECASE)
+
+
+def _sans_extension(programme):
+    """Nom court d'un programme. Le graphe nomme un programme par son fichier, extension comprise
+    (`wmttrf028.dhsp`) ; la chaine d'appels le compare au nom court d'un fichier du standard (`stem`)."""
+    return _EXT_SOURCE_DIVA.sub("", programme) if programme else programme
+
+
+def _nom_de_fichier(programme):
+    """Fichier d'un programme : tel quel s'il porte deja son extension (sinon `wmttrf028.dhsp.dhsp`),
+    `<nom>.dhsp` pour un nom court."""
+    return programme if _EXT_SOURCE_DIVA.search(programme or "") else f"{programme}.dhsp"
 
 
 def _build_chain_of_blame(request: dict, candidates: dict, evidence: dict) -> dict:
@@ -819,7 +876,7 @@ def _build_chain_of_blame(request: dict, candidates: dict, evidence: dict) -> di
 
     Source :
     - Niveau 0 : `request.message_erreur` (libelle du bouton UI du ticket)
-    - Niveau 1-2 : `candidates.relations.callers_of[0]` (caller + callee, advisory X.12)
+    - Niveau 1-2 : `candidates.relations.callers_of[0]` (caller + callee, advisory du graphe)
     - Niveau 3 : pattern `A5_Action_Generer_Action(C_Action_*, ...)` dans le snippet du callee
     - Niveau 4 : gap explicite "LISTENER INCONNU -- chercher qui consomme C_Action_*"
 
@@ -901,11 +958,11 @@ def _build_chain_of_blame(request: dict, candidates: dict, evidence: dict) -> di
         if avoid_prog:
             candidates_list = [
                 c for c in candidates_list
-                if Path(c.get("file_path", "")).stem.lower() != avoid_prog.lower()
+                if Path(c.get("file_path", "")).stem.lower() != _sans_extension(avoid_prog).lower()
             ]
         if prefer_prog:
             candidates_list.sort(
-                key=lambda c: (Path(c.get("file_path", "")).stem.lower() != prefer_prog.lower())
+                key=lambda c: (Path(c.get("file_path", "")).stem.lower() != _sans_extension(prefer_prog).lower())
             )
         # 1re passe : match exact sur targeted_symbol ou enclosing_block.name
         for c in candidates_list:
@@ -1053,7 +1110,7 @@ def _build_chain_of_blame(request: dict, candidates: dict, evidence: dict) -> di
         nodes.append({
             "kind": "fn",
             "name": caller_pretty,
-            "file": f"{caller_loc[0]}.dhsp",
+            "file": _nom_de_fichier(caller_loc[0]),
             "line": caller_loc[1],
         })
     # Toujours afficher le callee, meme si line inconnue (noeud conceptuel important)
@@ -1062,7 +1119,7 @@ def _build_chain_of_blame(request: dict, candidates: dict, evidence: dict) -> di
             nodes.append({
                 "kind": "fn",
                 "name": callee_pretty,
-                "file": f"{callee_loc[0]}.dhsp",
+                "file": _nom_de_fichier(callee_loc[0]),
                 "line": callee_loc[1],
             })
         elif callee_loc and callee_loc[0]:
@@ -1070,17 +1127,17 @@ def _build_chain_of_blame(request: dict, candidates: dict, evidence: dict) -> di
             nodes.append({
                 "kind": "fn_noline",
                 "name": callee_pretty,
-                "file": f"{callee_loc[0]}.dhsp",
+                "file": _nom_de_fichier(callee_loc[0]),
             })
         elif callee_prog:
             nodes.append({
                 "kind": "fn_noline",
                 "name": callee_pretty,
-                "file": f"{callee_prog}.dhsp",
+                "file": _nom_de_fichier(callee_prog),
             })
     if action_const:
         # N'afficher file:line que si l'action a ete trouvee dans le snippet du callee
-        # (sinon c'est une fausse attribution -- cf. RETEX analyse de reception).
+        # (sinon c'est une fausse attribution).
         action_node = {
             "kind": "action",
             "name": f"A5_Action_Generer_Action({action_const}, ...)",
@@ -1118,6 +1175,14 @@ def build_seeds(ctx: ReportContext, request: dict, candidates: dict, evidence: d
     Tous les types sont seedes meme s'ils sont omis : le script reste deterministe,
     c'est la selection dans le template qui decide de l'inclusion.
     """
+    # Une copie standard masquee par le specifique (`masque_par`, verify_x13.py) ne s'execute
+    # pas chez le client : aucun seed n'en tire une fonction, un appelant, un site de
+    # propagation ni une piste. Un seul filtre, ici, pour tous les types.
+    evidence = dict(evidence)
+    evidence["new_findings"] = [x for x in evidence.get("new_findings") or [] if not x.get("masque_par")]
+    impact = dict(evidence.get("impact") or {})
+    impact["callers"] = [x for x in impact.get("callers") or [] if not x.get("masque_par")]
+    evidence["impact"] = impact
     seeds = {
         "type_1": _seed_type_1(evidence, request),
         "type_2": _seed_type_2(evidence),
@@ -1178,7 +1243,7 @@ def _build_ca_mapping(request: dict, candidates: dict, evidence: dict) -> dict:
     candidate X.12 dont le nom a le plus de tokens en commun. Retourne uniquement les items
     avec un match non trivial (>= 1 token metier commun).
 
-    V4 (RETEX Session 4) : extension aux tickets multi-anomalies. Un ticket type "feedback client
+    V4 : extension aux tickets multi-anomalies. Un ticket type "feedback client
     avec N bugs listes" beneficie du meme mapping qu'une feature multi-CA -- l'item_label change
     (CA -> A pour anomalie, formulation "item_type" dans le fragment).
     """
@@ -1189,7 +1254,7 @@ def _build_ca_mapping(request: dict, candidates: dict, evidence: dict) -> dict:
     if not cas:
         return {"entries": [], "item_type": None}
 
-    # Construire le catalogue des fonctions disponibles : confirmes X.13 (prio) + candidates X.12
+    # Construire le catalogue des fonctions disponibles : confirmees dans le standard (prio) + candidates du graphe
     candidates_fns: list[dict] = []
     for c in evidence.get("confirmed", []):
         blk = (c.get("context_sample") or {}).get("enclosing_block") or {}
@@ -1202,28 +1267,15 @@ def _build_ca_mapping(request: dict, candidates: dict, evidence: dict) -> dict:
             "line": blk.get("decl_line") or (c.get("line_range") or [1, 1])[0],
             "tier": "x13",
         })
-    # Map program name -> X.13 path (derivee de X.12 en remplacant la version).
-    # Chemin X.12 typique : <racine>/Standard/Version X.12/Achat-Vente/source/Dav/gtppdtr020.dhsp
-    prog_x13_paths: dict[str, str] = {}
-    for p in candidates.get("programs", []):
-        pname = (p.get("name") or "").lower()
-        ppath = p.get("path") or ""
-        if not pname or not ppath:
-            continue
-        # Normaliser : /mnt/c/... -> C:/... et X.12 -> X.13
-        x13 = ppath.replace("/mnt/c/", "C:/").replace("Version X.12", "Version X.13")
-        prog_x13_paths[pname] = x13
-
+    # Les candidats du graphe n'ont pas de chemin de fichier : le graphe ne decrit pas l'arborescence du poste, et
+    # aucun chemin ne se deduit d'un autre en y changeant la version. Leur entree garde un fichier vide.
     for f in candidates.get("functions", [])[:15]:
         fname = f.get("name")
         if not fname:
             continue
-        # Resoudre le fichier depuis caller_program si dispo
-        prog = (f.get("program") or "").lower()
-        file_abs = prog_x13_paths.get(prog, "")
         candidates_fns.append({
             "name": fname,
-            "file": file_abs,
+            "file": "",
             "line": "?",
             "tier": "x12",
         })
@@ -1278,7 +1330,7 @@ def _build_ca_mapping(request: dict, candidates: dict, evidence: dict) -> dict:
 def _file_uri(abs_path: str) -> str:
     """Convertit un chemin absolu Windows en URI file:// URL-encoded.
 
-    Ex: {CHEMIN_ERP_STANDARD}/.../gttmaction.dhsp
+    Ex: C:/<pack livre>/gttmaction.dhsp
       -> file:///C:/.../gttmaction.dhsp   (les espaces sont encodes %20)
     """
     if not abs_path:
@@ -1444,7 +1496,7 @@ def prepare_context(
     cleaned_request["keywords_metier"] = _filter_keywords(request.get("keywords_metier", []))
     selection = evaluate_catalog(ctx)
     seeds = build_seeds(ctx, cleaned_request, candidates, evidence, erp_root)
-    _strip_erp_root(seeds, erp_root)
+    _strip_erp_root(seeds, (_racines(erp_root) or [""])[0])
     metrics = compute_metrics(cleaned_request, candidates, evidence, selection)
 
     types_selected = [r for r in selection if r["included"]]
@@ -1507,7 +1559,7 @@ _FORBIDDEN_PATTERNS = [
     (re.compile(r"\bTODO\s+LLM\b", re.IGNORECASE), "TODO LLM residuel"),
     # "A completer par le LLM au CP5" et variantes (sans "par")
     (re.compile(r"A\s+completer\s+(?:au\s+)?CP\d+", re.IGNORECASE), "action CP residuelle"),
-    # --- RETEX 2026-04-18 Session 2 ---
+    # --- Fragments de phrase, italique casse, stubs, balises non rendues ---
     # Fragment de phrase commencant par un pronom relatif lowercase apres un label de bullet
     # Ex: "- **Observe** : qui active..." -> fragment sans sujet, inacceptable
     (re.compile(r"^\s*-\s*\*\*[\w\s]+\*\*\s*:\s*(?:qui|que|qu['\u2019]|dont|ou|ni)[\s,]", re.MULTILINE), "fragment de phrase (pronom relatif apres label)"),
@@ -1581,23 +1633,53 @@ def preflight_check(request: dict, candidates: dict, evidence: dict) -> tuple[li
     progs = candidates.get("programs") or []
     rels = (candidates.get("relations") or {}).get("callers_of") or []
     neo4j_status = candidates.get("neo4j_status")
+    # Le graphe ne decrit que le standard. Une demande qui porte sur le specifique du
+    # workspace n'y trouve rien, et ce n'est pas un defaut : la preuve vient alors du
+    # specifique (#899). Refuser ici bloquait la route sur un cas normal.
+    preuve_specifique = any(
+        x.get("origine") == "specifique"
+        for x in (evidence.get("confirmed") or []) + (evidence.get("new_findings") or []))
+    # Graphe en panne, totale ou partielle : l'absence de candidats ne dit rien des requetes,
+    # la verification elargie dans le code du workspace porte l'analyse. Avant, `partial`
+    # concluait « Neo4j disponible, bug de Cypher », et une feature etait bloquee en mode direct.
+    graphe_en_panne = neo4j_status in ("unavailable", "partial")
     if not (fns or progs or rels) and neo4j_status != "unavailable":
-        errors.append(
-            "candidates_x12 vide alors que Neo4j est disponible -- probablement un bug de Cypher/keywords. "
-            "Verifier les requetes generees avant de continuer."
-        )
+        if preuve_specifique:
+            warnings.append(
+                "candidates_x12 vide : le graphe ne couvre que le standard, et la preuve vient du "
+                "specifique du workspace -- rien a corriger dans les requetes.")
+        elif neo4j_status == "partial":
+            warnings.append(
+                "candidates_x12 vide et graphe en panne partielle : une partie des requetes a "
+                "echoue (voir disclaimers) -- la verification elargie dans le code du workspace "
+                "porte l'analyse.")
+        else:
+            errors.append(
+                "candidates_x12 vide alors que Neo4j est disponible -- probablement un bug de Cypher/keywords. "
+                "Verifier les requetes generees avant de continuer."
+            )
     if req_type == "ticket" and not fns:
         warnings.append(
             "candidates.functions vide pour un ticket -- la chaine d'appels sera degradee, "
             "verifier qu'un symbole metier precis a ete remonte par Neo4j."
         )
     if req_type == "feature" and not fns and not rels:
-        # N8 (RETEX Session 3 2026-04-18) : pour une feature, functions + relations vides
+        # N8 : pour une feature, functions + relations vides
         # = rapport "plat" sans pistes nommees. Mieux vaut bloquer que livrer un rapport sans signal.
-        errors.append(
-            "feature sans fonctions ni relations -- candidats trop generiques (programs seuls). "
-            "Enrichir les keywords_techniques ou elargir callers_of avant de continuer."
-        )
+        # Sauf quand la preuve vient du specifique : le graphe ne pouvait rien en dire (#899).
+        if preuve_specifique:
+            warnings.append(
+                "feature sans fonctions ni relations du graphe : les pistes viennent du specifique "
+                "du workspace, que le graphe ne decrit pas.")
+        elif graphe_en_panne:
+            warnings.append(
+                f"feature sans fonctions ni relations : graphe {neo4j_status}, les pistes viennent "
+                "de la recherche directe dans le code du workspace.")
+        else:
+            errors.append(
+                "feature sans fonctions ni relations -- candidats trop generiques (programs seuls). "
+                "Enrichir les keywords_techniques ou elargir callers_of avant de continuer."
+            )
 
     # --- evidence_x13.json ---
     confirmed = evidence.get("confirmed") or []
@@ -1641,8 +1723,9 @@ def _cli() -> int:
     ap.add_argument("--output-dir", default="output")
     ap.add_argument("--slug")
     ap.add_argument("--date")
-    ap.add_argument("--erp-root", required=True,
-                    help="Racine ERP pour rendre les chemins relatifs dans le rapport.")
+    ap.add_argument("--erp-root", required=True, action="append",
+                    help="Ligne STANDARD du contrat de session (repetable, dans l'ordre : sources"
+                         " et fichiers). La premiere rend les chemins relatifs dans le rapport.")
     args = ap.parse_args()
 
     request = json.loads(Path(args.request).read_text(encoding="utf-8"))

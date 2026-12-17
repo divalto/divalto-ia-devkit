@@ -1,11 +1,11 @@
-<DictionarySql DefaultDictionary={{ DICT }}.dhsd DataBase=DAV overwrittenby="{{ overwrittenby_rsql }}" ModuleInfo='$Id: {{ fichier_rsql }} 1 {{ date }} user $'>
+<DictionarySql DefaultDictionary={{ DICT }}.dhsd DataBase={{ DataBase }} overwrittenby="{{ overwrittenby_rsql }}" ModuleInfo='$Id: {{ fichier_rsql }} 1 {{ date }} user $'>
 ;*
 ;*	{{ Description }} ( {{ NomVue }} )
 ;*
 
 <RecordSql Name={{ NomVue }} Comment="{{ Description }}" ZoomOptimize=Yes>
-Public Record A5DD.dhsd		MZ
-
+{% if filtre_dossier %}Public Record A5DD.dhsd		MZ
+{% endif %}
 <SELECT>
 	{{ TableSQL }}.*
 {%- for jt in joined_tables %}
@@ -24,11 +24,11 @@ Public Record A5DD.dhsd		MZ
 {%- endfor %}
 
 <WHERE>
-	{{ TableSQL }}.Dos = MZ.Dos
+{% if filtre_dossier %}	{{ TableSQL }}.Dos = MZ.Dos{% else %}	; Pas de MZ.Dos : {{ raison_sans_dossier }}{% endif %}
 {%- for jt in joined_tables if jt.join_type == "implicit" %}
 	{{ jt.join_condition }}
 {%- endfor %}
-
+{% if filtre_dossier %}
 	Case Equal_{{ ChampCle }}(char code)
 		{{ TableSQL }}.{{ ChampCle }} = code
 
@@ -47,12 +47,28 @@ Public Record A5DD.dhsd		MZ
 
 	Case ID (Int id)
 		{{ TableSQL }}.{{ TableSQL }}_ID = id
+{%- endif %}
 {%- for ac in additional_cases %}
 {%- set diva_type = {"char": "char", "int": "Int", "date": "Date", "num": "Num"}[ac.param] %}
 
 {%- if ac.type == "between" %}
 	Case {{ ac.name }}({{ diva_type }} deb, {{ diva_type }} fin)
 		{{ TableSQL }}.{{ ac.field }} BETWEEN deb AND fin
+{%- elif ac.type == "between_or_null" %}
+	Case {{ ac.name }}({{ diva_type }} deb, {{ diva_type }} fin)
+		({{ TableSQL }}.{{ ac.field }} IS NULL OR {{ TableSQL }}.{{ ac.field }} BETWEEN deb AND fin)
+{%- elif ac.type == "inf_equal" %}
+	Case {{ ac.name }}({{ diva_type }} borne)
+		{{ TableSQL }}.{{ ac.field }} <= borne
+{%- elif ac.type == "inf_equal_or_null" %}
+	Case {{ ac.name }}({{ diva_type }} borne)
+		({{ TableSQL }}.{{ ac.field }} IS NULL OR {{ TableSQL }}.{{ ac.field }} <= borne)
+{%- elif ac.type == "sup_equal" %}
+	Case {{ ac.name }}({{ diva_type }} borne)
+		{{ TableSQL }}.{{ ac.field }} >= borne
+{%- elif ac.type == "sup_equal_or_null" %}
+	Case {{ ac.name }}({{ diva_type }} borne)
+		({{ TableSQL }}.{{ ac.field }} IS NULL OR {{ TableSQL }}.{{ ac.field }} >= borne)
 {%- elif ac.type == "like" %}
 	Case {{ ac.name }}({{ diva_type }} val)
 		{{ TableSQL }}.{{ ac.field }} LIKE val
@@ -61,7 +77,7 @@ Public Record A5DD.dhsd		MZ
 		{{ TableSQL }}.{{ ac.field }} = val
 {%- endif %}
 {%- endfor %}
-
+{% if filtre_dossier %}
 <ORDERBY>
 	Case Par_Code				"Par {{ ChampCle }}"
 		{{ TableSQL }}.Dos
@@ -73,3 +89,4 @@ Public Record A5DD.dhsd		MZ
 		{{ TableSQL }}.{{ ChampLibelle }}
 		{{ TableSQL }}.{{ ChampCle }}
 {% endif %}
+{%- endif %}

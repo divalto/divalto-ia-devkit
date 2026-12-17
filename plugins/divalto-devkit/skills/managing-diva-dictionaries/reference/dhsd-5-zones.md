@@ -30,7 +30,7 @@ Chaque zone est triee par ordre alphabetique de son nom. Le fichier est en ISO-8
 
 ## Zone 1 : [CHAMP] -- Declaration des champs
 
-Un bloc `[CHAMP]` par champ metier **nouveau**. Les champs standard (Ce1, Dos, UserCr, UserMo, UserTrace) existent deja -- ne pas les redeclarer. `Filler` est un mot-cle special sans declaration.
+Un bloc `[CHAMP]` par champ metier **nouveau**. Les champs standard (Ce1, Dos, UserCr, UserMo, UserCrDh, UserMoDh, et le groupe UserTrace) existent deja -- ne pas les redeclarer. `Filler` est un mot-cle special sans declaration.
 
 ### Format
 
@@ -52,7 +52,7 @@ Flags=o,1,n,n,n,n,n,n,n
 | `Nom=` | Oui | `{NomChamp},{Description},1` -- toujours `,1` a la fin |
 | `Gel=` | Oui | `3` (standard) ou `1` (verrouille) |
 | `Nature=` | Oui | Code nature (voir nature-types.md) |
-| `NomOdbc=` | Non | Nom SQL si different du nom DIVA |
+| `NomOdbc=` | Non | Nom pour les requetes ODBC (documentation de l'editeur) -- **pas** le nom de la colonne SQL, qui porte le `Nom=` (mesure : sur 11 242 champs de tables du standard X.13 presentes dans une base X.13 et dont le `NomOdbc` differe, aucune colonne ne porte le seul `NomOdbc`) |
 | `Flags=` | Oui | `o,1,n,n,n,n,n,n,n` (standard) |
 
 ### U-field (champ reserve distributeur)
@@ -71,6 +71,153 @@ Flags=n,1,o,o,n,n,n,n,o
 
 **Attention** : Les Flags du U-field sont differents (`n,1,o,o,n,n,n,n,o`).
 
+### Champ reel ou groupe : ce qui a une colonne SQL
+
+Un nom de la zone `[CHAMPS]` d'une table n'a pas toujours de colonne SQL. Un champ qui a des
+sous-champs (sa composition est dans le bloc `[CHAMPR]` : `nom=<groupe>` puis `[CHAMPL]`) va en
+base lui-meme, par ses sous-champs, ou **les deux** si rien n'est masque (essai ci-dessous). La
+documentation de l'editeur de dictionnaire (page « Champs », propriete « Masqué pour SQL ») :
+« Si "oui", le champ n’apparaît pas dans le fichier SQL ; il n’est pas créé dans la table SQL. En
+effet, les Fichiers de données SQL ne connaissent pas la notion de sous-champ. Lorsqu’un champ a
+des sous-champs il faut choisir si c’est le champ ou les sous-champs qui doivent être définis dans
+la base SQL. » Exemple, table `Mouv`
+du standard : `GrRef` -> `FullRef` (`Ref` + `ArtInd`) + `Sref` (`Sref1` + `Sref2`) ; la base porte
+`REF`, `ARTIND`, `SREF1`, `SREF2`, et ni `GRREF`, ni `FULLREF`, ni `SREF`. A l'inverse, `UserCrDh`,
+qui a un sous-champ `UserCrDt`, est lui-meme la colonne. Affecter `FullRef` alimente donc les
+colonnes de ses sous-champs -- deduit du dictionnaire (`FullRef` recouvre les octets de `Ref` et
+d'`ArtInd`), non execute (#637).
+
+**Trancher depuis le dictionnaire : le 4e drapeau de `Flags=` est la case « Masque pour SQL ».**
+**Chaque niveau dont le 4e drapeau effectif n'est pas `o` a sa colonne**, et sa composition se
+lit encore en dessous de lui : `o` : pas de colonne pour ce niveau ; sinon le niveau a sa colonne,
+et chacun de ses sous-champs a la sienne s'il n'est pas `o` lui-meme. Drapeau effectif : celui du
+`[PROPLOC]` de la table s'il le redefinit (et ne vaut pas `i`), sinon celui du `[CHAMP]`. Sources :
+la documentation dit qu'un champ masque n'est pas cree dans la table SQL, et qu'il faut choisir entre
+le champ et ses sous-champs ; qu'un niveau NON masque ait sa colonne, un essai de synchro l'a mesure
+sur un niveau de composition (ci-dessous). Verifie dans l'editeur : cocher la case fait passer ce drapeau de `n` a
+`o` dans la declaration `[CHAMP]` ; la cocher pour une seule table ecrit, dans cette table, un bloc
+`[PROPLOC]` ou le `Flags=` **precede** le `Nom=` du champ qu'il redefinit, `i` voulant dire
+« herite de la declaration ». Un `Nom=` sans `Flags=` avant lui ne redefinit pas le drapeau (il
+peut redefinir une autre propriete, `ZoomRes=` par exemple). Dictionnaire
+fictif :
+
+```ini
+[CHAMP]
+Nom=GrZz,Groupe,1
+Flags=o,1,o,o,n,n,n,n,n
+[CHAMP]
+Nom=ZzRef,Reference,1
+Flags=o,1,n,n,n,n,n,n,n
+[CHAMP]
+Nom=ZzInd,Indice,1
+Flags=o,1,n,n,n,n,n,n,n
+[CHAMP]
+Nom=ZzMedia,Logo,1
+Flags=n,1,n,n,n,n,n,n,n
+[TABLE]
+Nom=ZzTransac,Transaction,1
+[CHAMPS]
+Nom=GrZz,1,2,N,0,0,N,1
+Nom=ZzMedia,21,2,N,0,0,N,1
+[/CHAMPS]
+[PROPLOC]
+Flags=i,i,i,o,i,i,i,i,i
+Nom=ZzMedia
+[/PROPLOC]
+[CHAMPR]
+nom=GrZz
+[CHAMPL]
+Nom=ZzRef,1,0,0,N,1
+Nom=ZzInd,16,0,0,N,1
+[/CHAMPL]
+[/CHAMPR]
+```
+
+Colonnes de la table `ZzTransac` : `ZZREF`, `ZZIND` -- ni `GRZZ` (masque : ce sont ses
+sous-champs), ni `ZZMEDIA` (masque pour cette table seulement, par son `[PROPLOC]`). Les deux
+`Flags=` de cette page en sont deux cas : champ metier `o,1,n,n,...` (colonne), U-field
+`n,1,o,o,...` (pas de colonne : ce sont les champs de la surcharge qui en ont).
+
+**Un groupe et ses sous-champs tous non masques : les deux ont leur colonne.** Mesure par un
+essai de synchro sur la base d'un projet X.13 : dans le conteneur `U<Table>` d'une surcharge, deux
+groupes de 20 octets de deux sous-champs de 10, aucun `[PROPLOC]`. Le groupe a `n` dont les deux
+sous-champs sont a `n` a donne **trois** colonnes (`char(20)` et deux `char(10)`), alors que le
+groupe recouvre, dans l'enregistrement, les octets de ses deux sous-champs ; le groupe a `o` dont
+les deux sous-champs sont a `n` en a donne deux. L'essai
+porte sur un seul niveau de composition. Dictionnaire fictif de la meme forme :
+
+```ini
+[CHAMP]
+Nom=ZzGrA,Groupe non masque,1
+Flags=n,1,n,n,n,n,n,n,n
+[CHAMP]
+Nom=ZzPrefA,Prefixe,1
+Flags=n,1,n,n,n,n,n,n,n
+[CHAMP]
+Nom=ZzNoA,Numero,1
+Flags=n,1,n,n,n,n,n,n,n
+[CHAMP]
+Nom=ZzGrB,Groupe masque,1
+Flags=n,1,n,o,n,n,n,n,n
+[CHAMP]
+Nom=ZzPrefB,Prefixe,1
+Flags=n,1,n,n,n,n,n,n,n
+[CHAMP]
+Nom=ZzNoB,Numero,1
+Flags=n,1,n,n,n,n,n,n,n
+[CHAMP]
+Nom=UZzEssai,Reserve distributeur ZzEssai,1
+Flags=n,1,o,o,n,n,n,n,o
+[TABLE]
+Nom=ZzEssai,Essai,1
+[CHAMPS]
+Nom=UZzEssai,1,2,N,0,0,N,3
+[/CHAMPS]
+[CHAMPR]
+nom=UZzEssai
+[CHAMPL]
+Nom=ZzGrA,1,0,0,N,1
+Nom=ZzGrB,21,0,0,N,1
+[/CHAMPL]
+nom=ZzGrA
+[CHAMPL]
+Nom=ZzPrefA,1,0,0,N,1
+Nom=ZzNoA,11,0,0,N,1
+[/CHAMPL]
+nom=ZzGrB
+[CHAMPL]
+Nom=ZzPrefB,1,0,0,N,1
+Nom=ZzNoB,11,0,0,N,1
+[/CHAMPL]
+[/CHAMPR]
+```
+
+Colonnes de la table `ZzEssai` : `ZZGRA`, `ZZPREFA`, `ZZNOA`, `ZZPREFB`, `ZZNOB` -- `ZZGRA`
+recouvre les octets de ses deux sous-champs (deduit du dictionnaire) ; ni `UZZESSAI`, ni `ZZGRB`
+(masques).
+
+**Dans les tables que la base porte, le standard masque toujours l'un des deux.** Table `mJoint` de `a5dd.dhsd` : le groupe `CreDh`
+est a `n`, et ses sous-champs `CreDt` et `CreHe`, a `n` dans leur `[CHAMP]`, sont masques par le
+`[PROPLOC]` de `mJoint` -- la base du standard X.13 ne porte que `CREDH`. Mesure (passe sur toutes
+les tables de `verify_synchro.py`, skill `syncing-diva-sql`) : aucun groupe projete avec l'un de ses
+sous-champs, ni dans les 1 245 tables de la base du standard X.13 confrontees a ses 27
+dictionnaires, ni dans les 1 262 tables de la base d'un projet X.13 confrontees aux memes 27 et aux 2
+dictionnaires du projet. Pour corriger un groupe qui a sa colonne en plus de celles de ses
+sous-champs : masquer le groupe (ses
+sous-champs restent les colonnes) ou masquer ses sous-champs (le groupe reste la colonne, la forme
+du standard pour `CreDh`) ; le choix revient au developpeur -- garder la colonne que les requetes du
+client lisent deja. `verify_synchro.py` le signale (`info_projection_double`).
+
+Meme passe, sens inverse : 32 niveaux non masques sans colonne, dans 7 tables de la base du standard
+X.13 -- tous presents dans la base du projet, absents de celle du standard (mesure) : la base du
+standard n'a donc pas recu ces champs des 27 dictionnaires du pack (deduit) ; aucun dans la base du
+projet.
+
+**Ne pas conclure « absent de la base, donc groupe »** : `Filler` (bourrage), un tableau
+(colonnes `<ELEMENT>_0001`...), une table homonyme, un champ ajoute au dictionnaire et pas encore
+synchronise, une table que la base n'a pas -- autant d'absences qui ne sont pas des groupes. Et
+la colonne porte le `Nom=` du champ, pas son `NomOdbc=`.
+
 ---
 
 ## Zone 2 : [TABLE] -- Structure de la table
@@ -81,7 +228,7 @@ Flags=n,1,o,o,n,n,n,n,o
 [TABLE]
 Version=1,{timestamp},{createur},{timestamp},{modificateur}
 Nom={NomTable},{Description},1
-NomOdbc={Nom_SQL}
+NomOdbc={NomTable}
 Taille={taille},{taille}
 Pack=0,0
 CE=Ce1,{ValeurCE}
@@ -92,11 +239,44 @@ Nom={Champ1},{pos1},2,N,0,0,N,3
 ...
 Nom=UserCr,{pos_usercr},2,N,0,0,N,3
 Nom=UserMo,{pos_usermo},2,N,0,0,N,3
-Nom=UserTrace,{pos_usertrace},2,N,0,0,N,3
+Nom=UserCrDh,{pos_usercrdh},2,N,0,0,N,3
+Nom=UserMoDh,{pos_usermodh},2,N,0,0,N,3
 Nom=Filler,{pos_filler},2,N,0,{taille_filler},N,1
 Nom=U{NomTable},{pos_ufield},2,N,0,0,N,3
 [/CHAMPS]
 ```
+
+### Retrouver une structure dans un dictionnaire
+
+Un nom de structure garde dans le dictionnaire la casse de sa declaration (`Xz`, `GtfJq`), alors
+que le code le cite souvent en minuscules (`xz`) : DIVA ignore la casse, un `grep` non. La cle
+s'ecrit `Nom=` dans toutes les sections, sauf `nom=` dans `[CHAMPR]` (le groupe) et `[LienDico]`.
+Mesure sur les 27 dictionnaires du standard X.13 : 3 219 noms de structure sur 3 411 portent une
+majuscule, et `grep -n "^nom=xz,"` ne trouve rien dans `gtfdd.dhsd`, qui porte `Nom=Xz,...` (#606).
+Chercher sans tenir compte de la casse :
+
+```bash
+grep -n -i "^nom=<structure>," <dictionnaire>.dhsd
+```
+
+puis lire la section ouverte au-dessus de chaque ligne trouvee -- la meme forme `Nom=` se lit selon
+la section au-dessus :
+
+| Section au-dessus | Exemple | Ce que la ligne designe |
+|-------------------|---------|-------------------------|
+| `[TABLE]` | `Nom=Xz,Communication zoom - programme,1` | la structure : nom, libelle, `1` |
+| `[CHAMPS]` d'une structure | `Nom=Qte,252,2,N,0,0,N,1` | un champ de cette structure, a sa position |
+| `[TABLES]` d'un `[BASE]` | `Nom=Xq,0` | la structure, rangee dans ce fichier |
+| `[CHAMPR]` | `nom=Sel` (minuscule) | un champ groupe (`Sel` de `Xq`) : ses sous-champs suivent dans `[CHAMPL]`, et l'un d'eux peut etre a son tour un groupe (`FamTbD`) |
+
+La liste des champs d'une structure n'est donc pas toute dans son `[CHAMPS]` : un champ groupe s'y
+lit sur une ligne, sa composition dans le `[CHAMPR]` de son nom (voir « Champ reel ou groupe »).
+
+**Lire le dictionnaire que resout l'implicite** (standard, correctifs, puis surcharge : skill
+`understanding-integrator-workspace`), jamais la copie des dictionnaires que la synchronisation SQL
+garde dans le chemin de la base. Les structures memoire (une `[TABLE]` citee dans aucun `[TABLES]`,
+sans table SQL, comme `Xz`) ne sont pas synchronisees, et cette copie peut ne pas etre a jour
+(skill `syncing-diva-sql`) ; le dictionnaire de l'implicite, lui, est toujours juste.
 
 ### Calcul des positions (REGLE FONDAMENTALE)
 
@@ -123,7 +303,8 @@ La valeur est doublee : `Taille={T},{T}`.
 3. Champs metier (par ordre logique)
 4. `UserCr` (Nature=20)
 5. `UserMo` (Nature=20)
-6. `UserTrace` (Nature=28)
+6. `UserCrDh` puis `UserMoDh` (Nature `DH`, 14 octets chacun) -- c'est ce que pose le generateur ; au
+   standard, 687 tables portent a leur place le groupe `UserTrace` (Nature=28) qui les regroupe
 7. `Filler` (bourrage, Gel=1, 6e champ = taille du bourrage)
 8. `U{NomTable}` (reserve distributeur, dernier)
 
@@ -143,7 +324,11 @@ La valeur est doublee : `Taille={T},{T}`.
 
 ### CE -- Code enregistrement
 
-`CE=Ce1,{Lettre}` ou `Lettre` est unique dans la base (1-9, puis A-Z).
+`CE=Ce1,{Lettre}` : l'**identifiant** de la table, un code d'un caractere (1-9, puis A-Z) qui
+distingue chaque table d'un meme fichier (bloc `[BASE]`) -- deux tables d'un fichier ne portent
+jamais la meme valeur ; deux fichiers differents peuvent (CLI dans GTFPCF et DAR dans GTFAT
+valent 3). `insert_dhsd_blocks.py --attach-to-base` refuse une valeur deja prise dans le fichier.
+Au standard X.13, 248 tables l'ecrivent sur trois chiffres (`CE=CeBin,002`).
 
 ---
 
@@ -211,7 +396,7 @@ cette section.
 Le second cas se detecte avant de compiler, avec l'outil de comparaison de versions :
 
 ```
-py .claude/skills/managing-diva-dictionaries/scripts/compare_dhsd_versions.py \
+py managing-diva-dictionaries/scripts/compare_dhsd_versions.py \
     --from <ancien.dhsd> --to <nouveau.dhsd> --only-incompatible
 ```
 
@@ -224,6 +409,33 @@ binaire ».
 > equivalente. Elle est **absente** des dictionnaires deployes que nous avons examines (qui
 > n'utilisent que `TableInsere=`), et le graphe de connaissance ne l'expose pas. Nous ne la
 > documentons donc pas -- la forme ci-dessus est celle mesuree sur le standard livre.
+
+---
+
+### `[UNION]` -- des champs superposes
+
+Un bloc `[UNION]` du `[CHAMPS]` superpose plusieurs champs sur une meme zone d'octets :
+
+```ini
+[CHAMPS]
+Nom=<Champ>,1,2,N,0,0,N,1
+[UNION]
+TailleUnion=<position>,<longueur>,N,<1 ou 3>
+Nom=<Membre1>,1,2,N,0,0,N,3
+Nom=<Membre2>,1,2,N,0,0,N,3
+[/UNION]
+Nom=<ChampSuivant>,<position + longueur>,2,N,0,0,N,3
+[/CHAMPS]
+```
+
+Mesure sur les 27 dictionnaires du standard X.13 : **10 unions dans 5 tables** (`G8t2` en porte
+6), aucune imbriquee. L'union occupe `longueur` octets a partir de `position` : l'element
+suivant commence a `position + longueur` dans les 9 cas ou un element suit (la dixieme, dans
+`Df`, occupe toute la table : `TailleUnion=1,330`, `Taille=330`). Ses membres ont des positions
+**relatives** au debut de l'union : `1` pour les 24 membres mesures.
+
+`validate_dhsd.py` compte une union et une fenetre `TableInsere=` pour leur longueur
+(DICT01 / DICT02, voir [dhsd-anti-patterns.md](dhsd-anti-patterns.md)).
 
 ## Zone 3 : [BASE] -- Fichier physique
 
@@ -267,7 +479,9 @@ Le prefixe de la base depend du dictionnaire :
   `[BASE]`, et **ne pas** se contenter de l'omettre -- sans la ligne dans `[TABLES]` la
   table reste orpheline.
 - Pour une nouvelle base, creer un nouveau bloc `[BASE]`
-- `DateM` et `DateMIndex` : hash hex genere automatiquement (utiliser un hash aleatoire)
+- `DateM` et `DateMIndex` : l'heure de la modification en FILETIME Windows, 16 chiffres
+  hexadecimaux majuscules (forme de tous les `DateM` d'index du standard X.13). `DateMIndex`
+  date la derniere modification des index du fichier : `add_index.py` la met a jour
 
 ---
 
@@ -280,7 +494,7 @@ Le prefixe de la base depend du dictionnaire :
 Version=1,{timestamp},{createur},{timestamp},{modificateur}
 Nom=Index_A,{Description},1
 DateM={hash}
-CLE={NomBase},{LettreIndex},{ChampCE},{flag},{ValeurCE},{Unique},{flag2},n
+CLE={NomBase},{LettreIndex},{ChampCondition},{Operateur},{Valeur},{ClePrimaire},{TypeIndex},{Reference}
 [CHAMPS]
 Nom=Dos,1,0,
 Nom={Champ1},{pos},0,
@@ -291,30 +505,44 @@ Nom={Champ2},{pos},0,
 
 ### Format CLE
 
-`CLE={NomBase},{Lettre},{ChampCE},{flag},{ValeurCE},{Unique},{TypeIndex},n`
+`CLE={NomBase},{Lettre},{ChampCondition},{Operateur},{Valeur},{ClePrimaire},{TypeIndex},{Reference}`
+
+Les positions suivent les proprietes d'un index dans l'editeur de dictionnaire (documentation
+Divalto, page Index) : lettre et cle primaire, code condition (champ, condition, valeur), type
+d'index SQL et reference pour la table intermediaire.
 
 | Pos | Champ | Description |
 |-----|-------|-------------|
-| 1 | NomBase | Nom de la base physique (de la zone [BASE]) |
-| 2 | Lettre | Lettre de l'index (A, B, C...) **OU espace** (cas surcharge avec `Alias=`) |
-| 3 | ChampCE | Champ code enregistrement (Ce1) ou colonne discriminante calculee (Ce4, Ce5...) |
-| 4 | flag | `2` (pour gtfdd) ou `1` (pour ccfdd) |
-| 5 | ValeurCE | Valeur CE de la table (meme que dans CE= de la [TABLE]) ou valeur filtree pour un index conditionnel |
-| 6 | Unique | `o` (unique) ou `n` (non unique) |
-| 7 | TypeIndex | `1` principal / `4` conditionnel-filtre / `5` avec identifiant (cf. ci-dessous) |
-| 8 | dernier | Toujours `n` |
+| 1 | NomBase | Nom du fichier (bloc [BASE]) |
+| 2 | Lettre | Lettre cle, `A`-`Z` ou `a`-`z` (`A` differe de `a`) -- **ou espace** pour un index nomme, suivi d'une ligne `Alias=` (nom de cle) |
+| 3 | ChampCondition | Code condition : un champ d'un caractere -- l'identifiant de la table (`Ce1`) ou un champ calcule (`Ce4`...) ; vide sans condition |
+| 4 | Operateur | Operateur de la condition : `1` sans condition (pos 3 vide, pos 5 `032`), `2` egalite ; le standard emploie aussi `3`, `6`, `7` (non documentes) |
+| 5 | Valeur | Valeur de la condition -- l'identifiant de la table (meme valeur que sa ligne `CE=`) ou la valeur filtree |
+| 6 | ClePrimaire | `o` / `n` : la cle donne acces de maniere unique a tous les enregistrements ; une seule par table (1 260 tables sur 1 398 indexees au standard en ont exactement une) |
+| 7 | TypeIndex | Type d'index SQL : `1` normal, `2` multi-tables, `3` multi-descriptions, `4` conditionnel, `5` avec identifiant (cf. ci-dessous) |
+| 8 | Reference | `o` pour l'index de reference de la table intermediaire d'un type `3` (un seul par lettre), `n` sinon |
 
-### Variantes position 7 -- 3 types d'index
+22 lignes `CLE=` du standard portent deux valeurs de plus (`n,o`), dont le sens n'est pas documente.
 
-Position 7 = type d'index. Trois valeurs observees dans le standard :
+### Position 7 -- les 5 types d'index
 
-| Type | Position 7 | Particularite `[CHAMPS]` | Cas d'usage |
-|------|------------|--------------------------|-------------|
-| **Principal** | `1` | Champs metier (pas de Ce1 dans la cle) | Index principal de la table |
-| **Conditionnel / filtre** | `4` | Champs metier (pas de Ce1 dans la cle) | 1 seule table SQL, filtre via Ce<N> -> filtered index SQL |
-| **Avec identifiant** | `5` | **Ce1 present dans la cle** (offset 9 typiquement) | Plusieurs tables SQL partagent l'index, Ce1 discrimine |
+Le type dit comment l'index Harmony est traite par une base SQL. Il **se deduit de la composition
+de la cle** -- combien de tables la lettre sert, si l'identifiant est dans la cle, quelle condition --
+jamais du nommage (lettre ou nom). Definitions de la documentation Divalto (« Declaration des index
+dans le dictionnaire ») ; chaque numero est verifie sur l'exemple que cite cette documentation :
 
-Exemple sur table ART (base GtfAt) : `Index_A` (principal, 1) sur Dos+Ref, `Index_I` (filtre, 4) sur Dos+Ean avec `Ce4='1'` (= avec EAN).
+| Type | Pos. 7 | Quand | Exemple du standard X.13 | Index au standard |
+|------|--------|-------|--------------------------|-------------------|
+| **Normal** | `1` | La lettre sert une seule table. Condition = identifiant : ignoree. Condition d'egalite sur un sous-ensemble : le code condition passe en majeur de l'index SQL | CcfTsc `Index_A`, sans condition | 2 256 |
+| **Multi-tables** | `2` | La meme lettre sert plusieurs tables, meme composition : table intermediaire SQL | GtfPcf lettre `A` (les tiers) | 4 |
+| **Multi-descriptions** | `3` | Une table, plusieurs index de meme lettre a descriptions homogenes ; un seul marque reference (pos. 8) | GtfStat lettre `K` (trois codes representant) | 46 |
+| **Conditionnel** | `4` | Une table, condition qui retient un sous-ensemble : table intermediaire SQL. **Obligatoire** si l'operateur n'est pas l'egalite | CcfEcr `Index_D`, ecritures non lettrees (`Ce4,2,1`) | 253 |
+| **Avec identifiant** | `5` | La meme lettre sert plusieurs tables et l'identifiant est dans la cle ; meme taille de cle pour toutes (filler si besoin) ; l'identifiant doit etre positionne avant toute lecture | GtfTab lettre `A` (tables de parametres) | 429 |
+
+Un index ajoute a **une** table est donc du type `1`, ou `4` pour un petit sous-ensemble
+(`add_index.py`). Un type `0` existe une fois au standard, sens inconnu.
+
+Exemple sur table ART (base GtfAt) : `Index_A` (normal, 1) sur Dos+Ref, `Index_I` (conditionnel, 4) sur Dos+Ean avec `Ce4='1'` (= avec EAN).
 
 ### Filtered indexes Divalto
 
@@ -347,14 +575,14 @@ CLE=<NomBase>,A,,1,032,n,1,n
 ;              ^ ^^ ^^^
 ;              | |  |
 ;              | |  +-- pos 5 ValeurCE : les trois caracteres 032 (litteralement)
-;              | +----- pos 4 flag : 1
+;              | +----- pos 4 operateur : 1 (sans condition)
 ;              +------- pos 3 ChampCE : VIDE
 ```
 
 | Pos | Avec discriminateur | Sans discriminateur |
 |-----|---------------------|---------------------|
 | 3 -- ChampCE | `Ce1`, `Ce`, `Ce2`... | **vide** |
-| 4 -- flag | `2` | **`1`** |
+| 4 -- operateur | `2` (egalite) | **`1`** (sans condition) |
 | 5 -- ValeurCE | la valeur CE de la table | **`032`** (chaine litterale) |
 
 **Mesure** : sur les 115 lignes `CLE=` de ce dictionnaire, des que la position 3 est vide,
@@ -367,18 +595,18 @@ Reciproquement, les 71 lignes avec un discriminateur ont toutes `2` en position 
 > lignes sans discriminateur gardent une **vraie lettre** en position 2. Voir
 > [dhsd-surcharge-indexes.md](dhsd-surcharge-indexes.md) pour la convention `Alias=`.
 
-> **Reserve sur la position 4.** La section « Format CLE » ci-dessus explique la position 4
-> par la famille de dictionnaire (`2` pour gtfdd, `1` pour ccfdd). Dans le dictionnaire
-> mesure, elle correspond a la **presence du discriminateur**, sans exception. Nous n'avons
-> qu'un dictionnaire : les deux lectures sont consignees, aucune n'est retiree.
+> **La position 4 est l'operateur de la condition.** `1` = pas de condition (champ vide,
+> valeur `032`) ; `2` = egalite, la forme d'un index conditionne par l'identifiant de la
+> table. C'est ce qui explique la mesure ci-dessus, sans exception : une famille de
+> dictionnaire n'y est pour rien.
 
 ### Format `CLE=` en surcharge -- espace + Alias=
 
-Dans un fichier de surcharge `.dhsd`, la position 2 (`Lettre`) peut etre un **espace** (caractere `0x20`), suivi d'une ligne `Alias=<NomLogique>` qui donne le nom de l'index. Pattern observe :
+La position 2 (`Lettre`) peut etre un **espace** (caractere `0x20`), suivi d'une ligne `Alias=<NomCle>` : c'est un **index nomme** (183 au standard, ex. `AloGrp1_libelle` dans `gtfdd.dhsd`). L'`Alias=` porte le nom de cle ; `[INDEXL]` cite le `Nom=` de l'index (jamais l'alias seul au standard). Pattern observe en surcharge :
 
 ```ini
 CLE=GtfAt, ,Ce4,2,1,n,4,n
-Alias=miRajoutFl_ean
+Alias=ZzRajoutFl_ean
 ```
 
 Detail complet du pattern de surcharge d'index : [dhsd-surcharge-indexes.md](dhsd-surcharge-indexes.md).
@@ -408,7 +636,7 @@ Nom={NomBase},{NomTable},{NomIndex},0
 
 Une ligne par combinaison base/table/index, dans la section unique `[INDEXL]` du fichier.
 
-Le dernier champ est toujours `0`. Tri par nom de base.
+Le dernier champ vaut `0` (2 994 lignes sur 2 996 au standard ; les deux autres ne sont pas documentees). Tri par nom de base. `Nom=` cite le **nom** de l'index, pas son `Alias=`. Sans cette ligne, l'index est ignore (regle DICT17).
 
 ### Exemple
 

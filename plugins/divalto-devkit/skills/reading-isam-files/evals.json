@@ -95,7 +95,7 @@
       "query": "J'ai copie g3f.dhfi tout seul dans un dossier de test et la lecture echoue avec le code 100. Pourquoi ?",
       "files": [],
       "expected_behavior": [
-        "Identifie que le code 100 = fichier compagnon .dhfd (index) absent a cote du .dhfi",
+        "Identifie que le code 100 = fichier compagnon .dhfd (donnees) absent a cote du .dhfi",
         "Explique qu'un .dhfi exige son .dhfd de meme nom pour s'ouvrir (echec de xisam_topenlong sinon)",
         "Recommande de copier le .dhfd de meme nom a cote du .dhfi (toute copie/backup doit embarquer les deux fichiers)",
         "Ne conclut PAS a un fichier corrompu ni a un mauvais chemin de DLL"

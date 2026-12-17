@@ -22,7 +22,7 @@ L enumeration passe par `ast`, jamais par un motif : un motif ne trouve que ce q
 decrit, et c est exactement ce qui avait masque les quatre codes en toutes lettres.
 
 Lancer :
-    py plugin/skills/generating-zoom-sql/tests/test_codes_regles.py
+    py generating-zoom-sql/tests/test_codes_regles.py
 """
 import ast
 import io

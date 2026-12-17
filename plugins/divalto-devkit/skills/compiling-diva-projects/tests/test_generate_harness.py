@@ -7,7 +7,7 @@ Les modeles `.dhpt` sont fabriques a la volee dans un dossier temporaire (ISO-88
 comme un vrai fichier DIVA) -- rien n'est ecrit dans le depot.
 
 Lancer :
-    py .claude/skills/compiling-diva-projects/tests/test_generate_harness.py
+    py compiling-diva-projects/tests/test_generate_harness.py
 
 Exit 0 = tous les comportements attendus ; exit 1 = au moins un ecart.
 """
@@ -164,6 +164,42 @@ def main():
             check("les 2 sources sont dans [fichiers] du .dhps",
                   'fic="masource.dhsp"' in dhps and 'fic="autresource.dhsq"' in dhps)
             check("--with-zdiva ajoute zdiva dans [includes]", 'fic="zdiva.dhsp"' in dhps)
+
+        # --- 7. #1045 : la sortie dit ce que le harness prouve, et ce qu'il ne prouve pas ---
+        # L'avertissement vivait dans la seule page : la sortie que Claude lit apres
+        # l'appel n'en portait rien, et un harness vert a ete annonce comme validation.
+        rc, js, txt = run(["--from-dhpt", mono, "--source", src,
+                           "--output-dir", os.path.join(tmp, "o11")])
+        avert = (js or {}).get("avertissement", "")
+        check("#1045 : la sortie porte l'avertissement (objets jamais charges par l'ERP)",
+              rc == 0 and "ne charge jamais" in avert and (js or {}).get("objet_dir", "?") in avert,
+              repr(avert[:120]))
+        check("#1045 : ... et la conduite a tenir (vrai .dhpt, puis test dans l'ERP)",
+              "vrai .dhpt" in avert and "tester dans l'ERP" in avert, repr(avert[:160]))
+
+        # --- 8. #733 : une SURCHARGE se compile dans un harness qui emprunte la vraie config ---
+        # Mesure du 2026-09-29 : `generate_harness.py --from-dhpt <dhpt du projet>` sur une
+        # surcharge `OverWrite 'gttmpce.dhop'`, puis compilation -> 0 erreur, 0 avertissement,
+        # objet produit. L'echec rapporte par #733 datait d'avant `--from-dhpt`, avec le
+        # symptome du fichier d'implicites absent (#561). Un refus serait donc faux.
+        surcharge = os.path.join(tmp, "masurchargeu.dhsp")
+        write_iso(surcharge, "; surcharge de test\nOverWrite 'gttz550_sql.dhop'\n"
+                             "Procedure Test()\nBeginP\nEndP\n")
+        out733 = os.path.join(tmp, "o12")
+        rc, js, txt = run(["--from-dhpt", mono, "--source", surcharge, "--output-dir", out733])
+        check("#733 : une surcharge .dhsp (OverWrite) est acceptee et son harness fabrique",
+              rc == 0 and js is not None
+              and os.path.isfile(os.path.join(out733, "projet", "harness.dhpt"))
+              and os.path.isfile(os.path.join(out733, "objet", "masurchargeu.dhsp")),
+              "rc=%s %s" % (rc, txt[:160]))
+        rsql = os.path.join(tmp, "masurchargeu.dhsq")
+        write_iso(rsql, '<DictionarySql overwrite="gtrstab.dhoq" ModuleInfo=\'$Id$\'>\n'
+                        "</DictionarySql>\n")
+        rc, js, txt = run(["--from-dhpt", mono, "--sources", src, rsql,
+                           "--output-dir", os.path.join(tmp, "o13")])
+        check("#733 : un RecordSql de surcharge, parmi d'autres sources, est accepte aussi",
+              rc == 0 and js is not None and len(js.get("source_copies", [])) == 2,
+              "rc=%s %s" % (rc, txt[:160]))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

@@ -3,17 +3,17 @@
 """Tests de la page « montee de version d'une surcharge » -- #230.
 
 Le retour terrain avait reconstruit la semantique de deux actions `xwin7` en extrayant les
-chaines du binaire. Nous avons refait la mesure plutot que de le croire : **tout ce qu'il
-annonce se verifie**, y compris son point le plus utile -- `-Base_Nm1` **n'existe pas**.
+chaines du binaire. Mesure refaite : **ce que le binaire
+permet de verifier se verifie**, y compris son point le plus utile -- `-Base_Nm1` **n'existe pas**.
 
 Ce que ces cas gardent, et pourquoi :
 
 - **Le piege `-Base_Nm1`** (cas 2). C'est le seul point de la page qu'un agent effacerait
   « par bon sens » : la paire `-OverLoad_Nm1` / `-OverLoad_N` appelle un `-Base_Nm1` qui
   n'existe pas. Le cas garde **l'interdiction ET sa preuve**.
-- **Les trois niveaux de preuve** (cas 3 et 4). La page distingue ce qui est verifie dans le
-  binaire, ce qui est observe dans un journal, et ce qui est **rapporte sans reproduction**.
-  Effacer ces marques rendrait la page plus lisse et moins vraie.
+- **Les deux niveaux de preuve** (cas 3 et 4). La page distingue ce qui est verifie dans le
+  binaire et ce qui est observe dans un journal ; ce qui n'est **ni l'un ni l'autre** n'y est
+  pas ecrit (rien de non confirme dans une page livree).
 - **La reference reste unique** (cas 6). La table de `compiling-diva-projects` **nomme** les
   deux actions -- c'est la que le partenaire les a cherchees -- et **renvoie** ; elle ne
   duplique pas la syntaxe. Deux pages qui expliquent la meme chose divergent.
@@ -21,7 +21,7 @@ Ce que ces cas gardent, et pourquoi :
   client. La page part chez le partenaire.
 
 Lancer :
-    py plugin/skills/migrating-erp-downgrade/tests/test_montee_version_verifiee.py
+    py migrating-erp-downgrade/tests/test_montee_version_verifiee.py
 """
 import io
 import os
@@ -109,33 +109,30 @@ def cas2():
     return "nomme, refute dans chacune de ses phrases, et etaye"
 
 
-@cas("3. Les trois niveaux de preuve sont declares et utilises")
+@cas("3. Les deux niveaux de preuve sont declares et utilises")
 def cas3():
     t = lire(PAGE)
-    for marque in ("[binaire]", "[observe]", "[rapporte]"):
+    for marque in ("[binaire]", "[observe]"):
         n = t.count(marque)
         assert n >= 2, ("la marque %s n'est plus utilisee que %d fois : la page redevient "
                         "un bloc d'affirmations de meme poids" % (marque, n))
     assert "executer" in t.lower(), \
-        "la page n'explique plus POURQUOI certains points restent rapportes"
-    return "binaire %d, observe %d, rapporte %d" % (t.count("[binaire]"), t.count("[observe]"),
-                                                    t.count("[rapporte]"))
+        "la page n'explique plus POURQUOI ce qui n'est pas verifie n'y est pas ecrit"
+    return "binaire %d, observe %d" % (t.count("[binaire]"), t.count("[observe]"))
 
 
-@cas("4. Ce qui n'a pas ete reproduit reste marque comme tel")
+@cas("4. Ce qui n'a pas ete reproduit n'est plus ecrit (rien de non confirme)")
 def cas4():
-    # Ancrer sur LA PHRASE qui porte le point, pas sur une fenetre de caracteres : une
-    # fenetre large attrape la marque d'un point VOISIN et le cas survit a la mutation.
-    # Une mutation l'a montre -- passer ce point-ci en [observe] ne le faisait pas tomber.
-    t = lire(PAGE)
-    for ancre, libelle in (("Conservation de la surcharge", "le vocabulaire non observe"),
-                           ("cosmetique", "le code de sortie")):
-        portantes = [p for p in phrases(t) if ancre.lower() in p.lower()]
-        assert portantes, "%s n'est plus cite dans la page" % libelle
-        assert all("[rapporte]" in p for p in portantes), \
-            ("%s est presente comme etabli alors qu'il n'a pas ete reproduit :\n         %s"
-             % (libelle, "\n         ".join(p[:140] for p in portantes)))
-    return "les deux points non reproduits portent leur marque, dans leur phrase"
+    # Les points d'un retour terrain que ni le binaire ni un journal observe n'etablissent :
+    # la marque elle-meme, le vocabulaire d'un run creerprojetsurcharge, le code de sortie
+    # « cosmetique », le symptome d'un -Base_N inverse. Aucun ne doit revenir, dans la page
+    # comme dans le SKILL.md.
+    RETIRES = ("[rapporte]", "conservation de la surcharge", "cosmetique",
+               "fichier de base non localise", "retour terrain")
+    trouves = [(os.path.basename(f), m) for f in (PAGE, SKILL_MD) for m in RETIRES
+               if m in lire(f).lower()]
+    assert not trouves, "point non reproduit revenu : %r" % trouves
+    return "aucun des %d points non reproduits n'est ecrit" % len(RETIRES)
 
 
 @cas("5. La demarche impose l'analyse a blanc et un run par projet")

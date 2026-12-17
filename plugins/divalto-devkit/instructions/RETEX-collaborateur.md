@@ -10,7 +10,7 @@
 
 - **Collaborateur** : _a remplir_
 - **Environnement** : _version ERP (ex: X.13), OS (ex: Windows 11)_
-- **Version skills** : 2026-04-24
+- **Version skills** : _a remplir (repertoire de version du plugin dans le cache)_
 - **Date d'installation** : _a remplir_
 
 ---
@@ -32,6 +32,10 @@ Severites :
 - **HAUTE** : contournement penible ou risque d'erreur
 - **MOYENNE** : contournement facile
 - **BASSE** : cosmetique ou ergonomie
+
+Les entrees partent sur un depot qui peut etre public : un chemin du poste s'y ecrit sous une
+forme generique, entre accolades (`{workspace}/sources/...`, `{pack standard}/...`), jamais tel
+quel ; ni adresse e-mail, ni nom de serveur, ni nom du client (ecrire `le client`).
 
 ---
 

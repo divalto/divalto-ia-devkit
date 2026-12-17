@@ -206,6 +206,48 @@ class TestValidatorUnitaires(unittest.TestCase):
         errors = validate_facts_structure(doc)
         self.assertTrue(any("absolute" in e for e in errors))
 
+    def test_constat_hors_fichier_avec_sa_provenance_accepte(self):
+        """#963 : un constat etabli dans la documentation du langage, ou observe par le
+        developpeur, entre dans le fond avec sa provenance en clair -- sans chemin ni statut."""
+        doc = self._minimal_valid_doc()
+        doc["claims"].append({
+            "id": "C2", "content_type_id": 1, "layer": "tactical", "kind": "overwrite_warning",
+            "claim": "L'appel est synchrone : l'hypothese d'une concurrence est ecartee.",
+            "sources": [{"nature": "documentation", "path": "documentation du langage, instruction Call"},
+                        {"nature": "constat", "path": "meme traitement compare chez un autre client"}]})
+        self.assertEqual(validate_facts_structure(doc), [])
+
+    def test_nature_inconnue_ou_sans_provenance_refusee(self):
+        doc = self._minimal_valid_doc()
+        doc["claims"][0]["sources"] = [{"nature": "intuition", "path": "x"},
+                                       {"nature": "constat", "path": "  "}]
+        errors = validate_facts_structure(doc)
+        self.assertTrue(any("invalid nature 'intuition'" in e for e in errors), errors)
+        self.assertTrue(any("source #1: nature 'constat' requires 'path'" in e for e in errors), errors)
+
+    def test_la_commande_de_validation_refuse_une_nature_inconnue(self):
+        """Le CP5a fait valider le facts.json edite par cette commande : le rendu ne le fait pas."""
+        doc = self._minimal_valid_doc()
+        script = Path(__file__).resolve().parent.parent / "facts_schema.py"
+        with tempfile.TemporaryDirectory(prefix="zz963_") as d:
+            p = Path(d) / "edite.facts.json"
+            p.write_text(json.dumps(doc), encoding="utf-8-sig")     # BOM : enregistre par PowerShell
+            ok = subprocess.run([sys.executable, "-B", str(script), str(p)], capture_output=True)
+            doc["claims"][0]["sources"] = [{"nature": "intuition", "path": "x"}]
+            p.write_text(json.dumps(doc), encoding="utf-8")
+            ko = subprocess.run([sys.executable, "-B", str(script), str(p)], capture_output=True)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertEqual(ko.returncode, 1)
+        self.assertIn("claim C1 source #0: invalid nature 'intuition'", ko.stderr.decode("utf-8", "replace"))
+
+    def test_source_fichier_reste_exigeante(self):
+        """Decision : sans `nature`, une source reste un fichier -- chemin absolu et statut."""
+        doc = self._minimal_valid_doc()
+        doc["claims"][0]["sources"] = [{"path": "documentation du langage"}]
+        errors = validate_facts_structure(doc)
+        self.assertTrue(any("missing required key 'status'" in e for e in errors), errors)
+        self.assertTrue(any("must be absolute" in e for e in errors), errors)
+
     def test_invalid_kind(self):
         doc = self._minimal_valid_doc()
         doc["claims"][0]["kind"] = "bogus_kind"
@@ -256,8 +298,8 @@ class TestValidatorUnitaires(unittest.TestCase):
 class TestSelectionTitle(unittest.TestCase):
     """Le libelle humain des types voyage dans le facts.json.
 
-    Un retour terrain a signale que le livrable affichait les slugs bruts
-    (`endroit_agir`) dans une couche destinee a un chef de projet. Le libelle existe
+    Le livrable affichait les slugs bruts (`endroit_agir`) dans une couche destinee a
+    un chef de projet. Le libelle existe
     depuis toujours dans `content_types.py` ; il ne traversait simplement pas le
     facts.json. Il est emis ICI plutot que reconstitue par le renderer -- deux tables
     de libelles finiraient par diverger.
@@ -315,9 +357,9 @@ class TestSelectionTitle(unittest.TestCase):
         laisse passer un `TypeError` a chaque execution : `build_seeds` etait
         appelee avec quatre arguments pour cinq parametres obligatoires. Trois
         fichiers d'entree construits depuis les exigences de `preflight_check`
-        parcourent tout le pipeline -- voir `TestPipelineComplet`. Un harnais de mutation a montre
-        que sans ce cas, retirer la recopie ne faisait tomber AUCUNE suite -- les deux
-        extremites etaient gardees, le milieu ne l'etait pas.
+        parcourent tout le pipeline -- voir `TestPipelineComplet`. Sans ce cas, retirer la recopie
+        ne faisait tomber AUCUNE suite (mutation mesuree) -- les deux extremites
+        etaient gardees, le milieu ne l'etait pas.
         """
         source = (SCRIPTS_DIR / "build_facts.py").read_text(encoding="utf-8")
         debut = source.index("selection.append(SelectionEntry(")

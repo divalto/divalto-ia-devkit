@@ -18,13 +18,16 @@ Types produits :
 - "harmony_path"  : /<alias>/<segments...>
 - "windows_path"  : <lettre>:\\<segments...>
 - "sql_url"       : //<host>/<database>
+- "network_path"  : //<serveur>/<a>/<b>... (chemin reseau Xlan, plusieurs segments)
 - "comment"       : ligne commencant par ;
 - "empty"         : ligne vide ou whitespace-only
+- "variable"      : porte une variable `%NOM%` -- aucun mecanisme standard ne la remplace : un
+                    implicite gabarit, pas un implicite utilisable (erreur)
 - "unknown"       : ne matche aucun des patterns ci-dessus -> declenche un warning (P-A)
 
 Exit codes :
-    0 = succes, aucun "unknown"
-    1 = au moins une ligne "unknown" detectee (P-A : demander au collaborateur)
+    0 = succes, aucun "unknown" ni "variable"
+    1 = au moins une ligne "unknown" (P-A : demander au collaborateur) ou "variable"
     2 = erreur (fichier introuvable, probleme d'encodage)
     3 = --confirmed-by-user absent (R-1/P-B viole)
 """
@@ -34,18 +37,53 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).parent))
+from _resolver import BLANCS, VARIABLE_IMPLICITE  # noqa: E402
+
+
+def _lignes(texte):
+    """Lignes coupees sur LF (CRLF compris) seulement, comme l'outil de lecture et Grep les
+    numerotent. str.splitlines() coupe aussi sur 0x85 -- une ellipse saisie sous Windows dans un
+    commentaire --, 0x0B, 0x0C, 0x1C a 0x1E et un CR nu : la suite d'un commentaire passait pour
+    du code, et les numeros de ligne qui suivent etaient decales (#746)."""
+    lignes = texte.replace("\r\n", "\n").split("\n")
+    if lignes and lignes[-1] == "":
+        lignes.pop()
+    return lignes
+
 
 def parse_line(raw_line: str, line_num: int) -> dict:
     """Classifie une ligne du fichier implicite selon R-6."""
-    stripped = raw_line.strip()
+    # BLANCS (espace, tabulation) : strip() sans argument retirait aussi un 0x85 ou un 0xA0 final.
+    stripped = raw_line.strip(BLANCS)
 
     # Ligne vide
     if not stripped:
-        return {"line": line_num, "raw": raw_line.rstrip(), "type": "empty"}
+        return {"line": line_num, "raw": raw_line.rstrip(BLANCS), "type": "empty"}
 
     # Commentaire
     if stripped.startswith(";"):
         return {"line": line_num, "raw": stripped, "type": "comment"}
+
+    # Variable d'environnement : erreur, jamais resolue ni remplacee (une ligne `/%NOM%/...`
+    # passait pour un chemin harmony d'alias `%NOM%`).
+    variables = VARIABLE_IMPLICITE.findall(stripped)
+    if variables:
+        return {"line": line_num, "raw": stripped, "type": "variable", "variables": variables}
+
+    # Chemin reseau Xlan : //serveur/a/b... (doc Harmony : un fichier sur le reseau commence par
+    # "//" suivi du nom du serveur). Plusieurs segments apres le serveur : un dossier, pas une
+    # base SQL -- lu comme `//host/db`, il donnait une base `a/b/...`. Meme regle que
+    # `_resolver.est_chemin_reseau` (segments non vides, serveur compris) : un seul seuil.
+    segments = [x for x in stripped[2:].rstrip("/").split("/") if x] if stripped.startswith("//") else []
+    if len(segments) >= 3:
+        return {
+            "line": line_num,
+            "raw": stripped,
+            "type": "network_path",
+            "host": segments[0],
+            "path": "/".join(segments[1:]),
+        }
 
     # URL SQL : //host/db (forme stricte, pas de port, pas de credentials)
     sql_match = re.match(r"^//([^/]+)/(.+?)/?$", stripped)
@@ -140,11 +178,12 @@ def main():
             sys.exit(2)
 
     # Split en lignes (preserve les fins de ligne strippees)
-    raw_lines = text.splitlines()
+    raw_lines = _lignes(text)
     entries = [parse_line(line, i) for i, line in enumerate(raw_lines, start=1)]
 
     useful = [e for e in entries if e["type"] not in ("empty", "comment")]
     unknowns = [e for e in entries if e["type"] == "unknown"]
+    a_variable = [e for e in entries if e["type"] == "variable"]
 
     output = {
         "implicit_file": str(path),
@@ -153,9 +192,17 @@ def main():
         "entries": entries,
         "summary_by_type": {
             t: sum(1 for e in entries if e["type"] == t)
-            for t in ("harmony_path", "windows_path", "sql_url", "comment", "empty", "unknown")
+            for t in ("harmony_path", "windows_path", "sql_url", "network_path", "comment", "empty",
+                      "variable", "unknown")
         },
     }
+
+    if a_variable:
+        output["erreur_variable"] = (
+            f"{len(a_variable)} ligne(s) portent une variable %NOM% "
+            f"({sorted({v for e in a_variable for v in e['variables']})}, lignes "
+            f"{[e['line'] for e in a_variable]}) : aucun mecanisme standard ne remplace une "
+            f"variable dans un implicite -- implicite gabarit, pas utilisable.")
 
     if unknowns:
         output["warning_pa"] = (
@@ -168,8 +215,13 @@ def main():
     json.dump(output, sys.stdout, indent=2, ensure_ascii=False)
     sys.stdout.write("\n")
 
-    sys.exit(1 if unknowns else 0)
+    sys.exit(1 if unknowns or a_variable else 0)
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

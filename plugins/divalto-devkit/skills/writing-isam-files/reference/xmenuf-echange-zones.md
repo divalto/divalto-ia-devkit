@@ -8,13 +8,14 @@
 - Strategies de remplissage pour un insert menu
 - Clonage depuis une entree modele (methode recommandee)
 - Limitation : clonage via string trimmee
+- Limitation : les sous-champs d'`Echange` ne sont pas exposes
 
 ---
 
 Reference autonome du skill `writing-isam-files`. Documente le packing binaire du
 champ `Echange` (offset 194, taille 600 octets) de la table M2 dans les fichiers menu
-domaine (`g3f.dhfi` DAV, `gaf.dhfi` Affaires, ...). Source empirique : RETEX
-2026-04-20 (analyse de 10+ entrees M2 de `g3f.dhfi` par dump ctypes).
+domaine (`g3f.dhfi` DAV, `gaf.dhfi` Affaires, ...). Source empirique : analyse
+du 2026-04-20 (10+ entrees M2 de `g3f.dhfi` par dump ctypes).
 
 ---
 
@@ -121,11 +122,9 @@ decalage **casse** l'execution. Ne pas compter sur cette tolerance.
 
 ---
 
-## Limitation : expose les sous-champs comme virtual fields (chantier)
+## Limitation : les sous-champs d'`Echange` ne sont pas exposes
 
-Reste a faire : exposer les sous-champs connus (Masque ecran, Module traitement,
-Titre, Aide, Type tiers) comme **virtual fields** dans `structure_xmenuf_m2.json`
-avec une cle `"ParentField": "Echange"` et `"ParentOffset": N`, et adapter
-`read_isam.py` / `write_isam.py` pour les serialiser / deserialiser. Permettrait
-un clone bytes-correct et une lecture intelligible des sous-champs sans manipulation
-manuelle d'offsets. Chantier ouvert, non traite a ce jour.
+Les sous-champs connus (Masque ecran, Module traitement, Titre, Aide, Type tiers) ne
+sont pas declares dans `structure_xmenuf_m2.json` : `read_isam.py` et `write_isam.py`
+ne lisent et n'ecrivent que le champ `Echange` entier. Lire ou cloner un sous-champ
+demande de manipuler ses offsets a la main, comme decrit plus haut.

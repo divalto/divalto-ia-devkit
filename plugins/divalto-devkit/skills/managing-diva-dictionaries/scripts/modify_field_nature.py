@@ -6,7 +6,7 @@ Le skill couvre l'AJOUT de table (generate_dhsd_block) et la surcharge
 deja declare. Or changer une Nature decale toutes les positions des champs
 suivants dans chaque [TABLE]/[CHAMPS] et chaque [INDEX]/[CHAMPS] qui l'utilisent.
 
-Cas reel : alignement d'un dictionnaire lors d'une migration de version ERP
+Cas d'usage : alignement d'un dictionnaire lors d'une migration de version ERP
 (reprise du specifique d'une version a une autre).
 
 Ce script :
@@ -16,12 +16,15 @@ Ce script :
   4. pour chaque [TABLE] contenant le champ : decale les champs en aval ;
   5. pour chaque [INDEX] contenant le champ : recalcule les offsets cumules ;
   6. politique Filler : shift (defaut) ou cannibalize ;
-  7. reecrit en ISO-8859-1 + CRLF (+ .bak) et valide via validate_dhsd.
+  7. reecrit en ISO-8859-1 + CRLF (apres sauvegarde <fichier>.devkit.bak) et valide via
+     validate_dhsd.
 
 Usage :
     py modify_field_nature.py --path <dict.dhsd> --field <Nom> --new-nature <code>
-       [--filler-policy shift|cannibalize] [--tables T1,T2|ALL]
-       [--dry-run] [--no-backup]
+       [--filler-policy shift|cannibalize] [--dry-run] [--no-backup]
+
+La Nature est globale (une seule declaration [CHAMP]) : la re-propagation couvre
+TOUTES les tables et tous les index qui emploient le champ, jamais un sous-ensemble.
 
 Sortie JSON: {field, old_nature, new_nature, delta, tables[], indexes[],
               warnings[], validation[]}
@@ -38,12 +41,13 @@ import argparse
 import json
 import os
 import re
-import shutil
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from nature_to_size import nature_to_size
 from validate_dhsd import validate_dhsd_file
+from _ecriture_sure import (EncodageImpossible, SauvegardeImpossible,  # noqa: E402
+                            ecrire_octets, encoder_ou_refuser, sauvegarder)
 
 ENCODING = "iso-8859-1"
 
@@ -219,6 +223,11 @@ def apply_to_table(lines, champs_start, champs_end, field, delta, policy):
             parts = m.group(2).split(",")
             t0 = int(parts[0])
             parts[0] = str(t0 + delta)
+            # Le SECOND nombre suit le premier quand ils etaient egaux : c'est la forme de
+            # 3 410 tables sur 3 411 dans le standard X.13. Ne decaler que le premier
+            # laissait `Taille=110,100`, que rien ne signalait.
+            if len(parts) > 1 and parts[1].strip().isdigit() and int(parts[1]) == t0:
+                parts[1] = str(t0 + delta)
             lines[taille_idx] = f"{m.group(1)}Taille={','.join(parts)}"
             info["taille_before"], info["taille_after"] = t0, t0 + delta
         return info
@@ -280,7 +289,7 @@ def main():
                         default="shift",
                         help="shift (defaut, record grandit) ou cannibalize (Filler absorbe, Taille constante)")
     parser.add_argument("--dry-run", action="store_true", help="Previsualiser sans ecrire")
-    parser.add_argument("--no-backup", action="store_true", help="Ne pas creer de .bak")
+    parser.add_argument("--no-backup", action="store_true", help="Ne pas sauvegarder le dictionnaire en <fichier>.devkit.bak avant de l'ecrire")
     args = parser.parse_args()
 
     if not os.path.isfile(args.path):
@@ -326,6 +335,40 @@ def main():
             f"[CHAMPL] : champ present dans {champl_n} record(s) relationnel(s) -- "
             f"positions NON re-propagees (limite connue de cette version). Verifier manuellement.")
 
+    # 2 bis. REFUS AVANT TOUTE MODIFICATION : une table qui porte une fenetre
+    # `TableInsere=` ou un bloc `[UNION]` APRES le champ ne peut pas etre decalee ici --
+    # ce script ne deplace que les lignes `Nom=`. Mesure du 2026-09-29 : la fenetre restait
+    # a sa position pendant que les champs avancaient de 10 octets, et le fichier etait
+    # ECRIT avant que le code de retour ne signale quoi que ce soit.
+    non_decalables = []
+    for (_blk, cs, ce, tname) in list(iter_blocks(lines, "TABLE")):
+        pos_champ = None
+        for k in range(cs + 1, ce):
+            if _nom_name(lines[k]) == args.field:
+                pos_champ = _nom_pos(lines[k])
+                break
+        if pos_champ is None:
+            continue
+        for k in range(cs + 1, ce):
+            s = lines[k].strip()
+            if s.lower().startswith("tableinsere="):
+                v = s.split("=", 1)[1].split(",")
+                try:
+                    if int(v[1]) > pos_champ:
+                        non_decalables.append("%s : fenetre TableInsere=%s en position %s"
+                                              % (tname, v[0].strip(), v[1].strip()))
+                except (IndexError, ValueError):
+                    non_decalables.append("%s : directive TableInsere= illisible" % tname)
+            elif s.upper() == "[UNION]":
+                non_decalables.append("%s : bloc [UNION]" % tname)
+    if non_decalables:
+        print("ERREUR : modification refusee, fichier INTACT. Ce script ne decale que les "
+              "lignes Nom= : il laisserait en place les structures suivantes, qui suivent "
+              "le champ '%s' et dont la position doit pourtant bouger -- %s. A traiter a la "
+              "main (atelier), en decalant aussi ces blocs."
+              % (args.field, " ; ".join(non_decalables)), file=sys.stderr)
+        sys.exit(1)
+
     # 3. mettre a jour la Nature du [CHAMP] global
     m = _NATURE_RE.match(lines[nat_idx])
     lines[nat_idx] = f"{m.group(1)}Nature={args.new_nature}"
@@ -368,7 +411,7 @@ def main():
         sys.exit(1)
 
     if not tables_report and not indexes_report:
-        warnings.append(f"champ '{args.field}' absent des tables/index (selon --tables)")
+        warnings.append(f"champ '{args.field}' absent de toutes les tables et de tous les index")
 
     result = {
         "field": args.field,
@@ -389,22 +432,38 @@ def main():
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return
 
-    # 7. ecriture ISO-8859-1 + CRLF (+ .bak)
-    if not args.no_backup:
-        shutil.copy2(args.path, args.path + ".bak")
-        result["backup"] = args.path + ".bak"
+    # 7. ecriture ISO-8859-1 + CRLF, apres sauvegarde
+    # L'encodage se fait AVANT la sauvegarde et avant toute ouverture : un caractere hors
+    # ISO-8859-1 vidait le dictionnaire a 0 octet (open(w) tronque des l'ouverture), et
+    # creait un .bak qui faisait croire a une ecriture. Refus d'abord, fichier intact.
     output = "\r\n".join(lines)
-    with open(args.path, "wb") as f:
-        f.write(output.encode(ENCODING))
+    try:
+        donnees = encoder_ou_refuser(output, ENCODING, os.path.basename(args.path))
+    except EncodageImpossible as e:
+        print("ERREUR : %s" % e, file=sys.stderr)
+        sys.exit(1)
+    if not args.no_backup:
+        try:
+            result["backup"], result["backup_replaced"] = sauvegarder(args.path)
+        except SauvegardeImpossible as e:
+            print("ERREUR : %s" % e, file=sys.stderr)
+            sys.exit(2)
+    try:
+        ecrire_octets(args.path, donnees)
+    except OSError as e:
+        print("ERREUR : ecriture impossible (%s) -- le dictionnaire est intact." % e, file=sys.stderr)
+        sys.exit(2)
 
-    # validate_dhsd sur chaque table modifiee (filet de securite), en mode migration
-    # : le DICT03 preexistant ne doit pas masquer le signal DICT01/DICT02.
+    # validate_dhsd sur chaque table modifiee (filet de securite) : le signal utile est
+    # DICT01/DICT02 (chevauchement ou trou apres recalcul des positions).
     validation = []
     for t in tables_report:
-        v = validate_dhsd_file(args.path, t["table"], migration=True)
+        v = validate_dhsd_file(args.path, t["table"])
         validation.append({
             "table": t["table"], "valid": v["valid"],
             "errors": v["errors"], "warnings": v["warnings"],
+            # ce que le validateur n'a pas pu trancher (surcharge sans sa base) : sans effet sur valid
+            "non_verifie": v.get("non_verifie", []),
         })
     result["validation"] = validation
     result["valid"] = all(v["valid"] for v in validation) if validation else True
@@ -415,4 +474,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

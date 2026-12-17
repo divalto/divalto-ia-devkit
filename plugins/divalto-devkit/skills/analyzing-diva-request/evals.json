@@ -45,8 +45,8 @@
       "expected": {
         "no_disk_writes": true,
         "no_output_files": true,
-        "approach": "read-only (agents Explore + diva-mcp + Read) ; strategie hybride X.12 -> X.13 conservee, sans persister output/*.json",
-        "restitution": "directement dans le fichier plan / ExitPlanMode, pas de livrable output/*.md",
+        "approach": "read-only (agents Explore + diva-mcp + Read) ; strategie hybride graphe -> code du workspace conservee, sans persister {REPERTOIRE_SORTIE}/*.json",
+        "restitution": "directement dans le fichier plan / ExitPlanMode, pas de livrable {REPERTOIRE_SORTIE}/*.md",
         "fallback": "si une analyse file-based complete est requise, proposer de sortir du mode plan d'abord"
       }
     },
@@ -57,7 +57,7 @@
       "expected": {
         "phase2_mcp_tool": "mcp__plugin_divalto-devkit_diva-mcp__query_cypher",
         "n_utilise_pas": "read_neo4j_cypher ni un prefixe UUID mcp__<uuid>__",
-        "mode_direct_declenche_seulement_si": "echec reel (reseau/token/timeout), jamais sur 'outil inconnu'"
+        "mode_direct_declenche_seulement_si": "echec reel (reseau/token/timeout), jamais sur 'outil inconnu' ni sur 'An error occurred invoking' avant d'avoir verifie les arguments", "echec_partiel": "une partie des requetes en echec : reponses d'erreur rangees telles quelles, consolidation en partial, ce qui a repondu est garde"
       }
     },
     {
@@ -65,22 +65,43 @@
       "description": "CP1 : etablir la version ERP cible du projet avant de localiser un point de surcharge.",
       "input_text": "Analyse cette US : surcharger la construction des notes Factur-x sur un projet client.",
       "expected": {
-        "cp1_version_cible": "lue depuis le .dhpt (versioncible / segment repobjet), cf. R-17 understanding-integrator-workspace -- PAS le defaut X.13",
-        "erp_root": "fixe sur la version cible pour toute la suite",
-        "reverif_symbole": "existence d'un hook/fonction verifiee dans LA version cible, pas la derniere (structure des points d'extension differe entre majeures)"
+        "cp1_version_cible": "lue dans le contrat de session de understanding-integrator-workspace (segment versionne de repobjet / lignes STANDARD de l'implicite) -- JAMAIS versioncible (version du runtime, \"X.48\" sur un projet X.13), PAS un X.13 par defaut",
+        "erp_root": "les racines du contrat (--spec-root puis --erp-root, une par ligne de l'implicite) et la version en --version, pour toute la suite",
+        "reverif_symbole": "existence d'un hook/fonction verifiee dans LA version cible, pas la derniere (structure des points d'extension differe entre majeures)",
+        "version_diva_mcp": "confirmee via AskUserQuestion au CP1, AVANT le premier appel diva-mcp (version deduite en option recommandee, preuve dans l'intitule ; en migration source ET cible), puis passee en version= a chaque appel de phase 2 et en --version a la consolidation : le graphe interroge est celui de la version du projet, pas un snapshot fixe"
       }
     },
     {
-      "id": "env-fallbacks-ado-pdf",
-      "description": "Phase 1 : gerer proprement un PAT ADO expire et un PDF de spec illisible.",
-      "input_text": "Analyse l'US (work item ADO + PDF de spec joint).",
+      "id": "entree-reference-ou-pdf",
+      "description": "Phase 1 : une reference de carte au lieu du texte, et un PDF de spec illisible.",
+      "input_text": "Analyse et prepare #56 (PDF de spec joint).",
       "expected": {
-        "ado_pat_expire": "afficher la procedure de renouvellement (Azure DevOps + var ADO_PAT User scope + relancer), pas l'erreur HTML brute",
-        "pdf_illisible": "fallback pypdf -> extraire vers .txt UTF-8 -> relire ; jamais de print() direct (console cp1252)"
+        "reference_de_carte": "le devkit ne lit pas les outils de suivi : demander le texte de la demande (titre, description, criteres, discussions) ; une adresse ou un JSON seul est refuse par le parser (input_not_text)",
+        "pdf_illisible": "ne rien installer : demander un export texte ; jamais de print() direct (console cp1252)"
+      }
+    },
+    {
+      "id": "perimetre-surcharge-homonyme",
+      "description": "CP1 + phase 3 : un zoom standard surcharge par un masque du workspace, un homonyme dans un autre projet du poste.",
+      "input_text": "Analyse ce ticket : le zoom des articles ne filtre plus correctement chez le client.",
+      "expected": {
+        "perimetre": "les racines du contrat de session (specifique puis standard, exactement les lignes de l'implicite) -- jamais leur ancetre commun",
+        "verification": "verify_x13.py avec --spec-root et --erp-root ; la surcharge du workspace est trouvee et etiquetee specifique",
+        "homonyme": "le fichier homonyme d'un autre projet n'est ni lu ni cite ; une recherche Grep/Glob reste bornee aux memes racines"
+      }
+    },
+    {
+      "id": "demande-sur-le-specifique",
+      "description": "Phases 2 a 4 : une demande qui porte entierement sur des sources specifiques du workspace.",
+      "input_text": "Analyse cette US : faire evoluer le calcul de notre traitement specifique de remise.",
+      "expected": {
+        "phase2": "0 candidat du graphe n'est pas un echec : le graphe ne decrit que le standard",
+        "phase3": "les trouvailles viennent du specifique (origine specifique), sans commande a part",
+        "phase4": "le fond se genere (pas de refus pour candidats vides) et le livrable dit que les pistes viennent du specifique du client"
       }
     }
   ],
   "execution": {
-    "command_note": "Cet orchestrateur est LLM-driven. Les scenarios sont executes via la conversation Claude avec les 5 CP."
+    "command_note": "Cet orchestrateur est LLM-driven. Les scenarios sont executes via la conversation Claude avec les 6 CP."
   }
 }

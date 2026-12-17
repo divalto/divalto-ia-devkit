@@ -8,12 +8,11 @@
       "input": {
         "deliverable": "{REPERTOIRE_SORTIE}/doc-erp/DAV/",
         "erp_root": "{CHEMIN_ERP_STANDARD}",
-        "schema_sql": "{CHEMIN_SCHEMA_SQL}",
         "entities": "all"
       },
       "expected_behavior": [
-        "Confirme les 4 chemins au CP-Entree et attend validation",
-        "Execute les 7 etapes du pipeline en autonomie (ingest -> E1 -> E3 -> E4 -> prepare-E2 -> eval-E2 -> build)",
+        "Confirme les 3 entrees du CP-Entree (livrable, standard, entites) et attend validation",
+        "Execute les 8 etapes du pipeline en autonomie (ingest -> E1 -> E3 -> E4 -> prepare-E2 -> eval-E2 -> synthese editoriale -> build)",
         "Produit review.md, review.json, review.stats.json sous {REPERTOIRE_SORTIE}/doc-erp/DAV/",
         "Le CP-Rapport-Final presente : nb erreurs/warnings/infos par categorie E1/E2/E3/E4, entites touchees, verdict publiable ou non, ratio de couverture du producteur",
         "Aucun fichier du livrable de documentation (YAML, MD, JSON) n'est modifie",
@@ -26,7 +25,6 @@
       "input": {
         "deliverable": "{REPERTOIRE_SORTIE}/doc-erp/DAV-plante/",
         "erp_root": "{CHEMIN_ERP_STANDARD}",
-        "schema_sql": "{CHEMIN_SCHEMA_SQL}",
         "entities": "CLI"
       },
       "expected_behavior": [
@@ -42,7 +40,6 @@
       "input": {
         "deliverable": "{REPERTOIRE_SORTIE}/doc-erp/DAV-nosource/",
         "erp_root": "{CHEMIN_ERP_STANDARD}",
-        "schema_sql": "{CHEMIN_SCHEMA_SQL}",
         "entities": "all"
       },
       "expected_behavior": [
@@ -58,7 +55,6 @@
       "input": {
         "deliverable": "{REPERTOIRE_SORTIE}/doc-erp/DAV-propre/",
         "erp_root": "{CHEMIN_ERP_STANDARD}",
-        "schema_sql": "{CHEMIN_SCHEMA_SQL}",
         "entities": "all"
       },
       "expected_behavior": [
@@ -73,7 +69,6 @@
       "input": {
         "deliverable": "{REPERTOIRE_SORTIE}/doc-erp/DAV/",
         "erp_root": "{CHEMIN_ERP_STANDARD}",
-        "schema_sql": "{CHEMIN_SCHEMA_SQL}",
         "entities": "all"
       },
       "expected_behavior": [

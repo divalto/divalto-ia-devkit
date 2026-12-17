@@ -13,17 +13,17 @@ compilation.
 ## Commande
 
 ```
-py .claude/skills/managing-diva-projects/scripts/cleanup_communs_from_subproject.py \
+py managing-diva-projects/scripts/cleanup_communs_from_subproject.py \
     --path "{REPERTOIRE_TRAVAIL}/{nom_sous_projet}.dhps" \
     --remove gtfdd.dhsd --remove gtpmficsql.dhsp
 ```
 
 ## Comportement du script
 
-- Sauvegarde le .dhps en .bak
+- Sauvegarde le .dhps en `<fichier>.devkit.bak` (cachee sous Windows)
 - Retire les lignes `fic="<X>"` ciblées de la section `[fichiers]`
 - Réécrit en ISO-8859-1 + CRLF
-- Retourne `{removed[], kept[], backup}` en JSON
+- Retourne `{removed[], kept[], backup, backup_replaced}` en JSON
 
 ## Pré-requis
 
@@ -37,6 +37,6 @@ Sinon présenter au collaborateur :
 
 - Liste des fichiers retirés du .dhps (vérifier que ce sont bien les workarounds temporaires, pas le code métier)
 - Liste des fichiers conservés (devrait inclure les .dhsf/.dhsp métier)
-- Chemin du backup .bak (rollback rapide si nécessaire)
+- Chemin de la sauvegarde `.devkit.bak` (cachee ; rollback rapide si nécessaire)
 
 Attendre validation avant la synchro SQL.

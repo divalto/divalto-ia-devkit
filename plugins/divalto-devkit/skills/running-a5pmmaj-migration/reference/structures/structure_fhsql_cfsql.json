@@ -1,0 +1,37 @@
+{
+  "Dictionnaire": "sqlfdd.dhsd",
+  "Table": "Cfsql",
+  "Base": "Fhsql",
+  "PhysicalFile": "fhsql.dhfi",
+  "TailleEnreg": 1020,
+  "Ce": "C",
+  "Description": "FHSQL : parametre global.",
+  "Keys": {
+    "Clec": {
+      "Letter": "C",
+      "Fields": [
+        "Ce",
+        "Param"
+      ]
+    }
+  },
+  "Structure": [
+    {
+      "Nom": "Ce",
+      "Offset": 0,
+      "Taille": 1
+    },
+    {
+      "Nom": "Param",
+      "Offset": 1,
+      "Taille": 8,
+      "Type": "C"
+    },
+    {
+      "Nom": "Decvar",
+      "Offset": 9,
+      "Taille": 10,
+      "Type": "C"
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Invariants de coherence entre la DOCUMENTATION du skill et son CODE.
 
-Le LOT C est purement documentaire -- et une documentation ne "tombe" pas en erreur : elle
+Ce correctif est purement documentaire -- et une documentation ne "tombe" pas en erreur : elle
 derive en silence. Ces cas verrouillent les affirmations verifiables **par execution**,
 pour qu'elles ne deviennent pas fausses sans que rien ne le signale.
 
@@ -19,7 +19,7 @@ controle qu'il n'a pas. Meme risque ici pour :
   longtemps sans figurer au catalogue de `discovering-skills` (cas 5), donc invisibles.
 
 Lancer :
-    py .claude/skills/managing-diva-dictionaries/tests/run_all.py
+    py managing-diva-dictionaries/tests/run_all.py
 """
 import io
 import json
@@ -120,7 +120,7 @@ def cas4():
     citees |= set(re.findall(r"\bDICT\d\d\b", skill_md()))
 
     # DETTE GELEE -- regles citees par la documentation SANS implementation.
-    # Les DEUX ont ete trouvees par ce test meme, au LOT C :
+    # Les DEUX :
     #   DICT10 : n'existe que dans une docstring de validate_dhsd.py, aucun code ;
     #   DICT11 : une boucle qui se termine sur `pass` ("Verification complexe, on
     #         laisse en warning simple") -- elle ne remonte rien.
@@ -178,6 +178,43 @@ def cas6():
                 ko.append("%s -> %s" % (f, cible))
     assert not ko, "lien(s) inter-skills mort(s) : %s" % ko
     return "liens vers les skills voisins tous valides"
+
+
+@cas("7. Toute option citee par modify_field_nature.py existe dans son analyseur d'arguments")
+def cas7():
+    """Sa docstring documentait `--tables`, et un avertissement la citait, alors que l'analyseur
+    la refuse (« unrecognized arguments »). Limite a CE script : les docstrings voisines citent
+    les options d'autres scripts (`--attach-to-base`), une version generique y verrait du faux."""
+    import ast
+    source = lire(os.path.join(SCRIPTS, "modify_field_nature.py"))
+    definies = set()
+    for n in ast.walk(ast.parse(source)):
+        if (isinstance(n, ast.Call) and getattr(n.func, "attr", None) == "add_argument"):
+            definies |= {a.value for a in n.args
+                         if isinstance(a, ast.Constant) and str(a.value).startswith("--")}
+    assert definies, "aucun add_argument lu -- le cas ne mesure rien"
+    citees = set(re.findall(r"(?<![\w-])--[a-z][a-z0-9-]*", source))
+    inconnues = sorted(citees - definies)
+    assert not inconnues, (
+        "option(s) citee(s) dans modify_field_nature.py et refusee(s) par son analyseur : %s"
+        % inconnues)
+    return "%d options citees, toutes definies" % len(citees)
+
+
+@cas("8. Retrait -- les pages gardent le mecanisme, sans les cas vecus de partenaires non reproduits")
+def cas8():
+    pages = {p: " ".join(lire(os.path.join(REFERENCE, p)).split())
+             for p in ("dhsd-5-zones.md", "dhsd-diff-downgrade.md", "dhsd-anti-patterns.md")}
+    interdits = (r"Un partenaire n'y a pas trouve", r"\bcas reels?\b", r"cas CCFDD", r"147 champs",
+                 r"l'a detecte immediatement")
+    trouves = ["%s : %s" % (p, m.group(0)) for p, t in pages.items() for i in interdits
+               for m in [re.search(i, t, re.I)] if m]
+    assert not trouves, "cas vecu revenu : %s" % trouves
+    assert "le dictionnaire de l'implicite, lui, est toujours juste" in pages["dhsd-5-zones.md"], \
+        "la regle (lire le dictionnaire de l'implicite) a disparu"
+    assert "peut porter un custom sur `[CHAMPL]`" in pages["dhsd-diff-downgrade.md"], \
+        "la consequence de la regle 1 (custom sur [CHAMPL]) a disparu"
+    return "mecanismes gardes, aucun cas vecu"
 
 
 # --------------------------------------------------------------------------

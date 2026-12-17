@@ -61,8 +61,8 @@ Convention de nommage : `<FAMILLE><TAILLE>[G][BLANC|GRI|...]`.
 
 ### La couleur du texte -- champ de largeur fixe, hors des tokens
 
-**Taille, poids et famille ne suffisent pas a distinguer deux polices.** Un retour terrain
-l'a montre : les 18 styles de la famille `DATA` decodaient tous en
+**Taille, poids et famille ne suffisent pas a distinguer deux polices.** Les 18 styles de
+la famille `DATA` decodaient tous en
 `{taille: 8, poids: 400000, famille: Tahoma}` alors que leurs enregistrements sont
 **tous differents**.
 
@@ -98,7 +98,7 @@ Les collisions restantes se distinguent par un **champ de drapeaux** vers l'octe
 (observe : `0010000000`, `0001011111`, `0.01111011`). Sa semantique n'est pas etablie.
 
 `--detail` expose donc `attributs_non_decodes` : **une sortie qui ne dit pas ce qu'elle
-ignore parait complete**, et c'est le defaut d'origine du retour terrain -- *« decodage
+ignore parait complete**, et c'est le defaut d'origine -- *« decodage
 incomplet, mais presente comme complet »*.
 
 ---
@@ -135,8 +135,8 @@ Format : `3 <NOM> #<cle_i18n> [<flags>] [<couleur>]`.
 3 AFF_COMPTA                      #aff_compta                                                                         001
 ```
 
-- Cle i18n : toujours prefixee par `#`, resolue au runtime par le framework Divalto (ressource externe non localisee dans l'exploration -- chantier FS-01)
-- Flag 3 chars (`001` / `000`) : semantique a documenter (chantier FS-04)
+- Cle i18n : toujours prefixee par `#`, resolue au runtime par le framework Divalto (ressource externe non localisee -- point ouvert FS-01 du SKILL.md)
+- Flag 3 chars (`001` / `000`) : semantique non etablie (point ouvert FS-04 du SKILL.md)
 - Couleur optionnelle (`AUTOMATIQUE` observe) : s'applique quand le style est utilise comme drapeau colore
 
 ### Cas orphelins
@@ -188,7 +188,7 @@ Assemblage nomme de 3 references. Format : `7 <NOM> <police_ref> <cadre_ref> <co
 > | `couleur_ref` | Type 2 **222**, Type 1 **13** |
 >
 > **Aucune reference n'est pendante** : les 705 pointent sur un nom present dans le fichier.
-> Un retour terrain avait releve `ENTETE_COLONNE_T` dont le `couleur_ref` vise
+> Le `couleur_ref` de `ENTETE_COLONNE_T` vise
 > `ENTETE_COLONNE`, **une police** -- ce n'est pas une reference cassee, c'est le nom du
 > slot qui promet une semantique que la donnee ne porte pas dans **~25 %** des cas.
 
@@ -232,12 +232,14 @@ wpf (moderne, majoritaire)  ->  legacy (WinForms)  ->  imp (impression)  ->  ech
 
 | Variante | Records | TBL* | Role |
 |----------|---------|------|------|
-| wpf | 1655 | **223** | Source moderne, a priviligier |
+| wpf | 1655 | **223** | Source moderne, la plus riche en `tbl*` |
 | legacy | 794 | 73 | WinForms historique, complement |
 | imp | 588 | 13 | Cas specifiques impression |
 | web | 56 | 0 | Ultra-minimal (pas de `tbl*`) |
 
 `fstyleweb` est exclu de l'ordre par defaut car 0 `tbl*`. Le reste couvre 93 % des `tbl*` multichoix du module DAV.
+
+Cet ordre ne vaut que pour un `tbl*` dont la feuille est inconnue. Le style d'un masque se lit dans **la feuille que ce masque declare** (`feuille_style="<fichier>.dhfi"` dans son en-tete) : voir le tableau des variantes de [SKILL.md](../SKILL.md).
 
 ---
 

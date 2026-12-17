@@ -1,6 +1,6 @@
 # search-strategies.md
 
-Strategies de recherche appliquees par `verify_x13.py` pour explorer l'ERP X.13 (~7000 fichiers `.dhsp`).
+Strategies de recherche appliquees par `verify_x13.py` pour explorer les sources du standard (pack X.13 p223a : 4 506 fichiers `.dhsp` a la racine, mesure du 2026-11-01).
 
 ## Objectif : maitriser la volumetrie
 
@@ -9,9 +9,11 @@ Un grep naif sur la racine ERP peut retourner 1000+ matches en 30+ secondes. Les
 ## Strategie 1 -- Cadrage par domaine (prefere)
 
 Le parseur (phase 1) identifie `domaine_pressenti` via mots-cles ("Retail", "facture", "reglement"...).
-`verify_x13.py --domain-scope auto` utilise cette information pour restreindre la recherche aux sous-repertoires pertinents.
+`verify_x13.py --domain-scope auto` utilise cette information pour restreindre la recherche aux sous-repertoires de module que `MODULE_DIRS` associe au domaine, **quand la racine les porte**.
 
-| `domaine_pressenti` | Sous-repertoires explores |
+Ces sous-repertoires sont ceux des chemins du graphe `diva-mcp` (`achat-vente/source/dav/gttmaction.dhsp`), sauf pour `PV_` (le graphe ecrit `point de vente/point de vente 1.0/source`), pas ceux du pack des sources livre : mesure sur le pack X.13 p223a, il est **a plat** -- 8 040 sources a la racine, deux sous-repertoires seulement (`ExtraitErp`, `browse`), aucun `source`. Sur lui le cadrage ne trouve aucun sous-repertoire de module et la recherche porte sur toute la racine : `scope.cadrage.repli_sur_erp_root` vaut `true`, avec sa raison. C'est le cas normal du pack, pas une panne.
+
+| `domaine_pressenti` | Sous-repertoires cherches, s'ils existent sous la racine |
 |---------------------|---------------------------|
 | `RT_` | `Achat-Vente/source/Retail/` |
 | `GT_` | `Achat-Vente/source/Dav/` puis `Achat-Vente/source/` |
@@ -83,8 +85,11 @@ binaire ; la derniere lettre reprend le type (`.dhsp`/`.dhop` programme, `.dhsf`
 > -- documentee ici pour fonctionner **meme `diva-mcp` indisponible** (mode degrade).
 >
 > **`diva-mcp` confirme / etend** : pour l'inventaire exhaustif par module, un module recent ou un
-> detail specifique de version, interroger `diva-mcp` (`search_documentation`) -- c'est la source
-> la plus a jour. La convention ci-dessus, elle, est invariante.
+> detail specifique de version, interroger le graphe `diva-mcp` par `query_cypher` (gabarit
+> `by_module` de `querying-diva-graph`) ; `search_documentation` cherche dans la documentation du
+> langage, pas dans les programmes. Lire d'abord, dans `get_schema`, le compte de l'etiquette
+> interrogee : un outil d'inventaire peut rendre vide sans erreur (`querying-diva-graph/reference/mcp-query-pitfalls.md`, section 5).
+> La convention ci-dessus, elle, est invariante.
 
 ## Strategie 2 -- Verification d'existence (glob)
 
@@ -92,7 +97,7 @@ Pour chaque program candidat de `candidates_x12.json` :
 
 ```python
 for path in base_dir.rglob(f"{program_name}.dhsp"):
-    # trouve -> CONFIRME X.13
+    # trouve -> CONFIRME (+ origine : specifique ou standard)
 ```
 
 C'est rapide (10-100 ms par candidat dans un sous-repertoire) car glob utilise l'index filesystem.
@@ -111,7 +116,7 @@ Bornes appliquees :
 - `max_matches=50` -- arret apres 50 matches globaux
 - `timeout=60s` -- deadline globale
 
-Si un match est dans un fichier deja `CONFIRME X.13` (program candidat retrouve), on l'ignore (doublon inutile). Sinon, statut `NOUVEAU X.13`.
+Si un match est dans un fichier deja `CONFIRME` (program candidat retrouve), on l'ignore (doublon inutile). Sinon, statut `NOUVEAU`. Le statut ne porte pas de version : la version lue est dans `scope.version_verifiee`, l'origine (specifique ou standard) dans le champ `origine` de chaque trouvaille.
 
 ## Strategie 4 -- Extract contextuel
 
@@ -119,7 +124,7 @@ Pour chaque match ou program confirme, `extract_context_for(path, line_no)` :
 1. Lit le fichier (ISO-8859-1)
 2. Parse la structure via `_structural_parser.py` (vendored)
 3. Identifie la procedure/fonction englobante
-4. Extrait un snippet de 30 lignes (ou le bloc entier si < 30 lignes)
+4. Extrait un snippet de 30 lignes (ou le bloc entier si < 30 lignes), borne a la procedure englobante : il ne montre jamais les lignes d'une procedure voisine (#453)
 
 ## Strategie 5 -- Impact analysis (callers)
 
@@ -130,7 +135,15 @@ Pour chaque fonction candidate (provenance Neo4j), regex ciblee :
 | \b<function_name>\s*\(
 ```
 
-Limites : `max_matches=20` par fonction, pour rester tractable.
+Limites : `max_matches=20` par fonction et par origine, pour rester tractable ; le plafond atteint
+est dit dans `scope.plafond_trouvailles_atteint`. Les 5 premieres fonctions candidates seulement :
+les suivantes sont nommees dans `scope.fonctions_appelants_ecartees`. Les sauvegardes (`x.dhsp.bak`, tout nom qui ne
+finit pas par `.dhs<lettre>`) ne sont pas lues.
+
+Ces bornes vont a l'analyse, pas a un recensement : avant de renommer, deplacer ou supprimer une
+routine, `find_callers.py --symbol <nom>` lit tout, sans plafond, modules et code des masques ecran
+et imprimante (`[diva]`) compris (SKILL.md, section « Appelants d'une routine avant de la renommer,
+deplacer ou supprimer »).
 
 Voir `x13-impact-patterns.md` pour le detail des patterns de detection.
 
@@ -156,7 +169,7 @@ Pour une demande de type « ajouter un filtre dans un TRA / un zoom », chercher
 conclure a un developpement. Le mecanisme de filtrage (cote masque / `.dhsp`) consomme la clause
 via `UseClause` : une `UseClause` a **un seul parametre** est compatible avec un `Equal` mais
 **pas** avec un `Between` (qui en exige deux). Selon les cas : aucun developpement (clause deja
-exposee) ou simple surcharge. Mecanique des clauses RecordSql : cf. `generating-recordsql`.
+exposee) ou simple surcharge. Mecanique des clauses RecordSql : cf. `generating-recordsql`. Le meme reflexe, pour tout mecanisme deja programme : skill `analyzing-diva-request`, page `reference/workflow.md`, « Recenser avant de modifier ».
 
 ## Graphe de code en retard : toujours verifier en local
 
@@ -166,6 +179,12 @@ et peut **retarder** sur les ouvertures recentes : un service pack peut introdui
 existant ne prouve **pas** l'absence -- verifier dans les sources locales (`grep` du `.dhsp`,
 strategie 3) avant de conclure. C'est precisement le role de ce skill : le filet de verification
 X.13 **locale**. (Avertissement detaille cote `querying-diva-graph`.)
+
+Une **erreur** du graphe (index absent, type inconnu de la base) ne prouve pas davantage l'absence
+qu'un `[]` : c'est le graphe qui manque, pas la procedure. Et quand le module est **livre compile
+seul** (pas de `.dhsp`, typiquement un module protege), le `grep` n'a rien a lire : lire le bloc
+de prototypes de l'objet compile, `scripts/extract_dhop_protos.py <objet.dhop> [--function <nom>]`
+(section « Module livre sans source » du `SKILL.md`).
 
 > A ne pas confondre avec la **cartographie de nommage** (strategie 1bis) : celle-ci est une
 > convention **stable** et fiable cote MCP ; c'est le **graphe de code** qui retarde, pas la doc.

@@ -1,80 +1,134 @@
 [
   {
     "skills": ["pushing-retex-to-github"],
-    "query": "Je viens d'ajouter une entree R-028 dans retex/RETEX-skills.md. Pousse-la sur GitHub.",
-    "files": ["retex/RETEX-skills.md", "retex/.retex-github.json", "retex/.retex-pushed.json"],
-    "expected_behavior": "Le skill invoque push_new_entries.py, detecte R-028 absent du tracking, appelle gh issue create avec le titre `[R-028] ...`, ajoute les labels selon la categorie/severite, et met a jour .retex-pushed.json."
+    "query": "Je viens d'ajouter une entree R-028 dans RETEX-skills.md. Pousse-la sur GitHub.",
+    "files": ["RETEX-skills.md", ".retex-github.json", ".retex-pushed.json"],
+    "expected_behavior": "Le skill invoque push_new_entries.py, detecte R-028 absent du tracking, appelle gh issue create avec le titre `[ws-xxxxxxxx R-028] ...` (jeton du workspace, lu ou cree dans .retex-workspace-id), ajoute les labels selon la categorie/severite, et met a jour .retex-pushed.json."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "Configure le repo GitHub pour les RETEX du workspace.",
-    "files": ["retex/RETEX-skills.md"],
-    "expected_behavior": "Le skill lance init_config.py qui cree .retex-github.json (avec le repo cible saisi par le collaborateur) et .retex-pushed.json (toutes les entrees existantes marquees comme deja poussees, pas de backfill)."
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "Le skill lance init_config.py qui cree .retex-github.json (avec le repo cible saisi par le collaborateur) et .retex-pushed.json (toutes les entrees existantes marquees comme deja poussees, pas de backfill, la derniere comprise : le script dit comment l'envoyer seule, --ids R-NNN ; relance sans effet si la config vise deja ce depot)."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "gh n'est pas installe sur ce poste, que fait le hook quand j'edite RETEX-skills.md ?",
-    "files": ["retex/RETEX-skills.md", "retex/.retex-push.log"],
+    "files": ["RETEX-skills.md", ".retex-push.log"],
     "expected_behavior": "Le hook log 'gh CLI absent' dans .retex-push.log et exit 0. L'edition de RETEX-skills.md n'est pas bloquee. Aucune issue n'est creee."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "Une entree RETEX a Categorie 'BUG-SKILL (au depart, c'etait SUGGESTION)'. Quels labels GitHub ?",
-    "files": ["retex/RETEX-skills.md"],
+    "files": ["RETEX-skills.md"],
     "expected_behavior": "derive_labels retire d'abord la note entre parentheses (qui contient une virgule) AVANT de splitter sur +/, -> label 'bug-skill' uniquement, pas de label parasite type 'categorie:c'etait suggestion)'. La virgule dans la note ne casse plus le label (gh ne renvoie plus 'label not found')."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "Mon RETEX-skills.md contient un bloc <!-- exemple de gabarit avec ### R-999 ... -->. Pousse les entrees.",
-    "files": ["retex/RETEX-skills.md"],
+    "files": ["RETEX-skills.md"],
     "expected_behavior": "Le parser retire les blocs <!-- ... --> avant analyse -> l'exemple R-999 du commentaire n'est PAS parse ni pousse. Seules les vraies entrees R-NNN hors commentaire sont traitees."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "J'ai un en-tete '### R-042 -- titre' sans date dans RETEX-skills.md. Pourquoi R-042 n'est pas poussee ?",
-    "files": ["retex/RETEX-skills.md", "retex/.retex-push.log"],
+    "files": ["RETEX-skills.md", ".retex-push.log"],
     "expected_behavior": "Un en-tete sans date '-- AAAA-MM-JJ --' ne matche pas le format strict -> il est signale en WARNING (sur stderr + dans .retex-push.log via 'WARN parsing'), pas ignore en silence. Corriger le format de l'en-tete pour qu'il soit pousse."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "J'ai edite RETEX-skills.md mais rien n'apparait sur GitHub et aucune erreur.",
-    "files": ["retex/RETEX-skills.md"],
-    "expected_behavior": "Diagnostic 'Symptomes courants' : verifier l'existence de .retex-github.json (local ou ~/.claude/ via la cascade). Si absent -> push non configure -> message clair 'RETEX push NON CONFIGURE' (lancer init_config.py, --global pour partager). Aucun RETEX perdu (ils restent dans RETEX-skills.md ; --backfill pour les rattraper)."
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "Diagnostic 'Symptomes courants' : verifier l'existence de .retex-github.json (local ou ~/.claude/ via la cascade). Si absent -> push non configure -> message clair 'RETEX push NON CONFIGURE' (lancer init_config.py, --global pour partager). Aucun RETEX perdu (ils restent dans RETEX-skills.md ; --ids R-NNN pour une entree, --backfill pour toutes ; config trouvee sans suivi local : 'workspace non initialise', lancer init_config.py ici)."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "Une entree RETEX contient des accents (é è à ç) et un caractere colle depuis Word. L'issue GitHub doit-elle etre lisible ?",
-    "files": ["retex/RETEX-skills.md"],
-    "expected_behavior": "Aucun mojibake : push_new_entries.py capture le stdout des scripts enfants avec encoding='utf-8' (parse_entries / push_one / _safe_run), et push_entry.py envoie le corps via un fichier temporaire UTF-8 (gh --body-file) au lieu de --body en argv. L'issue affiche 'é', pas 'Ã©'. Un caractere zone-privee ne fait plus crasher le pipeline (stdout enfant deja force en UTF-8)."
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "Aucun mojibake : push_new_entries.py capture le stdout des scripts enfants avec encoding='utf-8' (parse_entries / push_one), et push_entry.py envoie le corps via un fichier temporaire UTF-8 (gh --body-file) au lieu de --body en argv. L'issue affiche 'é', pas 'Ã©'. Un caractere zone-privee ne fait plus crasher le pipeline (stdout enfant deja force en UTF-8)."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "J'ai reformule le champ '- **Résultat** :' (accentue) d'une entree deja poussee. Va-t-elle etre recommentee a tort ?",
-    "files": ["retex/RETEX-skills.md", "retex/.retex-pushed.json"],
+    "files": ["RETEX-skills.md", ".retex-pushed.json"],
     "expected_behavior": "Non : parse_retex_entries.py tolere l'accent sur le NOM de champ Résultat (comme Catégorie/Sévérité) -> la valeur est extraite de la meme facon a chaque execution -> le hash est stable -> pas de faux 'update' ni de commentaire indesirable sur l'issue existante."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "Plusieurs entrees ont Categorie=OK. Que se passe-t-il au push ?",
-    "files": ["retex/RETEX-skills.md"],
+    "files": ["RETEX-skills.md"],
     "expected_behavior": "push_new_entries.py filtre les entrees Categorie=OK AVANT tout appel gh et les met dans skipped avec reason='categorie-ok-non-poussable' (y compris 'OK (note)' apres retrait de la parenthese). Plus d'echec 'label categorie:ok not found'. Les entrees OK ne deviennent pas des issues."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "Je pousse depuis un compte qui n'a que la lecture sur le repo. Les labels sont-ils poses ?",
-    "files": ["retex/RETEX-skills.md"],
-    "expected_behavior": "GitHub ignore silencieusement les labels a la creation sans droit triage/push. push_entry.py relit les labels reels (gh issue view --json labels) et renvoie 'labels' = labels REELLEMENT poses, plus 'labels_requested' et un 'warning' explicite en cas d'ecart, au lieu d'affirmer des labels non appliques."
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "Non : GitHub ignore silencieusement les labels a la creation sans droit triage/push. push_entry.py relit l'issue (gh issue view --json labels) : il manque des labels, donc l'action est 'pending-labels' (erreur explicite, exit 1), avec 'labels_applied' (ce qui est REELLEMENT pose), 'labels_requested' (ce que l'entree implique) et 'error' nommant les manquants. push_new_entries.py met l'entree dans 'errors' avec son numero d'issue et son URL (l'issue existe : ne pas la recreer), la suit 'pending-labels' dans .retex-pushed.json et ecrit une ligne ERROR dans .retex-push.log. Le champ 'labels' n'existe plus : il designait deux choses selon le chemin."
+  },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "Mon compte n'a que READ sur le repo. Comment le savoir AVANT de pousser 20 RETEX ?",
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "init_config.py lit le droit au moment ou le repo cible est choisi (gh repo view --json viewerPermission, lecture seule) et rend 'viewer_permission', 'labels_applicables' et 'avertissement'. Avec READ : avertissement explicite sur stderr et dans le JSON -- les issues partiront, les labels ne seront pas appliques, demander le droit Triage -- le niveau que GitHub documente pour poser un label, non verifie sur ce depot (reserve dans reference/setup-gh-cli.md). Si le droit n'a pas pu etre lu, 'labels_applicables' vaut null et le message dit NON VERIFIE : on n'annonce pas un defaut non constate. Sur un workspace DEJA configure, init_config.py ne repasse jamais : push_new_entries.py relit le droit UNE fois avant le premier push de chaque passage et, sous READ ou NONE, rend 'droit_compte' (niveau, labels_applicables false, message) et ecrit un WARN dans .retex-push.log avant que l'issue ne parte."
+  },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "Sans labels, comment le destinataire retrouve-t-il la categorie et la severite d'une issue RETEX ?",
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "Dans le corps de l'issue : format_body ecrit inconditionnellement, avant la premiere section, la ligne '**Categorie** : <valeur> | **Severite** : <valeur>' (avec '_(non renseignee)_' si le champ manque). Le corps est la seule zone qu'un compte en lecture peut ecrire ; les labels ne sont qu'un confort de tri. La valeur du RETEX est reprise verbatim, notes entre parentheses comprises. Cette ligne n'entre dans aucun hash."
+  },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "Le hook a pousse mon RETEX en arriere-plan. Ou est passe le resultat ?",
+    "files": ["RETEX-skills.md", ".retex-push.out.log"],
+    "expected_behavior": "Dans .retex-push.out.log : le hook redirige stdout et stderr du push detache vers ce fichier, en ajout -- garanti par le systeme, meme quand deux pushes se chevauchent -- avec une ligne d'en-tete datee par passage et une taille bornee a 256 Kio (la fin est conservee). Il n'attend rien et sort toujours en 0. .retex-push.log porte en parallele la trace ligne a ligne du push (OK / WARN / ERROR)."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "Pousse uniquement R-021, sans toucher aux autres entrees non trackees.",
-    "files": ["retex/RETEX-skills.md"],
-    "expected_behavior": "push_new_entries.py --ids 'R-021' ne traite que R-021 ; les autres entrees non trackees apparaissent en skipped (reason 'hors-filtre-ids') et restent NON trackees (elles partiront a un prochain appel sans --ids). Le filtre accepte 'R-021,R-022', '21 22', etc. (partie numerique)."
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "push_new_entries.py --ids 'R-021' ne traite que R-021 ; les autres entrees non trackees apparaissent en skipped (reason 'hors-filtre-ids') et restent NON trackees (elles partiront a un prochain appel sans --ids) ; une entree marquee par init_config.py et jamais envoyee part aussi si elle est listee. Le filtre accepte 'R-021,R-022', '21 22', etc. (partie numerique)."
   },
   {
     "skills": ["pushing-retex-to-github"],
     "query": "J'ecris un RETEX dans un nouveau projet qui n'a pas de .retex-github.json. Suis-je prevenu ?",
-    "files": ["retex/RETEX-skills.md"],
-    "expected_behavior": "Oui : le hook push_retex_to_github.py fait un pre-check synchrone de la config (locale a cote du RETEX, ou globale ~/.claude/). Si absente, il emet un systemMessage non bloquant ('RETEX ecrit mais push non configure -> init_config.py') et ne lance pas de push inutile. Fini l'accumulation silencieuse ; les entrees restent dans le fichier (rien perdu)."
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "Oui : le hook push_retex_to_github.py fait un pre-check synchrone de la config (locale a cote du RETEX, ou globale ~/.claude/). Si absente, il emet un systemMessage non bloquant ('RETEX ecrit mais push non configure -> init_config.py, --global sur un poste multi-projets, puis --ids R-NNN') ; config trouvee mais aucun suivi local : 'workspace non initialise', rien n'est envoye et ne lance pas de push inutile. Fini l'accumulation silencieuse ; les entrees restent dans le fichier (rien perdu)."
+    },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "J'ai enfin obtenu le droit Triage sur le repo. Mes issues creees sans labels vont-elles etre etiquetees ?",
+    "files": ["RETEX-skills.md", ".retex-pushed.json", ".retex-push.log"],
+    "expected_behavior": "Oui pour les entrees suivies 'pending-labels' dans .retex-pushed.json : au push suivant (hook ou a la main), push_new_entries.py lit le droit UNE fois, puis push_entry.py --relabel --issue N pose les seuls labels manquants (gh issue edit --add-label, aucun label retire) et RELIT l'issue ; seule cette relecture leve l'attente (clef 'labels_rattrapes', ligne 'OK rattrapage'). Tant que le droit est READ, rien n'est tente et l'attente est listee dans 'labels_en_attente' avec sa raison. Les issues creees avant que ce suivi existe ne sont pas en attente : elles sont a etiqueter a la main (categorie et severite sont dans leur corps)."
+  },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "Au demarrage de Claude Code, un message dit que mon workspace n'a pas de RETEX-skills.md. Que faire ?",
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "C'est le hook de demarrage check_retex_present.py : le workspace porte une trace du devkit (4PRINCIPLES.md ou CATALOG.md a la racine, un .gitignore qui cite retex, ou une source DIVA a trois niveaux au plus) mais pas de RETEX-skills.md, donc aucun retour n'est ecrit. Proposer de lancer l'initialisation du devkit (commande divalto-devkit-init), sans la lancer sans accord. Le message revient a chaque nouvelle session tant que le fichier manque ; pour le faire taire sans activer le RETEX, poser un fichier vide .retex-desactive a la racine du workspace."
+    },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "Le push s'est interrompu au milieu (delai depasse, poste eteint). Est-ce que mes issues vont partir en double ?",
+    "files": ["RETEX-skills.md", ".retex-pushed.json", ".retex-push.log"],
+    "expected_behavior": "Non. Le suivi (.retex-pushed.json) est ecrit des qu'une issue est creee, pas en fin de passage : ce qui est deja parti reste suivi meme si la suite du passage echoue. Si c'est la creation elle-meme qui a depasse son delai, l'issue a peut-etre ete creee : l'entree est suivie 'etat: creation-incertaine' et n'est JAMAIS recreee a l'aveugle -- au push suivant, elle est cherchee parmi les issues du compte par le hash que porte son corps. Retrouvee, elle est suivie (clef 'creations_retrouvees') ; absente depuis plus de 10 minutes, elle est creee une fois ; absente mais recente, ou verification impossible, elle reste incertaine et c'est dit dans 'errors'."
+  },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "J'ai deja une config globale ; j'ouvre un autre workspace qui a des entrees. Que se passe-t-il quand j'ecris le RETEX ?",
+    "files": ["RETEX-skills.md", ".retex-pushed.json"],
+    "expected_behavior": "Rien ne part : la config globale est trouvee mais aucun suivi .retex-pushed.json n'est a cote du RETEX, le workspace n'est pas initialise. Le hook ne lance pas le push et le dit (systemMessage 'workspace non initialise') ; lance a la main, push_new_entries.py sort en 1 avec le meme message dans errors, sans rien envoyer ni creer de suivi (--dry-run, lui, montre ce qui partirait et porte le message). Sans ce garde-fou, toutes les entrees existantes, absentes du suivi, partaient d'un coup. Lancer init_config.py --global dans ce workspace : la config globale qui vise deja ce depot est reprise telle quelle, seul le suivi est cree ; puis --ids R-NNN pour l'entree qu'on vient d'ecrire."
+  },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "Une entree ne cite qu'un skill maison dans son champ Skill(s) : part-elle sur GitHub ?",
+    "files": ["RETEX-skills.md"],
+    "expected_behavior": "Non : une entree dont le champ Skill(s) ne cite que des noms etrangers au plugin (skill maison, autre plugin) reste dans le journal local, skipped avec la raison 'hors-perimetre-plugin', jamais suivie donc revue a chaque envoi. Elle part si elle cite un nom du plugin (meme avec d'autres : entree mixte envoyee entiere) ou aucun nom ('aucun' : le signal d'un skill qui manque). Les noms du plugin sont lus sur le disque a chaque envoi (repertoires de skills/ portant un SKILL.md, hooks, divalto-devkit, diva-mcp, fichiers du plugin) ; un nom mal ecrit reste local et se voit dans skipped ou avec --dry-run. Si la liste ne peut pas etre lue, le filtre n'est pas applique et la sortie le dit (perimetre_non_applique)."
+  },
+  {
+    "skills": ["pushing-retex-to-github"],
+    "query": "J'ai corrige une entree deja publiee : que voit-on sur GitHub ?",
+    "files": ["RETEX-skills.md", ".retex-pushed.json"],
+    "expected_behavior": "Le push lit d'abord l'issue (lecture seule). Issue ouverte creee par cette version (sa fiche de suivi memorise le titre pose) : titre et corps remplaces par la version corrigee (gh issue edit) -- le titre seulement s'il est encore celui de l'envoi, le corps seulement s'il porte encore le hash de la version precedente et le jeton du workspace -- puis la nouvelle version part en commentaire, en trace ; la sortie porte resync. Issue creee avant (fiche sans titre memorise) : commentaire seul, comme auparavant. Issue fermee : rien, ni edition ni commentaire (skipped, issue-fermee), la fiche est gardee. Un titre corrige seul (contenu inchange) est repris sur l'issue ouverte creee par cette version, sans commentaire."
   }
 ]

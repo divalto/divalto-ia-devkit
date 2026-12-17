@@ -44,12 +44,13 @@ d'en-tête (`| Abréviation | ... |`) sont ignorés automatiquement.
 
 ## Historique
 
-- 2026-04-22 : création initiale (12 entrées) suite a un RETEX sur une analyse pre-action (contremarque).
+- 2026-04-22 : création initiale (12 entrées), à partir d'une analyse pre-action (contremarque).
   Source des entrées : analyse de tickets d'analyse pre-action archivés et
   convention de nommage Divalto (préfixes de tables observés dans l'ERP standard).
 
-## Évolution future (Jalon 3 F2)
+## Enrichir ce fichier
 
-Le Jalon 3 du chantier F2 (catalogue métier branché) prévoit d'étoffer ce fichier
-à ≥ 20 entrées en collectant depuis `archive/` et par grep des noms de procédures
-contenant des abréviations récurrentes dans `{CHEMIN_ERP_STANDARD}`.
+Ce fichier est livré avec le plugin : il ne se modifie pas chez le collaborateur. Une abréviation
+récurrente rencontrée dans le code (noms de procédures, de tables, de champs) se propose par une
+entrée de `RETEX-skills.md` (catégorie SUGGESTION), avec sa forme développée, après vérification
+dans le code du standard livré.

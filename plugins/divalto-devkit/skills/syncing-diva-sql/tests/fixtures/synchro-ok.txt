@@ -1,0 +1,10 @@
+[TOTAL_ERRORS]0
+[INFO]<INFO>---------------------- XpslAutoSynchro.dhop
+[INFO]<INFO>---------------------- Chargement du fichier fhsqldivalto
+[INFO]<INFO>---------------------- Recherche des dictionnaires
+[INFO]<INFO>---------------------- Calcul du chemin des surcharges
+[INFO]<INFO>---------------------- Copie des fichiers
+[INFO]<INFO>---------------------- Lancement de la synchronisation
+[INFO]<INFO>Synchronisation reussie vers c:/specifs/monworkspace/
+[INFO]<INFO>---------------------- Suppression du repertoire temporaire
+[INFO]<INFO>Programme termine sans erreur

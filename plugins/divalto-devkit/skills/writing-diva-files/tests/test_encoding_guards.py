@@ -6,9 +6,10 @@ Chaque cas rejoue un defaut REELLEMENT survenu puis corrige (issues entre croche
 Aucun poste Divalto requis.
 
 Lancer :
-    py .claude/skills/writing-diva-files/tests/test_encoding_guards.py
+    py writing-diva-files/tests/test_encoding_guards.py
 """
 import ctypes
+import hashlib
 import json
 import os
 import shutil
@@ -70,7 +71,7 @@ def main():
               js is not None and js.get("encoding") == "iso-8859-1")
         check("CRLF preserve", raw.endswith(b"\r\n") and raw.count(b"\n") == raw.count(b"\r\n"))
 
-        # write_file refuse un contenu deja mojibake (garde-fou LOT A)
+        # write_file refuse un contenu deja mojibake (garde-fou)
         rc, js, txt = run(WRITE, ["--path", os.path.join(tmp, "m.dhsp"),
                                   "--content", "; commentaire Ã©"])
         check("write_file refuse le contenu mojibake", rc != 0, "rc=%s" % rc)
@@ -84,17 +85,22 @@ def main():
         check("[#262] BOM du --content-file strippe",
               not open(out2, "rb").read().startswith(b"\xef\xbb\xbf"))
 
-        # write_file REFUSE d'ecraser si le backup est impossible (avant : ecrasait)
+        # write_file REFUSE d'ecraser si le backup est impossible (avant : ecrasait).
+        # La reecriture donne l'empreinte de sa lecture : c'est la sauvegarde, et elle seule,
+        # qui doit faire refuser ici -- pas le controle de fraicheur.
         cible = w("ro.dhsp", b"ORIGINAL\r\n")
-        bak = w("ro.dhsp.bak", b"vieux")
+        lue = hashlib.sha256(b"ORIGINAL\r\n").hexdigest()
+        bak = w("ro.dhsp.devkit.bak", b"vieux")
         os.chmod(bak, 0o444)
         if os.name == "nt":
             ctypes.windll.kernel32.SetFileAttributesW(bak, 0x1 | 0x2)   # readonly + hidden
-        rc, js, txt = run(WRITE, ["--path", cible, "--content", "NOUVEAU"])
-        check("backup impossible : write_file REFUSE d'ecraser", rc != 0, "rc=%s" % rc)
+        rc, js, txt = run(WRITE, ["--path", cible, "--content", "NOUVEAU", "--expect-sha256", lue])
+        check("backup impossible : write_file REFUSE d'ecraser",
+              rc != 0 and "backup impossible" in txt, "rc=%s %s" % (rc, txt[:160]))
         check("backup impossible : le fichier existant est intact",
               open(cible, "rb").read() == b"ORIGINAL\r\n")
-        rc, js, txt = run(WRITE, ["--path", cible, "--content", "NOUVEAU", "--no-backup"])
+        rc, js, txt = run(WRITE, ["--path", cible, "--content", "NOUVEAU", "--no-backup",
+                                  "--expect-sha256", lue])
         check("--no-backup : le risque assume explicitement passe", rc == 0, "rc=%s" % rc)
 
         # ================= verify_encoding =================
@@ -104,6 +110,28 @@ def main():
             rc, js, txt = run(VERIFY, ["--path", p])
             check("[#285] extension .%s reconnue" % ext,
                   js is not None and js.get("valid") is True, str(js)[:90])
+
+        # [#826] une extension inconnue ou un suffixe de travail n'invalide pas un fichier sain :
+        # le verdict ne porte que sur l'encodage ; `.new`/`.tmp` sont juges sur l'extension qui precede
+        for nom, jugee in (("x.dhsp.new", ".dhsp"), ("x.dhsq.tmp", ".dhsq"), ("notes.txt", None)):
+            p = w(nom, b"; test\r\n")
+            rc, js, txt = run(VERIFY, ["--path", p])
+            avert = (js or {}).get("warnings") or []
+            check("[#826] %s sain : valid=true, exit 0, un avertissement%s"
+                  % (nom, " qui nomme l'extension jugee %s" % jugee if jugee else ""),
+                  js is not None and js.get("valid") is True and rc == 0 and len(avert) == 1
+                  and (jugee is None or avert[0].endswith("extension jugee " + jugee)),
+                  "rc=%s %s" % (rc, str(js)[:120]))
+        # juge sur l'extension qui precede : un objet compile en .new n'est pas lu comme un texte
+        p = w("x.dhop.new", b"\x00\x01\n\xff\xfe")
+        rc, js, txt = run(VERIFY, ["--path", p])
+        check("[#826] x.dhop.new : juge binaire, comme un .dhop",
+              js is not None and js.get("valid") is True and js.get("encoding") == "binary",
+              "rc=%s %s" % (rc, str(js)[:120]))
+        p = w("lf.dhsp.new", b"; test\n")
+        rc, js, txt = run(VERIFY, ["--path", p])
+        check("[#826] temoin : un .dhsp.new en LF reste invalide",
+              js is not None and js.get("valid") is False and rc != 0, "rc=%s %s" % (rc, str(js)[:120]))
 
         # [#277] ligne physique > 251 : XWin refuse d'OUVRIR le source
         p = w("long.dhsp", (b"; " + b"A" * 300 + b"\r\n"))
@@ -133,17 +161,19 @@ def main():
         check("mojibake franc : verify_encoding valide ensuite",
               js2 is not None and js2.get("valid") is True)
 
-        # mojibake MELE a du Latin-1 valide : conversion globale impossible -> le DIRE
+        # mojibake MELE a du Latin-1 valide : une conversion globale serait fausse ; il est
+        # repare sequence par sequence (regle : reparer), le Latin-1 juste
+        # ne bouge pas
         p = w("mix.dhsp", b"; caf\xe9 et commentaire \xc3\xa9 double\r\n")
         rc, js, txt = run(CONVERT, ["--path", p])
-        check("mojibake mele : verified=false (plus de fausse certification)",
-              js is not None and js.get("verified") is False, str(js)[:110])
-        check("mojibake mele : exit non nul (le code suit le verdict)", rc != 0, "rc=%s" % rc)
-        check("mojibake mele : hint oriente vers une reparation chirurgicale",
-              js is not None and "patch_file" in str(js.get("hint", "")))
+        check("mojibake mele : repare, verified=true, exit 0",
+              rc == 0 and js is not None and js.get("verified") is True
+              and js.get("sequences_reparees") == 1, str(js)[:160])
+        check("mojibake mele : la sequence redevient son octet, le Latin-1 juste reste",
+              open(p, "rb").read() == b"; caf\xe9 et commentaire \xe9 double\r\n")
         rc2, js2, _ = run(VERIFY, ["--path", p])
         check("mojibake mele : convert et verify disent la MEME chose",
-              js2 is not None and js2.get("valid") is False)
+              js2 is not None and js2.get("valid") is True)
 
         # fichier deja propre : rien a faire, exit 0
         p = w("ok.dhsp", b"; caf\xe9\r\n")

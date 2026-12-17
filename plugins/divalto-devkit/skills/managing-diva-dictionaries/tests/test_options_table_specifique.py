@@ -31,7 +31,7 @@ Les trois defauts rejoues :
    exception -- d'ou le rang d'insertion teste ici.
 
 Lancer :
-    py .claude/skills/managing-diva-dictionaries/tests/run_all.py
+    py managing-diva-dictionaries/tests/run_all.py
 """
 import hashlib
 import json
@@ -48,7 +48,7 @@ VAL = os.path.join(SCRIPTS, "validate_dhsd.py")
 INS = os.path.join(SCRIPTS, "insert_dhsd_blocks.py")
 CRLF = chr(13) + chr(10)
 ENC = "iso-8859-1"
-LOGIN = "gjo_dev222"
+LOGIN = "xyz_dev222"
 
 CAS = []
 
@@ -226,7 +226,7 @@ def cas2(tmp):
 
 @cas("3. #245 : une virgule dans le login est REFUSEE (elle casserait Version=)")
 def cas3(tmp):
-    code, blocs, err = generer(tmp, ["--user", "gjo,dev"])
+    code, blocs, err = generer(tmp, ["--user", "xyz,dev"])
     assert code == 1 and blocs is None, code
     assert "virgule" in err.lower(), err[:200]
 
@@ -311,44 +311,44 @@ def cas10(tmp):
 
 
 # --------------------------------------------------------------------------
-# Cas -- DICT03 : absence deliberee vs accidentelle
+# Cas -- zone U<Table> : une table propre a l'integrateur sans zone U est valide (#430)
 # --------------------------------------------------------------------------
 
-@cas("11. DICT03 : absence DELIBEREE du container U -> warning, blocs valides")
+@cas("11. decision : une table sans zone U est valide, en blocs comme en fichier, sans un mot")
 def cas11(tmp):
     code, blocs, err = generer(tmp, ["--user", LOGIN, "--no-audit"])
     assert code == 0, err[:200]
+    del blocs["summary"]["u_field"]        # sans l'information du generateur, aussi
     r = valider_blocs(tmp, blocs)
-    assert r["valid"] is True, r["errors"]
-    assert "DICT03" in regles(r, "warnings"), r
-    assert "DICT03" not in regles(r, "errors"), r["errors"]
-    assert "deliberee" in " ".join(d["message"] for d in r["warnings"]), r["warnings"]
-    return "sans ca, le generateur produirait des blocs refuses par son propre validateur"
+    assert r["valid"] is True and not r["errors"] and not r["warnings"], r
+    dico = ecrire_dico(os.path.join(tmp, "algdd.dhsd"), dictionnaire(["Deja"]))
+    code, out, err = run([sys.executable, VAL, "--path", dico, "--table", "Deja"])
+    r2 = json.loads(out[out.find("{"):])
+    assert r2["valid"] is True and not r2["errors"] and not r2["warnings"], r2
+    return "blocs et fichier valides, aucun constat sur la zone U"
 
 
-@cas("12. TEMOIN : le meme JSON prive de la cle u_field -> DICT03 redevient une ERREUR")
+@cas("12. TEMOIN : le validateur des blocs n'est pas muet -- un trou dans les positions leve")
 def cas12(tmp):
     code, blocs, err = generer(tmp, ["--user", LOGIN, "--no-audit"])
     assert code == 0, err[:200]
-    del blocs["summary"]["u_field"]        # etat d'un JSON d'avant le correctif
+    dernier = list(blocs["positions"])[-1]
+    blocs["positions"][dernier]["position"] += 5
     r = valider_blocs(tmp, blocs)
-    assert r["valid"] is False, "le temoin doit echouer, sinon le cas 11 ne prouve rien"
-    assert "DICT03" in regles(r, "errors"), r
-    return "l'absence non declaree reste une erreur : le laxisme est cible, pas global"
+    assert r["valid"] is False and {"DICT01", "DICT02"} & set(regles(r, "errors")), r
+    return "un decalage de position reste une erreur"
 
 
-@cas("13. DICT03 sur fichier : --no-u-field passe en warning, sans lui reste une erreur")
+@cas("13. --migration et --no-u-field restent acceptes, sans effet : les appelants continuent")
 def cas13(tmp):
-    lignes = dictionnaire(["Deja"])
-    dico = ecrire_dico(os.path.join(tmp, "algdd.dhsd"), lignes)
-    code, out, err = run([sys.executable, VAL, "--path", dico, "--table", "Deja"])
-    r = json.loads(out[out.find("{"):])
-    assert "DICT03" in regles(r, "errors"), "sans le drapeau, DICT03 doit rester une erreur"
-    code, out, err = run([sys.executable, VAL, "--path", dico, "--table", "Deja",
-                          "--no-u-field"])
-    r2 = json.loads(out[out.find("{"):])
-    assert "DICT03" in regles(r2, "warnings") and "DICT03" not in regles(r2, "errors"), r2
-    assert "assumee" in " ".join(d["message"] for d in r2["warnings"]), r2["warnings"]
+    dico = ecrire_dico(os.path.join(tmp, "algdd.dhsd"), dictionnaire(["Deja"]))
+    sorties = []
+    for extra in ([], ["--migration"], ["--no-u-field"]):
+        code, out, err = run([sys.executable, VAL, "--path", dico, "--table", "Deja"] + extra)
+        assert code == 0, (extra, err[:200])
+        r = json.loads(out[out.find("{"):])
+        sorties.append((r["valid"], r["errors"], r["warnings"]))
+    assert sorties[0] == sorties[1] == sorties[2], sorties
 
 
 # --------------------------------------------------------------------------
@@ -471,16 +471,15 @@ def cas21(tmp):
     return "CRLF pur, octet accentue intact, non decodable en UTF-8"
 
 
-@cas("22. #207 : la validation post-insertion ne remonte PAS DICT03 en erreur")
+@cas("22. #207 : la validation post-insertion d'une table sans container U est propre")
 def cas22(tmp):
     code, blocs, err = generer(tmp, ["--user", LOGIN, "--no-audit"])
     ins_code, rapport, dico = inserer(tmp, blocs, ["--attach-to-base", "AlgTrace"])
     assert ins_code == 0, rapport.get("errors")
     v = rapport.get("validation")
     assert v is not None, "la validation post-insertion doit tourner"
-    assert "DICT03" not in regles(v, "errors"), (
-        "l'inséreur doit propager l'absence deliberee du container U : %s" % v["errors"])
-    return "le drapeau --no-u-field est propage depuis summary.u_field"
+    assert v["valid"] is True and not v["errors"], "table inseree sans container U : %s" % v["errors"]
+    return "valide, sans drapeau a propager"
 
 
 @cas("23. #207 : une base NOUVELLE continue de fonctionner (non-regression)")
@@ -491,6 +490,26 @@ def cas23(tmp):
     assert rapport["insertions"]["base"]["action"] == "base creee", rapport["insertions"]["base"]
     contenu = open(dico, "r", encoding=ENC).read()
     assert contenu.count("[BASE]") == 3, "le nouveau bloc [BASE] doit avoir ete insere"
+
+
+@cas("24. un caractere hors ISO-8859-1 dans un bloc : refus AVANT d'ouvrir, dictionnaire intact")
+def cas24(tmp):
+    # Ecrire d'abord vidait le dictionnaire : `open(w)` tronque avant que l'encodage leve.
+    # Base NEUVE : sur la base existante, l'insertion s'arrete avant (--attach-to-base).
+    code, blocs, err = generer(tmp, ["--user", LOGIN], base="AlgNeuve")
+    assert code == 0 and blocs, err[:200]
+    champ = blocs["blocks"]["champs"][0]
+    champ["block"] = champ["block"].replace("Code", "Code \ufb01n", 1)  # ligature : hors ISO-8859-1
+    assert "\ufb01" in champ["block"], champ["block"][:120]
+    dico = ecrire_dico(os.path.join(tmp, "algdd_enc.dhsd"), dictionnaire(["Deja"]))
+    avant = empreinte(dico)
+    pb = os.path.join(tmp, "blocs_enc.json")
+    with open(pb, "w", encoding="utf-8") as fh:
+        json.dump(blocs, fh)
+    code, out, err = run([sys.executable, INS, "--dhsd", dico, "--blocks", pb, "--no-backup"])
+    assert code == 2, "exit attendu 2, obtenu %d : %s" % (code, (out + err)[:240])
+    assert empreinte(dico) == avant, "le dictionnaire a ete modifie malgre le refus"
+    return "refus propre, fichier intact"
 
 
 # --------------------------------------------------------------------------

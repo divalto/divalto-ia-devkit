@@ -24,21 +24,21 @@ description: >
 
 ```bash
 # Lire tous les enregistrements zoom (cle A4)
-py .claude/skills/reading-isam-files/scripts/read_isam.py \
+py reading-isam-files/scripts/read_isam.py \
     --file "{CHEMIN_FICHIERS}/a5f.dhfi" \
-    --structure .claude/skills/reading-isam-files/scripts/structures/structure_a5f_m4.json \
+    --structure reading-isam-files/scripts/structures/structure_a5f_m4.json \
     --key A4
 
 # Chercher un enregistrement par valeur de cle
-py .claude/skills/reading-isam-files/scripts/read_isam.py \
+py reading-isam-files/scripts/read_isam.py \
     --file "{CHEMIN_FICHIERS}/g3f.dhfi" \
-    --structure .claude/skills/reading-isam-files/scripts/structures/structure_xmenuf_m2.json \
+    --structure reading-isam-files/scripts/structures/structure_xmenuf_m2.json \
     --key A2 --key-value "FIC"
 
 # Filtrer + projeter des champs
-py .claude/skills/reading-isam-files/scripts/read_isam.py \
+py reading-isam-files/scripts/read_isam.py \
     --file "chemin/a5f.dhfi" \
-    --structure .claude/skills/reading-isam-files/scripts/structures/structure_a5f_m4.json \
+    --structure reading-isam-files/scripts/structures/structure_a5f_m4.json \
     --key A4 --filter "ZoomNum=9490" --fields "ZoomNum,Lib,ZoomEnr"
 ```
 
@@ -49,13 +49,23 @@ py .claude/skills/reading-isam-files/scripts/read_isam.py \
 | Mode | Parametres | Description |
 |------|-----------|-------------|
 | Parcours sequentiel | `--key A4` | Lit tous les enregistrements dans l'ordre de la cle |
-| Recherche par cle | `--key A2 --key-value "FIC"` | Positionne sur la cle puis lit sequentiellement tant que la cle correspond |
+| Recherche par cle | `--key A2 --key-value "FIC"` | Positionne sur la cle puis lit sequentiellement tant que le champ vise porte la valeur (voir ci-dessous) |
 | **Parcours inverse** | `--reverse` | Lit du dernier au premier (positionne via 0xFF en fin de cle TDF, lit en mode reservation `P`) |
 | Filtre | `--filter "Champ=Valeur"` | Filtre les enregistrements (cumulable, AND logique) |
 | Projection | `--fields "Champ1,Champ2"` | Ne retourne que les champs specifies |
 | Limite | `--max 5` | Limite le nombre d'enregistrements retournes (defaut: 100) |
 
 Les modes sont combinables : `--key A4 --filter "ZoomNum=9490" --fields "Lib" --max 10`.
+
+### Ce que vise `--key-value`
+
+La valeur est celle du champ d'index qui **suit** ce que `--key` donne deja apres la lettre. Sur un
+menu (structure M2, index A = `Ce`, `Reg`, `Ordre`) : `--key A2 --key-value FIC` lit les choix
+`Ce=2` du regroupement `FIC` ; `--key A --key-value 2` lit tous les choix `Ce=2`. Le champ compare
+se deduit de l'index declare dans `Keys` de la structure ; sans lui, c'est le 2e champ de la
+structure. Mesure sur une copie du menu livre `g3f.dhfi` : `--key A --key-value 2` rendait 0
+enregistrement sans message (la lecture comparait `Reg` a `2`) ; avec `--max 5000`, il rend les 1 365
+choix (le defaut `--max 100` en rend 100). Quand rien ne correspond, stderr nomme le champ compare.
 
 ### Parcours inverse (`--reverse`)
 
@@ -75,8 +85,8 @@ Les modes sont combinables : `--key A4 --filter "ZoomNum=9490" --fields "Lib" --
 Utiliser `validate_structure.py` pour verifier la structure avant lecture :
 
 ```bash
-py .claude/skills/reading-isam-files/scripts/validate_structure.py \
-    --path .claude/skills/reading-isam-files/scripts/structures/structure_a5f_m4.json
+py reading-isam-files/scripts/validate_structure.py \
+    --path reading-isam-files/scripts/structures/structure_a5f_m4.json
 ```
 
 ### Etape 2 -- Choisir la cle d'index et les filtres
@@ -128,17 +138,17 @@ Executer `read_isam.py` avec les parametres choisis. La sortie JSON contient :
 | Visibilite F7 (A5F.dhfi) | `scripts/structures/structure_a5f_m1.json` | M1 | 50 octets, 6 champs (Ce=5) |
 | Menu domaine choix (Xmenuf .dhfi) | `scripts/structures/structure_xmenuf_m2.json` | M2 | 1000 octets, 21 champs (Ce=2) |
 | Menu domaine header (Xmenuf .dhfi) | `scripts/structures/structure_xmenuf_m0.json` | M0 | 508 octets, 12 champs (Ce=0) |
-| Dictionnaire multichoix (gtfdmc.dhfi) | `scripts/structures/structure_gtfdmc_ch60.json` | ch60 (vue 6.0) | 420 octets, 12 champs (dont `datemc` Type="B") |
+| Dictionnaire multichoix (gtfdmc.dhfi) | `scripts/structures/structure_gtfdmc_ch60.json` | ch60 (vue 6.0) | 420 octets, 13 champs (dont `datemc` Type="B", et `choix`, le texte d'un choix Normal, sur la zone de `choix_enreg`..`choix_ifin`) |
 
 Pour une lecture **interpretee** du dictionnaire multichoix (liste des Nc, detail par Nc, resolution des 3 Types 1/3/4), utiliser le skill dedie `reading-multichoix` qui orchestre les vues specifiques aux Types.
 
 **Piege multi-structure G3F (2026-04-23)** : le fichier `g3f.dhfi` (base Xmenuf) contient **2 tables distinctes** M0 (`Ce=0`, parametres generaux, 1 enreg = header du domaine) et M2 (`Ce=2`, choix du menu, N enregs). Un scan M2 sans filtre `Ce=2` inclut l'enreg M0 decode avec les offsets M2 -> valeurs aberrantes. Toujours **`--filter "Ce=2"`** quand on analyse les choix de menu, **`--filter "Ce=0"`** pour le header. Structure M0 disponible ci-dessus.
 
-**Piege compagnon `.dhfd`** : un `.dhfi` (donnees) exige son fichier d'index `.dhfd` de meme nom **a cote**. Ouvrir un `.dhfi` copie ou backupe **sans** son `.dhfd` fait echouer l'ouverture avec le **code 100**. Regle : toute copie/backup/deplacement d'un `.dhfi` doit embarquer le `.dhfd`. Detail : [reference/isam-api.md](reference/isam-api.md) (section « Codes d'erreur »).
+**Piege compagnon `.dhfd`** : un `.dhfi` (index) exige son fichier de donnees `.dhfd` de meme nom **a cote**. Ouvrir un `.dhfi` copie ou backupe **sans** son `.dhfd` fait echouer l'ouverture avec le **code 100**. Regle : toute copie/backup/deplacement d'un `.dhfi` doit embarquer le `.dhfd`. Detail : [reference/isam-api.md](reference/isam-api.md) (section « Codes d'erreur »).
 
 **Emplacement de `DhxIsam64.dll`** : le chemin n'est plus code en dur sur `C:`. Il est resolu dans l'ordre `--dll-path` / `--sys-dir` (CLI) > env `DIVALTO_SYS_DIR` > registre Divalto (`CheminUl1` -> `\sys`) > fallback `C:\divalto\sys`. Sur un poste ou Divalto est installe ailleurs (ex. `K:\`), la lecture ISAM fonctionne **sans option** ; forcer via `--sys-dir <dir>` seulement si besoin.
 
-**Plage d'allocation EnrNo M2 (2026-04-23)** : hypothese empiriquement validee sur Achat-Vente X.13 : `EnrNo < 100000` = zone standard (allouee par l'IHM native), `EnrNo >= 100000` = zone customisation. Skill dedie `allocating-menu-enrno` automatise la selection.
+**EnrNo des choix de menu M2** : mesure sur les 13 menus livres du pack X.13 (3 312 choix, dont `g3f`, `c3f`, `p3f`, `r3f`, `a5mf`), aucun EnrNo n'atteint 100000 -- le plus grand est 1562 (`g3f`, 1 365 choix). Pour choisir un EnrNo libre : skill `allocating-menu-enrno`.
 
 ---
 

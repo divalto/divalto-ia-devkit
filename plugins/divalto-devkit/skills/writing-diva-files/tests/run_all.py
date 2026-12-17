@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Lance les 3 suites de tests du skill writing-diva-files.
+"""Lance les suites de tests du skill writing-diva-files (liste SUITES ci-dessous).
 
 Aucun poste Divalto requis (cf. tests/README.md).
 
 Lancer :
-    py .claude/skills/writing-diva-files/tests/run_all.py
+    py writing-diva-files/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -19,6 +19,16 @@ SUITES = [
     "test_patch_file.py",
     "test_add_zoom_constant.py",
     "test_ps1_encodage.py",
+    "test_move_file.py",
+    "test_move_file_echec.py",
+    "test_ecriture_cible_protegee.py",
+    "test_ligne_251.py",
+    "test_relecture_ecriture.py",
+    "test_sauvegarde_outil.py",
+    "test_controle_fraicheur.py",
+    "test_substitution_lot.py",
+    "test_geste_edition.py",
+    "test_diagnostic_encodage.py",
 ]
 
 

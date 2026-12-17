@@ -11,7 +11,7 @@
 - 4. Scope et visibilite des declarations (artefact de modelisation -- voir note)
 - 5. Distribution par domaine fonctionnel
 - 6. Implications pour le generateur `generating-recordsql`
-- 7bis. Verification X.13 -- Cases WHERE et types de jointures (prerequis L2)
+- 7bis. Verification X.13 -- Cases WHERE et types de jointures (prerequis du template multi-table)
 - 7ter. Verification X.13 des super-patterns -- CONFIRME
 - 7. Limitations connues du corpus
 - Provenance
@@ -22,7 +22,7 @@
 
 > **Avertissement -- source des donnees**
 >
-> Ce document est derive d'un **snapshot de la version X.12** de l'ERP Divalto, via le MCP `diva-mcp` (graphe Neo4j, ~11 433 RecordSql indexes). **Il ne reflete PAS l'etat X.13 courant.**
+> Ce document est derive d'un **snapshot de la version X.12** de l'ERP Divalto, via le MCP `diva-mcp` (graphe Neo4j, ~11 433 RecordSql indexes). **Il ne reflete pas un autre pack, X.13 compris.**
 >
 > Usage autorise : nourrir la conception du generateur, documenter les patterns de reference, identifier les cas non couverts. **Usage interdit** : servir de base a un controle qualite opposable a un projet X.13, ou a un garde-fou de modification.
 
@@ -147,22 +147,20 @@ Achat-Vente concentre plus du quart du corpus. Les domaines < 200 RSQL offrent u
 
 ## 6. Implications pour le generateur `generating-recordsql`
 
-Confrontation du template `recordsql.dhsq.j2` (mono-table, 6 Cases standards) avec le corpus X.12 :
+Confrontation du gabarit `recordsql.dhsq.j2` avec le corpus X.12. Le generateur produit les jointures implicites (`FROM` + `WHERE`) et `LEFT JOIN` (cle `joined_tables` des tokens, `join_type` `implicit` ou `left_join`) et des Cases par champ (`additional_cases`, ou `--case` en `--params`) : voir l'en-tete de `scripts/generate_rsql.py`.
 
-| Angle mort | Volume X.12 impacte | Severite | Verification X.13 |
+| Angle | Volume X.12 impacte | Severite | Verification X.13 |
 |---|---:|---|---|
-| **Absence de support des jointures** | ~7 400 RSQL (65 % du corpus avec acces) | Haute | **CONFIRME** -- un RSQL reel `EntetePiece` (gtrspce.dhsq) joint visiblement 40+ tables |
+| **Jointures** | ~7 400 RSQL (65 % du corpus avec acces) | -- | Generees : implicite et `LEFT JOIN` (`joined_tables`). Un RSQL reel `EntetePiece` (gtrspce.dhsq) joint 40+ tables |
 | ~~Absence de variantes de scope (procedure/function)~~ | ~~3 931 RSQL (34 %)~~ | ~~Haute~~ | **INVALIDE** -- 0 RSQL inline dans les .dhsp X.13, artefact graphe |
 | **Absence de squelettes "zoom exhaustif" nommes** | ~900 RSQL partagent 8 super-signatures | Moyenne | CONFIRME -- gtrspce.dhsq (75 RSQL), gtrstab.dhsq (41), ccrsecr.dhsq (26) etc. en X.13 |
 | **Absence d'heuristiques lookup** (T006/T007/T017/T020 jointes avec CLI/FOU/ART) | Pervasif, quantification precise non faite | Moyenne | A verifier X.13 |
-| **Cases WHERE specialises non-standards** | Non quantifie dans ce rapport | A mesurer | - |
-| **Types de jointure dominants** (INNER/LEFT, patterns ON ...) | Non quantifie dans ce rapport | A mesurer | - |
-
-Les deux dernieres lignes sont des questions ouvertes a trancher avant d'engager une extension du template. La priorite #1 reste **l'absence de support des jointures** -- confirme en X.13 comme angle mort reel.
+| **Cases WHERE specialises non-standards** | -- | -- | Mesure X.13 en section 7bis (Top Cases WHERE) ; generees par `additional_cases` |
+| **Types de jointure dominants** (INNER/LEFT, patterns ON ...) | -- | -- | Mesure X.13 en section 7bis (Types de jointures) |
 
 ---
 
-## 7bis. Verification X.13 -- Cases WHERE et types de jointures (prerequis L2)
+## 7bis. Verification X.13 -- Cases WHERE et types de jointures (prerequis du template multi-table)
 
 Donnees extraites directement du filesystem X.13 (291 .dhsq, 1 814 RecordSql) -- ce sont des donnees **courantes**, pas des snapshots X.12.
 
@@ -200,10 +198,10 @@ Donnees extraites directement du filesystem X.13 (291 .dhsq, 1 814 RecordSql) --
 | `Valide` | 39 | Filtre etat | NON |
 | `Equal_PiCod` | 39 | Equal Pi Code | NON |
 
-### Implications pour L2
+### Implications pour le template
 
 1. **Le template actuel couvre ~2 700 occurrences** des Cases canoniques (PK, Exists, ID, Par_Code, Par_Libelle, Like_{ChampCle}, Like_{ChampLibelle}). Bien.
-2. **Le corpus contient massivement des Cases `Equal_<champ>`, `Like_<champ>`, `Between_<champ>` par champ metier**. Un seul champ metier peut avoir 100-200 occurrences repartis dans les RSQL. Piste L2 : **autoriser des Cases supplementaires parametriques par champ** (token `--cases-additionnels` par exemple).
+2. **Le corpus contient massivement des Cases `Equal_<champ>`, `Like_<champ>`, `Between_<champ>` par champ metier**. Un seul champ metier peut avoir 100-200 occurrences repartis dans les RSQL. Le generateur les produit par champ : `additional_cases` (tokens) ou `--case NOM:CHAMP:TYPE:PARAM` (`--params`).
 3. **Cases custom metier (`AvecJoint`, `Valide`, `Art_Like_Fam*`)** : trop metier-specifiques pour etre templates generiques. A laisser hors du generateur, documenter comme exemples.
 4. **Incoherence casse `ID` vs `Id`** : 636 vs 101. Le template genere `ID` (majuscule) -- forme dominante a 86 %. RAS.
 5. **Incoherence `Like_Lib` vs `Like_Libelle`** : 257 vs (non compte). Beaucoup d'entites utilisent le champ `Lib` (nom court), pas `Libelle`. Le skill gere deja ca via `--champ-libelle Lib` (token `ChampLibelle`).
@@ -221,12 +219,12 @@ Mesure sur les .dhsq X.13 :
 | `INNER JOIN` (SQL standard) | 11 | 4 fichiers |
 | `RIGHT JOIN`, `CROSS JOIN`, `FULL OUTER JOIN`, `NATURAL JOIN` | 0 | 0 |
 
-### Implications pour L2 -- priorisation des types de jointure
+### Ce que le generateur produit, par type de jointure
 
-1. **Priorite #1 : jointure implicite FROM + WHERE** (style natif DIVA, utilisee par `gtrspce.dhsq`/`EntetePiece` avec 40+ tables). Le template L2 doit savoir declarer N tables dans `<FROM>` et gerer les conditions de jointure dans `<WHERE>`.
-2. **Priorite #2 : LEFT JOIN SQL** (161 occurrences X.13). Le template L2 doit optionnellement generer des LEFT JOIN explicites pour les tables jointes avec cardinalite 0..1.
-3. **A ignorer** : RIGHT JOIN, CROSS JOIN, FULL OUTER JOIN, NATURAL JOIN -- absents du corpus.
-4. **A evaluer separement** : les keywords Divalto `Join` / `LeftJoin` (45 occurrences totales) -- marginaux mais existent, peut-etre a traiter en syntaxe alternative ou a ignorer pour un premier jet de L2.
+1. **Jointure implicite FROM + WHERE** (style natif DIVA, utilisee par `gtrspce.dhsq`/`EntetePiece` avec 40+ tables) : `join_type: implicit` -- la table s'ajoute au `<FROM>`, sa condition au `<WHERE>`.
+2. **LEFT JOIN SQL** (161 occurrences X.13) : `join_type: left_join` -- `LEFT JOIN <table> ON <condition>` dans le `<FROM>`.
+3. **RIGHT JOIN, CROSS JOIN, FULL OUTER JOIN, NATURAL JOIN** : absents du corpus, non generes.
+4. **Mots-cles Divalto `Join` / `LeftJoin`** (45 occurrences totales) : non generes.
 
 ---
 
@@ -245,7 +243,7 @@ Analyse sur 1 000 RSQL X.13 parses directement depuis le filesystem (extraction 
 | 26 tables | **OUI** (6 RSQL) | `BasePrepa` (gtrspce.dhsq), `EvtGPA`, `FAGPA` (garsgpa.dhsq) |
 | 19 tables | **OUI** (17 RSQL) | `TabMatriceCfg`, `DossierGim`, `AcompteDTr` |
 
-Conclusion : les super-patterns observes en X.12 **existent en X.13** avec des volumes similaires. Le chantier L3 (bibliotheque de squelettes nommes) garde toute sa pertinence.
+Conclusion : les super-patterns observes en X.12 **existent en X.13** avec des volumes similaires. La bibliotheque de squelettes nommes (`--skeleton`, [skeletons-catalogue.md](skeletons-catalogue.md)) garde toute sa pertinence.
 
 ### Queue extreme observee en X.13
 
@@ -269,6 +267,7 @@ Le parsing X.13 est heuristique (compte les tokens nom dans `<FROM>`). Il est pl
 - **3 031 RSQL sans `ACCESSES_TABLE`** : probablement un artefact du modele du graphe (relation portee par le programme parent plutot que par le RSQL). Non investigue dans ce rapport.
 - **Pas d'information sur les colonnes selectionnees** : le graphe contient `DbField` (35 870) mais pas de relation directe RSQL -> DbField. Les champs projetes par un RSQL particulier ne sont pas extractibles en l'etat.
 - **Pas d'information sur les Cases WHERE reels** : non modelises dans le graphe.
+- **Graphe recharge depuis (mesure du 2026-10-21, X.13)** : les deux limites precedentes ne valent plus telles quelles -- `RecordSqlDef` (2 101 vues), `SELECTS_FIELD` (11 346 aretes : les champs qu'une vue selectionne explicitement ; la vue `Avenant` de `gtrsproj` n'en a aucun), `RecordSqlCase` (26 788). Les etiquettes de la methode ci-dessous (`RecordSQL`, `DbTable`, `Program`) sont a 0 : relancer ces agregations telles quelles rend vide.
 
 ---
 
@@ -300,4 +299,4 @@ choisir les noms de champs quand on projette un RSQL sur une entite :
 
 **Taxonomie de suffixes typés** : quand un RSQL expose des champs projetes,
 preferer les noms qui respectent la taxonomie (`Dh`->DH 98 %, `Fl`->1,0 95 %,
-`Dt`->D8 93 %). Voir les conventions de nommage internes, tableau "Suffixes typés".
+`Dt`->D8 93 %). Voir le skill `managing-diva-dictionaries`, page [reference/taxonomie-suffixes.md](../../managing-diva-dictionaries/reference/taxonomie-suffixes.md), section « Matrice canonique ».

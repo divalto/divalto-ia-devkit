@@ -2,26 +2,20 @@
 # -*- coding: utf-8 -*-
 """Tests executables des quatre detecteurs, contre l'IR du cas d'exemple livre.
 
-Ce skill portait 1587 lignes de Python et AUCUN test, alors que son detecteur E4 venait
-d'etre reecrit -- source de verite changee, deux regles de H1 retirees, colonne lue par
-H5 changee -- avec pour seule preuve deux injections jetables.
-
 La fixture `ir-fixture-simple.json` est le vrai IR produit par `ingest_deliverable.py`
-sur `test_fixtures/fixture-simple`, recupere de l'historique. Les valeurs attendues
-ci-dessous ont ete MESUREES en lancant les detecteurs, pas deduites de ce que les regles
-devraient trouver -- et cette distinction a paye : la page `reference/exemple-de-cas.md`
-affirmait que `OKK.yaml` etait « l'entite conforme : aucune detection attendue ». Mesure :
-E3 en signale deux et E4 un. La page a ete corrigee sur ces chiffres.
+sur `test_fixtures/fixture-simple`. Les valeurs attendues ci-dessous ont ete MESUREES en
+lancant les detecteurs, pas deduites de ce que les regles devraient trouver : `OKK.yaml`,
+l'entite bien sourcee, n'est pas exempte de detections (E3 en signale deux et E4 un).
 
 Ce que le cas enseigne, et que les assertions gardent : un livrable peut satisfaire la
 regle de citation (E1 muet sur OKK) et rester structurellement incomplet (E3 et E4
 parlent). Les deux entites declenchent quelque chose, chacune autre chose.
 
-`ingest_deliverable.py` n'est pas couvert ici : il exige `pyyaml`, une dependance que
-rien ne declarait avant ce lot. Les cinq autres CLI sont en bibliotheque standard.
+`ingest_deliverable.py` n'est pas couvert ici : il exige `pyyaml` (declare dans les
+prerequis du `SKILL.md`). L'assemblage est couvert par `test_build_review.py`.
 
 Lancer :
-    py .claude/skills/reviewing-erp-doc/tests/test_detecteurs.py
+    py reviewing-erp-doc/tests/test_detecteurs.py
 
 Exit 0 = tous les verdicts attendus ; exit 1 = au moins un ecart.
 """
@@ -164,8 +158,8 @@ def cas6():
 @cas("7. E4 -- aucun item ne renvoie a un document interne")
 def cas7():
     # Le `source_ref` de H1 pointait encore le referentiel dictionnaire interne, un
-    # partenaire n'a pas, et il partait dans le `review.md` livre. Le lot E4 avait
-    # corrige celui de H5 et oublie celui-la.
+    # partenaire n'a pas, et il partait dans le `review.md` livre. Le cas confronte
+    # le `source_ref` de chaque item.
     _, _, d, _ = lancer("detect_doc_contradictions.py")
     for i in d["items"]:
         ref = i.get("source_ref") or ""

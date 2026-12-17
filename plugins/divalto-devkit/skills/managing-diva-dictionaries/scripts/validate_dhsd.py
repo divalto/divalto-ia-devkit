@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""Valide les blocs generes ou un fichier .dhsd contre les regles DICT01-DICT16.
+"""Valide les blocs generes ou un fichier .dhsd contre les regles DICT01-DICT17.
 
 Usage:
     Valider des blocs generes (JSON) :
-    py .claude/skills/managing-diva-dictionaries/scripts/validate_dhsd.py \
+    py managing-diva-dictionaries/scripts/validate_dhsd.py \
         --blocks output_blocks.json
 
     Valider une table dans un .dhsd existant :
-    py .claude/skills/managing-diva-dictionaries/scripts/validate_dhsd.py \
+    py managing-diva-dictionaries/scripts/validate_dhsd.py \
         --path "chemin/dictionnaire.dhsd" --table NomTable
 
     Valider une surcharge contre son .dhsd standard (regles DICT14/DICT15/DICT16) :
-    py .claude/skills/managing-diva-dictionaries/scripts/validate_dhsd.py \
+    py managing-diva-dictionaries/scripts/validate_dhsd.py \
         --path "chemin/<dict>u.dhsd" --dhsd-standard "chemin/<dict>.dhsd"
 
 Sortie JSON: {target, valid, errors[], warnings[], summary}
-Exit codes: 0 = succes, 1 = erreur utilisateur, 2 = erreur interne
+Exit codes: 0 = valide (avertissements possibles), 1 = invalide (au moins une erreur), 2 = pas de verdict (erreur d'utilisation, fichier introuvable ou illisible)
 """
 
 import argparse
@@ -30,12 +30,16 @@ from nature_to_size import nature_to_size
 
 
 # Champs standard qui ne necessitent pas de declaration [CHAMP]
-# UserTrace (Nature=28) etait historique, retire 2026-04-17 (0 occurrence X.13)
+# UserTrace (Nature=28) : groupe de UserCrDh et UserMoDh (declare en [CHAMPR]) ; 687 tables du
+# standard X.13 le portent. Le generateur ne l'ajoute pas : il pose UserCrDh et UserMoDh directement.
 # UserCrDh / UserMoDh (DH) sont le socle audit canonique (88 % tables X.12)
+# Zonei n'existe pas au standard X.13, ou le groupe d'audit s'appelle UserInfoCommun (declare en
+# [CHAMP] dans chaque dictionnaire qui l'emploie). Exempte de declaration ; sans taille connue, il
+# n'entre pas dans le controle des positions.
 STANDARD_FIELDS = {"Ce1", "Ce2", "Ce3", "Ce4", "Ce5", "Ce6", "Ce7", "Ce8", "Ce9",
                    "CeA", "CeB", "CeC", "Ce",
                    "Dos", "UserCr", "UserMo", "UserCrDh", "UserMoDh",
-                   "UserCrDt", "UserMoDt", "UserTrace"}  # UserTrace garde pour compat anciennes tables
+                   "UserCrDt", "UserMoDt", "UserTrace", "Zonei"}
 
 # Prefixes de base par dictionnaire
 BASE_PREFIXES = {
@@ -52,7 +56,6 @@ def validate_blocks(blocks_data, migration=False):
 
     Verifie :
     - DICT01/DICT02 : Positions sans trou
-    - DICT03 : U-field present (warning si migration=True)
     - DICT04 : coherence champs declares vs utilises
     - DICT07 : Sections fermees dans le bloc table
     - DICT10 : CE coherent dans les index
@@ -102,31 +105,8 @@ def validate_blocks(blocks_data, migration=False):
             "message": f"Taille declaree ({taille}) != taille calculee ({prev_end})",
         })
 
-    # DICT03 : U-field present (mode migration : warning)
-    #
-    # Absence DELIBEREE vs ACCIDENTELLE : quand le generateur a tourne sans
-    # container U demande, il l'ecrit dans `summary.u_field = null`. Une absence
-    # choisie n'est pas une perte -- la convention pour une table dont l'integrateur
-    # est proprietaire est justement de ne pas en reserver. DICT03 passe alors en
-    # warning, sinon les blocs generes echoueraient a leur propre validation.
-    u_field_name = f"U{table_name}"
-    summary = blocks_data.get("summary") or {}
-    u_field_delibere = "u_field" in summary and summary.get("u_field") is None
-    if u_field_name not in positions:
-        souple = migration or u_field_delibere
-        if u_field_delibere:
-            suffixe = (" (absence deliberee : aucun container U demande a la "
-                       "generation -- en ajouter un reste possible)")
-        elif migration:
-            suffixe = " (mode migration : etat preexistant, non bloquant)"
-        else:
-            suffixe = ""
-        d03 = {
-            "rule": "DICT03",
-            "severity": "warning" if souple else "error",
-            "message": f"Champ reserve distributeur '{u_field_name}' absent" + suffixe,
-        }
-        (warnings if souple else errors).append(d03)
+    # Pas de controle de la zone U<Table> : une table propre a l'integrateur sans zone U est
+    # valide. La surcharge d'une table standard a son propre controle (DICT15).
 
     # DICT07 : Verifier que le bloc table contient [/CHAMPS]
     table_block = blocks.get("table", "")
@@ -169,8 +149,25 @@ def validate_blocks(blocks_data, migration=False):
     }
 
 
+def _entiers(valeurs, n):
+    """Les `n` premieres valeurs en entiers, ou (None,) * n si l'une est illisible."""
+    try:
+        return tuple(int(v) for v in valeurs[:n]) if len(valeurs) >= n else (None,) * n
+    except ValueError:
+        return (None,) * n
+
+
 def parse_dhsd_table(content, table_name):
     """Parse un .dhsd et extrait les informations d'une table specifique.
+
+    Le [CHAMPS] d'une table porte aussi deux constructions qui ne sont pas des lignes de champ
+    (27 dictionnaires du standard X.13, 3 411 tables : 635 fenetres, 10 unions dans 5 tables) :
+    - `TableInsere=<table>,<position>,<longueur>,0,<gel>` : une fenetre qui occupe `longueur`
+      octets a partir de `position` ;
+    - `[UNION]` / `TailleUnion=<position>,<longueur>,...` / membres / `[/UNION]` : des champs
+      superposes, a positions RELATIVES au debut de l'union, qui occupe `longueur` octets.
+    Elles sont rendues dans `blocs` ; les membres d'une union restent dans `champs`, marques
+    `dans_union`. `ordre` (rang de la ligne) remet le tout dans l'ordre du fichier.
 
     Returns:
         dict avec les champs, positions, CE, etc. ou None si table non trouvee
@@ -180,6 +177,9 @@ def parse_dhsd_table(content, table_name):
     in_target_table = False
     in_champs = False
     champs = []
+    blocs = []
+    union = None        # bloc [UNION] ouvert (de premier niveau)
+    profondeur = 0      # [UNION] imbriquees : leurs lignes restent dans l'union externe
     ce_field = None
     ce_value = None
     taille = None
@@ -187,6 +187,14 @@ def parse_dhsd_table(content, table_name):
     i = 0
     while i < len(lines):
         line = lines[i].strip()
+
+        # Une table sans [CHAMPS] (3 au standard X.13 : NoteTexte, Xml, Xqe) ne declare aucun
+        # champ. Le bloc suivant la termine : elle ne prend ni le [CHAMPS] ni la Taille= de la
+        # table qui la suit -- elle etait validee sur eux.
+        if in_target_table and not in_champs and line.startswith("[") and line != "[CHAMPS]":
+            table_info = {"champs": [], "blocs": [], "ce_field": ce_field,
+                          "ce_value": ce_value, "taille": taille}
+            break
 
         # Chercher la table
         if line == "[TABLE]":
@@ -225,17 +233,40 @@ def parse_dhsd_table(content, table_name):
                 continue
 
             if line == "[/CHAMPS]":
+                if union is not None:       # [UNION] jamais fermee : dite, pas devinee
+                    union["non_fermee"] = True
+                    blocs.append(union)
                 in_champs = False
                 in_target_table = False
                 table_info = {
                     "champs": champs,
+                    "blocs": blocs,
                     "ce_field": ce_field,
                     "ce_value": ce_value,
                     "taille": taille,
                 }
                 break
 
-            if in_champs and line.startswith("Nom="):
+            if in_champs and line.upper() == "[UNION]":
+                profondeur += 1
+                if profondeur == 1:
+                    union = {"genre": "union", "name": "[UNION]", "position": None,
+                             "longueur": None, "ordre": i}
+            elif in_champs and line.upper() == "[/UNION]":
+                profondeur = max(profondeur - 1, 0)
+                if profondeur == 0 and union is not None:
+                    blocs.append(union)
+                    union = None
+            elif in_champs and line.lower().startswith("tailleunion="):
+                if union is not None and profondeur == 1:
+                    union["position"], union["longueur"] = _entiers(line.split("=", 1)[1].split(","), 2)
+            elif in_champs and line.lower().startswith("tableinsere="):
+                if union is None:
+                    v = line.split("=", 1)[1].split(",")
+                    position, longueur = _entiers(v[1:], 2)
+                    blocs.append({"genre": "fenetre", "name": "TableInsere=" + v[0].strip(),
+                                  "position": position, "longueur": longueur, "ordre": i})
+            elif in_champs and line.startswith("Nom="):
                 parts = line[4:].split(",")
                 if len(parts) >= 8:
                     champs.append({
@@ -243,6 +274,8 @@ def parse_dhsd_table(content, table_name):
                         "position": int(parts[1]),
                         "repetition": int(parts[5]),
                         "gel": int(parts[7]),
+                        "ordre": i,
+                        "dans_union": union is not None,
                     })
 
         i += 1
@@ -250,22 +283,167 @@ def parse_dhsd_table(content, table_name):
     return table_info
 
 
+def _natures_champs(content):
+    """{nom: Nature} des blocs [CHAMP] d'un contenu .dhsd."""
+    natures, in_champ, current_name = {}, False, None
+    for line in content.splitlines():
+        stripped = line.strip()
+        if stripped == "[CHAMP]":
+            in_champ, current_name = True, None
+            continue
+        if in_champ:
+            if stripped.startswith("Nom="):
+                current_name = stripped[4:].split(",")[0]
+            elif stripped.startswith("Nature=") and current_name:
+                natures[current_name] = stripped[7:]
+                in_champ, current_name = False, None
+            elif stripped.startswith("[") and stripped != "[CHAMP]":
+                in_champ = False
+    return natures
+
+
+def _dictionnaire_surcharge(content, path):
+    """Nom du dictionnaire standard que surcharge ce fichier, ou None. L'en-tete
+    `[Dictionnaire]` d'une surcharge porte le Nom= du standard, pas celui du fichier ;
+    dans le standard, il porte toujours le nom du fichier lui-meme."""
+    dans = False
+    for line in content.splitlines()[:40]:
+        s = line.strip()
+        if s.lower() == "[dictionnaire]":
+            dans = True
+            continue
+        if dans and s.lower().startswith("nom="):
+            nom = s[4:].split(",")[0].strip()
+            return nom if nom.lower() != os.path.basename(path).lower() else None
+        if dans and s.startswith("["):
+            return None
+    return None
+
+
+def index_du_fichier(content):
+    """[(base, nom, alias)] des blocs [INDEX] : base = 1re valeur de `CLE=`, nom = 1er `Nom=`
+    du bloc (les `Nom=` de son [CHAMPS] sont ses champs), alias = ligne `Alias=` ou None."""
+    index, courant = [], None
+    for line in content.splitlines():
+        s = line.strip()
+        u = s.upper()
+        if u == "[INDEX]":
+            courant = {"base": None, "nom": None, "alias": None}
+            continue
+        if courant is None:
+            continue
+        if u in ("[/INDEX]", "[INDEXL]", "[TABLE]", "[BASE]", "[BASEU]"):
+            if courant["base"] and courant["nom"]:
+                index.append((courant["base"], courant["nom"], courant["alias"]))
+            courant = None
+            continue
+        if u.startswith("NOM=") and courant["nom"] is None:
+            courant["nom"] = s[4:].split(",")[0].strip()
+        elif u.startswith("CLE=") and courant["base"] is None:
+            courant["base"] = s[4:].split(",")[0].strip()
+        elif u.startswith("ALIAS=") and courant["alias"] is None:
+            courant["alias"] = s[6:].strip()
+    if courant and courant["base"] and courant["nom"]:
+        index.append((courant["base"], courant["nom"], courant["alias"]))
+    return index
+
+
+def lignes_indexl(content):
+    """[(base, table, index)] des lignes `Nom=<base>,<table>,<index>,<n>` de la section [INDEXL]."""
+    lignes, dans = [], False
+    for line in content.splitlines():
+        s = line.strip()
+        u = s.upper()
+        if u == "[INDEXL]":
+            dans = True
+        elif u == "[/INDEXL]":
+            dans = False
+        elif dans and u.startswith("NOM="):
+            p = [x.strip() for x in s[4:].split(",")]
+            if len(p) >= 3:
+                lignes.append((p[0], p[1], p[2]))
+    return lignes
+
+
+def bases_de_la_table(content, table_name):
+    """Bases ([BASE] ou [BASEU]) dont le [TABLES] liste `table_name`."""
+    bases, nom, dans_base, dans_tables = set(), None, False, False
+    for line in content.splitlines():
+        s = line.strip()
+        u = s.upper()
+        if u in ("[BASE]", "[BASEU]"):
+            nom, dans_base, dans_tables = None, True, False
+            continue
+        if not dans_base:
+            continue
+        if u == "[TABLES]":
+            dans_tables = True
+            continue
+        if u.startswith("["):
+            dans_base = dans_tables = False
+            continue
+        if u.startswith("NOM="):
+            valeur = s[4:].split(",")[0].strip()
+            if not dans_tables and nom is None:
+                nom = valeur
+            elif dans_tables and nom and valeur.lower() == table_name.lower():
+                bases.add(nom.lower())
+    return bases
+
+
+def controler_indexl(content, table_name, base_content=None):
+    """DICT17 pour une table : les index de ses bases sans ligne [INDEXL], et ses lignes
+    [INDEXL] qui ne designent aucun [INDEX].
+
+    Une ligne cite le `Nom=` de l'index, casse ignoree -- jamais son `Alias=` : au standard, 139
+    index ont un alias different de leur nom, et leur ligne cite toujours le nom. Une ligne qui
+    cite l'alias ne designe donc rien, et le message le dit. `base_content` est le dictionnaire
+    standard qu'une surcharge complete : ses index et ses lignes comptent aussi. Rend la liste
+    des messages.
+    """
+    index = index_du_fichier(content)
+    lignes = lignes_indexl(content)
+    index_base = index_du_fichier(base_content) if base_content else []
+    lignes_base = lignes_indexl(base_content) if base_content else []
+    t = table_name.lower()
+
+    connus = {(b.lower(), n.lower()) for b, n, _a in index + index_base}
+    par_alias = {(b.lower(), a.lower()): n for b, n, a in index + index_base if a}
+    cites = {(b.lower(), i.lower()) for b, _t, i in lignes + lignes_base}
+    lignes_table = [x for x in lignes if x[1].lower() == t]
+    bases = bases_de_la_table(content, table_name) | {b.lower() for b, _t, _i in lignes_table}
+    if base_content:
+        bases |= bases_de_la_table(base_content, table_name)
+
+    constats = []
+    for b, n, _a in index:
+        if b.lower() in bases and (b.lower(), n.lower()) not in cites:
+            constats.append(f"Index '{n}' de la base '{b}' sans ligne [INDEXL] : il sera "
+                            f"ignore. Ajouter dans [INDEXL] la ligne Nom={b},<table>,{n},0")
+    for b, tb, i in lignes_table:
+        if (b.lower(), i.lower()) not in connus:
+            nom = par_alias.get((b.lower(), i.lower()))
+            constats.append(f"Ligne [INDEXL] Nom={b},{tb},{i} : aucun [INDEX] nomme '{i}' dans "
+                            f"la base '{b}'. "
+                            + (f"'{i}' est l'Alias= de l'index '{nom}' : la ligne cite son Nom="
+                               if nom else "Declarer l'index, ou retirer la ligne"))
+    return constats
+
+
 def validate_dhsd_file(path, table_name, dict_name=None, migration=False,
-                       no_u_field=False):
+                       no_u_field=False, base_path=None):
     """Valide une table dans un fichier .dhsd existant.
 
-    migration=True : DICT03 (U-field absent) devient un warning au lieu
-    d'une erreur. Sur une table legacy en cours d'alignement, l'absence de
-    U-field est un etat PREEXISTANT (non introduit par la modif) -- le signal
-    utile reste DICT01/DICT02 (chevauchement/trou apres recalcul des positions).
+    `migration` et `no_u_field` sont sans effet : la zone U<Table> n'est plus controlee (une
+    table propre a l'integrateur sans zone U est valide). Gardes pour les appelants.
 
-    no_u_field=True : la table a ete concue SANS container U, et c'est
-    assume. Distinct de `migration` : ce n'est pas un etat preexistant subi mais
-    un choix -- la convention pour une table dont l'integrateur est proprietaire.
-    DICT03 passe en warning pour la meme raison, avec un message different.
+    base_path : le .dhsd standard (option --dhsd-standard). Ses declarations [CHAMP] valent
+    pour une table de la surcharge, qui peut employer un champ declare seulement dans la base.
+    Sans lui, un champ non declare d'un dictionnaire de surcharge est rendu dans `non_verifie`.
     """
     errors = []
     warnings = []
+    non_verifie = []
 
     # DICT05/DICT06 : Verifier l'encodage
     with open(path, 'rb') as f:
@@ -311,44 +489,59 @@ def validate_dhsd_file(path, table_name, dict_name=None, migration=False,
             "errors": errors,
             "warnings": warnings,
             "summary": {"total": len(errors), "errors": len(errors), "warnings": 0},
+            "non_verifie": non_verifie,
         }
 
     champs = table_info["champs"]
 
     # DICT01/DICT02 : Verifier les positions
-    # On a besoin des natures pour calculer les tailles
-    # Chercher les declarations [CHAMP] pour chaque champ
-    champ_natures = {}
-    in_champ = False
-    current_name = None
-    for line in content.splitlines():
-        stripped = line.strip()
-        if stripped == "[CHAMP]":
-            in_champ = True
-            current_name = None
-            continue
-        if in_champ:
-            if stripped.startswith("Nom="):
-                parts = stripped[4:].split(",")
-                current_name = parts[0]
-            elif stripped.startswith("Nature=") and current_name:
-                champ_natures[current_name] = stripped[7:]
-                in_champ = False
-                current_name = None
-            elif stripped.startswith("[") and stripped != "[CHAMP]":
-                in_champ = False
+    # On a besoin des natures pour calculer les tailles : declarations [CHAMP] du fichier, puis
+    # celles du dictionnaire de base s'il est fourni.
+    champ_natures = _natures_champs(content)
+    base_natures = {}
+    if base_path:
+        with open(base_path, "rb") as f:
+            base_natures = _natures_champs(f.read().decode("iso-8859-1"))
+    surcharge_de = _dictionnaire_surcharge(content, path)
 
-    # Verifier les positions contigues
-    for idx in range(len(champs) - 1):
-        current = champs[idx]
-        next_f = champs[idx + 1]
+    # Verifier les positions contigues, sur la sequence de premier niveau : les champs hors union,
+    # les fenetres TableInsere= et les unions, dans l'ordre du fichier. Une fenetre ou une union
+    # occupe sa longueur ; les membres d'une union (positions relatives, superposes) n'y entrent
+    # pas. Sans cela, au standard X.13, 35 tables valides sortaient invalides : 30 tables a
+    # fenetre en trou (DICT02, le « trou » etait la fenetre), les 5 tables a union en
+    # chevauchement (16 DICT01) et en trou (4 DICT02).
+    elements = sorted([c for c in champs if not c.get("dans_union")] + table_info["blocs"],
+                      key=lambda e: e["ordre"])
+    illisibles = [b for b in table_info["blocs"]
+                  if b["position"] is None or b["longueur"] is None or b.get("non_fermee")]
+    for b in illisibles:
+        non_verifie.append({
+            "rule": "DICT01",
+            "raison": f"{b['name']} " + ("sans [/UNION]" if b.get("non_fermee") else
+                                         "sans position ni longueur lisibles")
+                      + " : les positions de part et d'autre ne sont pas verifiees",
+        })
+    for idx in range(len(elements) - 1):
+        current = elements[idx]
+        next_f = elements[idx + 1]
         name = current["name"]
+        if any(current is b or next_f is b for b in illisibles):
+            continue
 
         # Determiner la taille
-        if name == "Filler":
+        if current.get("genre") in ("fenetre", "union"):
+            size = current["longueur"]
+        elif name == "Filler":
             size = current["repetition"]
         elif name in champ_natures:
             info = nature_to_size(champ_natures[name])
+            size = info["size"] if info else 0
+        elif name == table_info["ce_field"]:
+            # Le champ que nomme `CE=` est le discriminant de la table : 1 octet (1 184 tables
+            # sur 1 184 au standard X.13), quel que soit le homonyme d'un autre dictionnaire.
+            size = 1
+        elif name in base_natures:
+            info = nature_to_size(base_natures[name])
             size = info["size"] if info else 0
         elif name in STANDARD_FIELDS:
             # Tailles standard connues
@@ -363,7 +556,15 @@ def validate_dhsd_file(path, table_name, dict_name=None, migration=False,
             }
             size = standard_sizes.get(name, 0)
         else:
-            continue  # Impossible de verifier sans la nature
+            # Impossible de verifier sans la nature. Sur une surcharge sans sa base, le champ peut
+            # venir de la base : la position du suivant n'est pas verifiee, et le rapport le dit.
+            if surcharge_de and not base_path:
+                non_verifie.append({
+                    "rule": "DICT01",
+                    "raison": f"Position de '{next_f['name']}' non verifiee : taille de '{name}' inconnue, "
+                              f"il peut etre declare dans {surcharge_de} (option --dhsd-standard)",
+                })
+            continue
 
         if size > 0:
             expected_next = current["position"] + size
@@ -379,46 +580,42 @@ def validate_dhsd_file(path, table_name, dict_name=None, migration=False,
                                f"(pos={next_f['position']}, attendu={expected_next})",
                 })
 
-    # DICT03 : U-field present (mode migration : warning)
-    u_field_name = f"U{table_name}"
-    if not any(c["name"] == u_field_name for c in champs):
-        souple = migration or no_u_field
-        if no_u_field:
-            suffixe = (" (absence assumee : table concue sans container U -- "
-                       "convention pour une table dont l'integrateur est proprietaire)")
-        elif migration:
-            suffixe = " (mode migration : etat preexistant, non bloquant)"
-        else:
-            suffixe = ""
-        d03 = {
-            "rule": "DICT03",
-            "severity": "warning" if souple else "error",
-            "message": f"Champ reserve distributeur '{u_field_name}' absent" + suffixe,
-        }
-        (warnings if souple else errors).append(d03)
+    # Pas de controle de la zone U<Table> : une table propre a l'integrateur sans zone U est
+    # valide. La surcharge d'une table standard a son propre controle (DICT15).
 
-    # DICT04 : Verifier que chaque champ non-standard a une declaration
+    # DICT04 : Verifier que chaque champ non-standard a une declaration -- dans le fichier, ou
+    # dans le dictionnaire de base pour une surcharge.
     for champ in champs:
         name = champ["name"]
         if name == "Filler":
             continue  # Mot-cle special
         if name in STANDARD_FIELDS:
             continue  # Deja declare
-        if name.startswith("U") and name[1:] == table_name:
-            # U-field -- verifier qu'il a une declaration
-            if name not in champ_natures:
-                errors.append({
-                    "rule": "DICT04",
-                    "severity": "error",
-                    "message": f"Champ '{name}' utilise dans [CHAMPS] sans declaration [CHAMP]",
-                })
+        if name in champ_natures or name in base_natures:
             continue
-        if name not in champ_natures:
-            errors.append({
+        if surcharge_de and not base_path:
+            non_verifie.append({
                 "rule": "DICT04",
-                "severity": "error",
-                "message": f"Champ '{name}' utilise dans [CHAMPS] sans declaration [CHAMP]",
+                "raison": f"Champ '{name}' sans declaration [CHAMP] dans le fichier ; il peut etre "
+                          f"declare dans {surcharge_de}, que ce fichier surcharge (option --dhsd-standard)",
             })
+            continue
+        errors.append({
+            "rule": "DICT04",
+            "severity": "error",
+            "message": f"Champ '{name}' utilise dans [CHAMPS] sans declaration [CHAMP]",
+        })
+
+    # DICT17 : un [INDEX] sans sa ligne [INDEXL] est ignore, et une ligne [INDEXL] sans son
+    # [INDEX] ne designe rien. Au standard X.13 : 2 989 index, 2 996 lignes, 0 dans les deux sens.
+    # La table est declaree en [TABLE] dans CE fichier : ses index et ses lignes y sont aussi, meme
+    # dans un dictionnaire de surcharge -- le constat n'a donc rien a attendre de la base.
+    base_content = None
+    if base_path:
+        with open(base_path, "rb") as f:
+            base_content = f.read().decode("iso-8859-1")
+    for message in controler_indexl(content, table_name, base_content):
+        errors.append({"rule": "DICT17", "severity": "error", "message": message})
 
     # DICT11 : Prefixe base (si dict_name fourni)
     if dict_name:
@@ -442,6 +639,8 @@ def validate_dhsd_file(path, table_name, dict_name=None, migration=False,
             "errors": len(errors),
             "warnings": len(warnings),
         },
+        # Ce que le controle n'a pas pu trancher : sans effet sur `valid`.
+        "non_verifie": non_verifie,
     }
 
 
@@ -610,23 +809,18 @@ def validate_surcharge_against_standard(surcharge_path, standard_path):
     Regles :
     - DICT14 : metadonnees [BASEU]/[TABLEU] divergentes du standard (Version, Nom, DateM)
     - DICT15 : [CHAMPR] nom=U<X> sans container U<X> dans la table standard
-    - DICT16 : [CHAMP] surcharge redeclare un champ global standard avec Nature/Gel/Flags differents
+    - DICT16 : [CHAMP] de meme nom qu'un champ standard -- sur une surcharge, Nature/Gel/Flags
+      differents (erreur) ; sur un dictionnaire propre, Nature plus courte (avertissement)
 
     Retourne (errors, warnings).
     """
     errors = []
     warnings = []
 
-    try:
-        surcharge = _read_dhsd(surcharge_path)
-        standard = _read_dhsd(standard_path)
-    except Exception as e:
-        warnings.append({
-            "rule": "DICT14",
-            "severity": "warning",
-            "message": f"Verification croisee impossible (lecture echoue) : {e}",
-        })
-        return errors, warnings
+    # Une lecture ratee remonte a l'appelant : ce n'est pas un avertissement (le rapport disait
+    # « valide » sans rien avoir verifie), c'est une absence de verdict.
+    surcharge = _read_dhsd(surcharge_path)
+    standard = _read_dhsd(standard_path)
 
     # --- DICT14 : [BASEU] vs [BASE] et [TABLEU] vs [TABLE] ---
     baseu_blocks = _parse_named_blocks(surcharge, "BASEU")
@@ -697,8 +891,13 @@ def validate_surcharge_against_standard(surcharge_path, standard_path):
     # --- DICT15 : [CHAMPR] nom=U<X> vs container U<X> dans la table standard ---
     targets = _parse_champr_targets(surcharge)
     table_containers = _parse_table_u_containers(standard)
+    # Un compose `U...` que la surcharge declare elle-meme en [CHAMP] est un record du
+    # dictionnaire, pas une zone U<Table> : la zone d'une table standard est declaree par le
+    # standard, la surcharge n'a pas a la redeclarer. Sans cette distinction, un record `UtilSel`
+    # donnait « la table 'tilSel' n'existe pas » -- une erreur sur une surcharge valide.
+    declares_surcharge = set(_parse_named_blocks(surcharge, "CHAMP"))
     for u_target in targets:
-        if not u_target.lower().startswith("u"):
+        if not u_target.lower().startswith("u") or u_target.lower() in declares_surcharge:
             continue
         table_name = u_target[1:]
         std_containers = table_containers.get(table_name.lower())
@@ -722,7 +921,14 @@ def validate_surcharge_against_standard(surcharge_path, standard_path):
                 ),
             })
 
-    # --- DICT16 : [CHAMP] surcharge vs [CHAMP] standard de meme nom ---
+    # --- DICT16 : [CHAMP] du fichier vs [CHAMP] standard de meme nom ---
+    # Sur une SURCHARGE, la redeclaration s'appliquerait au champ standard lui-meme : erreur
+    # (option C). Sur le dictionnaire PROPRE de l'integrateur, c'est un homonyme : le standard ne
+    # change pas, mais une recopie du champ standard dans un homonyme PLUS COURT change la valeur
+    # sans message -- avertissement (NIVEAU_DICT16_PROPRE). Seule la Nature y compte : Gel et
+    # Flags ne changent aucune valeur, et les comparer y donnait du bruit de masse (3 873 constats
+    # sur 26 dictionnaires du standard confrontes a gtfdd, contre 138 homonymes plus courts).
+    est_surcharge = _est_une_surcharge(surcharge, standard)
     surcharge_champs = _parse_named_blocks(surcharge, "CHAMP")
     standard_champs = _parse_named_blocks(standard, "CHAMP")
     for champ_key, su_block in surcharge_champs.items():
@@ -736,7 +942,7 @@ def validate_surcharge_against_standard(surcharge_path, standard_path):
         for k in ("Nature", "Gel", "Flags"):
             if k in su_attrs and k in std_attrs and su_attrs[k] != std_attrs[k]:
                 divergent.append(f"{k}: surcharge='{su_attrs[k]}' / standard='{std_attrs[k]}'")
-        if divergent:
+        if divergent and est_surcharge:
             errors.append({
                 "rule": "DICT16",
                 "severity": "error",
@@ -746,13 +952,77 @@ def validate_surcharge_against_standard(surcharge_path, standard_path):
                     f"renommer le champ avec un prefixe (option B) ou reutiliser le standard (option A)."
                 ),
             })
+        elif not est_surcharge and _plus_courte(su_attrs.get("Nature"), std_attrs.get("Nature")):
+            (errors if NIVEAU_DICT16_PROPRE == "error" else warnings).append({
+                "rule": "DICT16",
+                "severity": NIVEAU_DICT16_PROPRE,
+                "message": (
+                    f"[CHAMP] '{display}' : meme nom qu'un champ du dictionnaire standard, plus "
+                    f"court (Nature {su_attrs['Nature']} contre {std_attrs['Nature']}). Une recopie "
+                    f"du champ standard dans celui-ci change la valeur sans message -- tronquee, ou "
+                    f"0 au-dela de la partie entiere, des # sous SharpOnOverflow (regle S13 de "
+                    f"linting-diva-code). Si le champ "
+                    f"porte la meme donnee, reprendre la Nature du champ standard ; sinon, lui donner "
+                    f"un autre nom."
+                ),
+            })
 
     return errors, warnings
 
 
+# DICT16 sur le dictionnaire propre de l'integrateur (pas une surcharge) : un homonyme plus court
+# d'un champ standard, qu'une recopie vide de sa valeur. Avertissement, comme S13 du linter.
+NIVEAU_DICT16_PROPRE = "warning"
+
+
+def _capacite(nature):
+    """('alpha', caracteres) | ('entiers', chiffres entiers) | None -- `N,D<m>` (decimales
+    variables) et les autres formes ne se comparent pas. La virgule decimale occupe une position
+    (page « Natures » : un 10,2 va jusqu'a 9999999,99, sept chiffres entiers)."""
+    if not nature:
+        return None
+    if re.match(r"^\d+$", nature):
+        return ("alpha", int(nature))
+    m = re.match(r"^(\d+),(\d)$", nature)
+    if not m:
+        return None
+    n, d = int(m.group(1)), int(m.group(2))
+    return ("entiers", n - d - (1 if d else 0))
+
+
+def _nom_entete(content):
+    """Le Nom= de l'en-tete `[Dictionnaire]`, ou None (lu sans limite de lignes)."""
+    dans = False
+    for line in content.splitlines():
+        s = line.strip()
+        if s.lower() == "[dictionnaire]":
+            dans = True
+        elif dans and s.lower().startswith("nom="):
+            return s[4:].split(",")[0].strip()
+        elif dans and s.startswith("["):
+            return None
+    return None
+
+
+def _est_une_surcharge(content, standard):
+    """Vrai si le fichier se declare comme le dictionnaire standard qu'on lui oppose (meme Nom=
+    d'en-tete, quel que soit le nom du fichier), ou s'il porte un bloc de surcharge [BASEU] ou
+    [TABLEU] -- aucun dictionnaire du standard n'en porte, alors que tous ont un [CHAMPR]."""
+    nom, nom_standard = _nom_entete(content), _nom_entete(standard)
+    if nom and nom_standard and nom.lower() == nom_standard.lower():
+        return True
+    return bool(re.search(r"(?im)^\s*\[(BASEU|TABLEU)\]\s*$", content))
+
+
+def _plus_courte(nature, nature_standard):
+    """Vrai si `nature` tient moins que `nature_standard` (meme genre, comparable)."""
+    a, b = _capacite(nature), _capacite(nature_standard)
+    return bool(a and b and a[0] == b[0] and a[1] < b[1])
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Valide les blocs generes ou un fichier .dhsd contre les regles DICT01-DICT16"
+        description="Valide les blocs generes ou un fichier .dhsd contre les regles DICT01-DICT17"
     )
     parser.add_argument("--blocks", default=None,
                         help="Chemin vers le JSON des blocs generes (sortie de generate_dhsd_block.py)")
@@ -763,15 +1033,15 @@ def main():
     parser.add_argument("--dict-name", default=None,
                         help="Nom du dictionnaire pour verifier le prefixe base")
     parser.add_argument("--dhsd-standard", default=None,
-                        help="Chemin vers le .dhsd standard pour activer les checks de surcharge DICT14/DICT15/DICT16")
+                        help="Chemin vers le .dhsd standard pour activer les checks de surcharge DICT14/DICT15/DICT16 "
+                             "(DICT16 aussi sur un dictionnaire propre, en avertissement : ses homonymes plus courts "
+                             "qu'un champ standard) ; avec --table, ses declarations [CHAMP] valent pour une table "
+                             "de la surcharge")
     parser.add_argument("--migration", action="store_true",
-                        help="Mode migration : DICT03 (U-field absent) devient un warning "
-                             "sur tables legacy existantes au lieu d'une erreur")
+                        help="Sans effet : la zone U<Table> n'est plus controlee (une table propre a "
+                             "l'integrateur sans zone U est valide). Garde pour les appelants.")
     parser.add_argument("--no-u-field", action="store_true",
-                        help="La table est concue SANS container U et c'est assume : "
-                             "DICT03 devient un warning. Distinct de --migration, qui vise un "
-                             "etat preexistant subi. En mode --blocks, inutile : le JSON du "
-                             "generateur porte deja l'information (summary.u_field = null).")
+                        help="Sans effet, pour la meme raison que --migration. Garde pour les appelants.")
 
     args = parser.parse_args()
 
@@ -779,38 +1049,75 @@ def main():
         try:
             with open(args.blocks, "r", encoding="utf-8") as f:
                 blocks_data = json.load(f)
-        except (json.JSONDecodeError, FileNotFoundError) as e:
+        except (OSError, ValueError) as e:
+            # Introuvable, repertoire, encodage, JSON invalide : pas de verdict.
             print(f"Erreur lecture blocs : {e}", file=sys.stderr)
-            sys.exit(1)
+            sys.exit(2)
+        if not isinstance(blocks_data, dict):
+            print("Erreur lecture blocs : un objet JSON est attendu", file=sys.stderr)
+            sys.exit(2)
+        # generate_dhsd_block.py ecrit toujours ces trois cles, et au moins un champ positionne :
+        # sans eux, rien ne serait verifie et le rapport dirait « valide ».
+        manquantes = [c for c, t in (("positions", dict), ("blocks", dict), ("taille", int))
+                      if not isinstance(blocks_data.get(c), t)]
+        if not manquantes:        # sans eux, DICT07 a DICT09 passeraient sans rien juger
+            manquantes = ["blocks." + c for c in ("champs", "table", "base", "indexes", "indexl")
+                          if c not in blocks_data["blocks"]]
+        if manquantes or not blocks_data["positions"]:
+            print("Erreur lecture blocs : pas une sortie de generate_dhsd_block.py (cle absente, "
+                  f"mal typee ou vide : {', '.join(manquantes) or 'positions'})", file=sys.stderr)
+            sys.exit(2)
 
-        report = validate_blocks(blocks_data, migration=args.migration)
+        try:
+            report = validate_blocks(blocks_data, migration=args.migration)
+        except (KeyError, TypeError, AttributeError) as e:
+            print(f"Erreur lecture blocs : structure inattendue ({type(e).__name__} : {e})",
+                  file=sys.stderr)
+            sys.exit(2)
 
     elif args.path:
-        if not os.path.exists(args.path):
-            print(f"Fichier non trouve : {args.path}", file=sys.stderr)
-            sys.exit(1)
+        if not os.path.isfile(args.path):
+            print(f"Fichier non trouve (ou pas un fichier) : {args.path}", file=sys.stderr)
+            sys.exit(2)
 
-        # Mode 1 : validation classique d'une table (DICT01-DICT11) si --table fourni
+        if args.dhsd_standard and not os.path.isfile(args.dhsd_standard):
+            print(f"Fichier standard non trouve (ou pas un fichier) : {args.dhsd_standard}",
+                  file=sys.stderr)
+            sys.exit(2)
+
+        # Mode 1 : validation d'une table si --table fourni (DICT01-DICT06, DICT17 ;
+        # DICT14-DICT16 en plus avec --dhsd-standard)
         if args.table:
-            report = validate_dhsd_file(args.path, args.table, args.dict_name,
-                                        migration=args.migration,
-                                        no_u_field=args.no_u_field)
+            try:
+                report = validate_dhsd_file(args.path, args.table, args.dict_name,
+                                            migration=args.migration,
+                                            no_u_field=args.no_u_field,
+                                            base_path=args.dhsd_standard)
+            except OSError as e:          # droits, verrou : pas de verdict
+                print(f"Erreur lecture : {e}", file=sys.stderr)
+                sys.exit(2)
         else:
             # Mode 2 : surcharge sans table specifique, on fait DICT14/DICT15/DICT16 sur tout le fichier
             report = {
-                "target": f"{os.path.basename(args.path)} (mode surcharge)",
+                "target": f"{os.path.basename(args.path)} (controle croise avec le standard)",
                 "valid": True,
                 "errors": [],
                 "warnings": [],
                 "summary": {"total": 0, "errors": 0, "warnings": 0},
+                "non_verifie": [],
             }
 
         # Verifications croisees surcharge vs standard (DICT14/DICT15/DICT16) si demande
         if args.dhsd_standard:
             if not os.path.exists(args.dhsd_standard):
                 print(f"Fichier standard non trouve : {args.dhsd_standard}", file=sys.stderr)
-                sys.exit(1)
-            su_errors, su_warnings = validate_surcharge_against_standard(args.path, args.dhsd_standard)
+                sys.exit(2)
+            try:
+                su_errors, su_warnings = validate_surcharge_against_standard(args.path,
+                                                                             args.dhsd_standard)
+            except OSError as e:          # droits, verrou : pas de verdict
+                print(f"Erreur lecture : {e}", file=sys.stderr)
+                sys.exit(2)
             report["errors"].extend(su_errors)
             report["warnings"].extend(su_warnings)
             report["valid"] = len(report["errors"]) == 0
@@ -822,11 +1129,11 @@ def main():
 
         if not args.table and not args.dhsd_standard:
             print("--table ou --dhsd-standard requis avec --path", file=sys.stderr)
-            sys.exit(1)
+            sys.exit(2)
 
     else:
         parser.print_help()
-        sys.exit(1)
+        sys.exit(2)
 
     json.dump(report, sys.stdout, indent=2, ensure_ascii=False)
     print()
@@ -836,4 +1143,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

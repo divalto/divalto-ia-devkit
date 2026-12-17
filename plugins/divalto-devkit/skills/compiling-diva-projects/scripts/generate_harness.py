@@ -4,7 +4,7 @@
 Le harness EMPRUNTE sa configuration de compilation a un `.dhpt` REEL du workspace
 (`--from-dhpt`) : profil, implicite (search path), util, progexec, cheminbases. Il ne
 code AUCUNE valeur "poste" en dur -- un harness a la config inventee compile contre un
-environnement fantome (RETEX : implicite hardcode inexistant sur le poste -> resolution
+environnement fantome (un implicite code en dur, inexistant sur le poste : resolution
 des includes cassee, faux verdicts).
 
 QUAND l'utiliser : uniquement en DERNIER RECOURS -- source flambant neuf n'appartenant a
@@ -41,8 +41,14 @@ Sortie JSON :
     {
       "dhpt": "...", "dhps": "...", "source_copies": [...], "objet_dir": "...",
       "borrowed_profile": "<nom>", "borrowed_from": "<.dhpt modele>",
-      "next": "py compile_project.py --project ... --profile ... --log-path ..."
+      "next": "py compile_project.py --project ... --profile ... --log-path ...",
+      "avertissement": "<ce que le harness prouve, et ce qu'il ne prouve pas (#1045)>"
     }
+
+Une SURCHARGE (`OverWrite '<base>.dhop'`) se compile dans un harness qui emprunte la vraie
+configuration : mesure du 2026-09-29, `gtumpce.dhsp` (`OverWrite 'gttmpce.dhop'`) -> 0
+erreur, 0 avertissement, objet produit dans `objet/` (#733). Ce
+que le harness ne prouve pas : que la surcharge est prise a l'execution.
 
 Exit codes :
     0 = succes
@@ -65,6 +71,17 @@ SUB_PROJET = "projet"
 SUB_LOG = "log"
 
 VALID_EXTENSIONS = ('.dhsp', '.dhsq')
+
+
+def _lignes(texte):
+    """Lignes coupees sur LF (CRLF compris) seulement, comme l'outil de lecture et Grep les
+    numerotent. str.splitlines() coupe aussi sur 0x85 -- une ellipse saisie sous Windows dans un
+    commentaire --, 0x0B, 0x0C, 0x1C a 0x1E et un CR nu : la suite d'un commentaire passait pour
+    du code, et les numeros de ligne qui suivent etaient decales (#746)."""
+    lignes = texte.replace("\r\n", "\n").split("\n")
+    if lignes and lignes[-1] == "":
+        lignes.pop()
+    return lignes
 
 
 def fail(msg, code=1):
@@ -103,7 +120,7 @@ def parse_dhpt(dhpt_path):
     profils = []
     section = None
     cur = None
-    for raw in text.splitlines():
+    for raw in _lignes(text):
         s = raw.strip()
         if s.startswith('['):
             sec = s.lower()
@@ -321,6 +338,13 @@ def main():
         "borrowed_profile": borrowed['profil_nom'],
         "borrowed_from": from_dhpt,
         "next": next_cmd,
+        # #1045 : dans la sortie, pas seulement dans la page -- c'est elle qu'on lit apres
+        # l'appel, et un harness vert a deja ete annonce comme une validation.
+        "avertissement": (
+            f"Harness : les objets sont ecrits dans {objet_dir}, que l'ERP ne charge "
+            f"jamais. Un harness vert prouve que le source compile, pas qu'il tourne : pour "
+            f"valider un comportement, compiler dans le vrai .dhpt puis tester dans l'ERP."
+        ),
     }
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
     print()

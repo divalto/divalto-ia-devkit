@@ -1,10 +1,10 @@
 # Tests du skill reading-multichoix
 
 ```
-py .claude/skills/reading-multichoix/tests/run_all.py
+py reading-multichoix/tests/run_all.py
 ```
 
-**7 des 9 cas tournent partout**, sans DLL et sans fichier. Les fonctions de décodage du
+**9 des 11 cas tournent partout**, sans DLL et sans fichier. Les fonctions de décodage du
 script sont **pures** — elles travaillent sur des enregistrements de 420 octets, pas sur un
 fichier — donc on les alimente avec des enregistrements **fabriqués** aux offsets
 documentés, comme les autres suites du plugin fabriquent leurs dictionnaires en temporaire.
@@ -83,6 +83,8 @@ corriger. Les cas de mesure lancent désormais le script **en redirection**, jam
 | 7 | `--detail <NC>` == l'entrée correspondante de `--all-details`, et `found: false` sur un Nc absent | non |
 | 8 | sortie **redirigée** décodable en UTF-8, **0 octet cp1252** | **oui** |
 | 9 | codes retour figés, mesurés **sans pipe** | **oui** |
+| 10 | `ce` est le **code enregistrement** (1, 2, 2...), pas la valeur du choix : 4 choix sans valeur rendent `ce` = 1, 2, 2, 2 ; la doc le dit, et dit que la valeur d'un choix sans `valeur` est son rang (#1024) | non |
+| 11 | un **seul total** : les exemples `--list`, `--all-details`, `--stats` du `SKILL.md` et la table de `reference/multichoix-types.md` donnent le meme nombre de Nc, et les `count` de `--stats` le font (defaut ancien : 881 et 879) | non |
 
 ### Vérification de discrimination
 
@@ -90,8 +92,8 @@ Jouée contre l'état d'avant (restauration prouvée par empreinte) :
 
 | Contexte | Résultat |
 |---|---|
-| sans fichier de mesure | **3 / 9 tombent** (cas 1 à 3) |
-| avec fichier de mesure | **4 / 9 tombent** (+ cas 8, l'encodage) |
+| sans fichier de mesure | **3 / 9 tombent** (cas 1 à 3) contre l'état d'avant #170 ; **2 / 11** (cas 10 et 11) contre l'état d'avant #1024 |
+| avec fichier de mesure | **4 / 9 tombent** (+ cas 8, l'encodage) contre l'état d'avant #170 ; **2 / 11** (cas 10 et 11) contre l'état d'avant #1024 |
 
 Les cas 4 à 7 passent avant comme après : la forme était **déjà correcte**, et rien ne la
 protégeait. Ce sont des **gardes de non-régression**, et c'est précisément ce qui manquait —

@@ -47,6 +47,10 @@ Cas barres bouton texte supplementaires :
 - 1 barre texte supp. : 35x120 -> **33x120**
 - 2 barres texte supp. : **31x120**
 
+Ce sont des tailles d'ecran PC. L'ecran Telnet (un style `TNT_` ou un enregistrement `a5tnt*` ; un terminal
+radio : `17x40` ou `22x40` au standard X.13) n'est pas couvert : format hors perimetre par defaut, traite
+seulement sur demande explicite ; le linter (regle E19) ne le juge pas.
+
 ## 3. Styles WPF canoniques
 
 **Textes (`[obj_texte]`)** : `STD`, `STD_AFF`, `STD_GRAS`, `STD_CADRE3D`, `STD_AFF_TITREGROUPE`, `STD_TITREGROUPE`, `TITRE`, `TITRE_GROUPE`.
@@ -119,29 +123,34 @@ Pos Y(tableau) = Pos Y(texte) + Taille(texte) + 1
 
 ```
 max_X(obj) <= nb_col * 4                  -- regle DHSF04 (saturation largeur)
-max_Y(obj) <= nb_lig * 14 - 30            -- regle DHSF05 (saturation hauteur)
+max_Y(obj) <= nb_lig * 9                  -- regle DHSF05 (saturation hauteur)
 ```
 
-La borne theorique de DHSF05 est `nb_lig * 14`, mais xwin7 echoue avec
-`"Objet en dehors de la clip grille"` pour des `max_Y` bien sous ce plafond
-sur les pages avec onglet : le header + footer reservent ~30 unites non
-comptabilisees dans `nb_lig`. Empiriquement, sur une page nb_lig=25
-(theorique 350), la saturation reelle commence vers max_Y=320. La constante
-`GRID_LIG_MARGE = 30` dans `scripts/dhsf_modify.py` reflete cette marge.
+Bornes incluses, sans marge. Mesure sur les 2 438 masques du standard X.13 (les objets que la
+regle juge, ci-dessous) : aucun ne depasse `9 x nb_lig` ni `4 x nb_col`, et le maximum les atteint
+exactement (6 460 objets a `9 x nb_lig`) ; avec une unite de 8, 17 114 depasseraient. L'idiome du
+standard pose `position_Y + taille_H = 9 x nb_lig` pour qu'un tableau descende jusqu'au bas de la
+fenetre (86 % des tableaux). L'ancienne borne, `nb_lig * 14 - 30`, laissait passer tout
+l'intervalle `]9n, 14n - 30]` : un masque que xwin7 signale ensuite sortait valide. Une page
+affichee dans un panel de grille WPF suit la meme borne, faute de mesure separee : **non verifie**.
 
-> **Exemption des widgets tableau** : DHSF04/DHSF05 ne s'appliquent **pas**
-> aux types de la famille tableau (`tableau`, `arbre`, `panel_wpf`, `champ_tableau`,
-> `multi_choix_tableau`). Pour ces widgets, `largeur_col` / `position_colonne` sont en
-> **unites de colonne**, pas en unites de grille -- les comparer a `nb_col * 4` produit des
-> faux positifs massifs (un zoom standard a 15 colonnes les declenche toutes alors qu'il
-> compile et tourne). `scripts/dhsf_modify.py` les exclut via l'ensemble `GRID_EXEMPT_TYPES`.
-> Si `validate` signale encore des violations DHSF04/DHSF05 sur ces types, ce sont des **faux positifs
-> pre-existants** (cf. baseline ci-dessous), pas des regressions.
+> **Ce qui est juge** : les objets dans le repere de la PAGE. Le `[tableau]` lui-meme est
+> controle, comme un `panel_wpf`. Tout ce que le parseur range sous lui -- ses colonnes, un `arbre`, un `obj_texte`... --
+> est dans le repere du tableau, qui defile : ce n'est pas juge, quel que soit son type. En filet,
+> les types de colonne (`champ_tableau`, `multi_choix_tableau`, `case_a_cocher_tableau`,
+> `bitmap_variable_tab` : la liste que declare le parseur) et `arbre` ne sont pas juges non plus
+> quand le parseur detache un bloc de son tableau (un `[commentaires]` dont le contenu est en
+> colonne 0). Un axe dont la taille vaut 65530 (-6 en entier signe 16 bits : taille automatique)
+> n'est pas controle.
 
-> **Baseline avant modification** : lancer `dhsf_modify.py --action validate`
-> **avant** d'editer un masque pour figer la liste des violations pre-existantes. On distingue
-> ainsi une regression introduite par la modification d'une violation deja presente dans le
-> standard (souvent sur des groupbox ou tableaux acceptes en production).
+> **Niveau** : DHSF04/DHSF05 sont des **avertissements**. xwin7 dit « Objet en dehors de la
+> clip grille » par un avertissement, et la compilation reussit.
+
+> **Apres une modification** : la post-validation compare au masque d'avant -- ce que la
+> modification ajoute est liste en tete (`nouvelles`), ce qui preexistait est compte a part
+> (`preexistantes`). Deux verdicts : `valid`, celui de la modification (elle n'ajoute aucune
+> erreur) ; `masque_valide`, celui du masque (il n'en porte aucune). Plus besoin de figer une
+> baseline a la main.
 
 **Dimensions de groupes a largeur egale (mode FICHE zoom traditionnel)** :
 

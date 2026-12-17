@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """Tests du decodage fstyle -- #326.
 
-Le retour terrain disait : *« decodage incomplet, mais presente comme complet »*. Les 18
+Le defaut d'origine : un *« decodage incomplet, mais presente comme complet »*. Les 18
 styles de la famille `DATA` sortaient tous identiques alors que leurs enregistrements sont
 tous differents.
 
@@ -20,14 +20,14 @@ Ce que ces cas gardent, et pourquoi :
 - **La 4e composante n'est PAS nommee « alpha »** (cas 4). Elle vaut 0 sur les 142
   enregistrements mesures : sa semantique n'est pas etablie, et lui donner un nom serait
   une supposition presentee comme un fait.
-- **La sortie DIT ce qu'elle ignore** (cas 5). C'est la demande centrale du retour
-  terrain : un decodage muet sur ses trous parait complet.
+- **La sortie DIT ce qu'elle ignore** (cas 5). Un decodage muet sur ses trous parait
+  complet.
 - **Les slots du Type 7 sont positionnels** (cas 6 et 7) : leurs noms promettent une
   semantique que la donnee ne porte pas dans un quart des cas, et l'outil doit exposer le
   **type reel** de la cible plutot que laisser deduire du nom de la cle.
 
 Lancer :
-    py plugin/skills/reading-fstyle/tests/test_decodage_verifie.py
+    py reading-fstyle/tests/test_decodage_verifie.py
 """
 import io
 import json
@@ -219,6 +219,51 @@ def cas10():
             assert not trouve, "%s : trace de poste -- %r" % (os.path.basename(f),
                                                               trouve.group(0))
     return "seuls des chemins sous la racine produit"
+
+
+@cas("11. #695 -- --all-details rend `styles` en DICTIONNAIRE indexe par nom (et --list en liste) : la page le dit")
+def cas11():
+    by_nom = {"POLICE_A": fabriquer("1", "POLICE_A", b" 10 0 0 0 400000 0 0 0 0 34Verdana"),
+              "POLICE_B": fabriquer("1", "POLICE_B", b" 8 0 0 0 700000 0 0 0 0 34Arial"),
+              "COULEUR_A": fabriquer("2", "COULEUR_A", b" 255  0  00")}
+    liste, tout = rf.cmd_list(by_nom), rf.cmd_all_details(by_nom)
+    assert isinstance(liste["styles"], list) and isinstance(tout["styles"], dict), (
+        type(liste["styles"]).__name__, type(tout["styles"]).__name__)
+    assert sorted(tout["styles"]) == sorted(by_nom), sorted(tout["styles"])
+    md = lire(os.path.join(SKILL, "SKILL.md"))
+    ligne = next((l for l in md.split("\n") if l.startswith("| `--all-details` |")), "")
+    assert "**dictionnaire indexe par nom de style**" in ligne and "non une liste comme `--list`" in ligne, ligne
+    m = re.search(r"(?ms)^### `--all-details`\n(.*?)(?=^### )", md)
+    assert m, "section « ### --all-details » absente du SKILL.md"
+    assert '"styles": {' in m.group(1) and 'for nom, style in data["styles"].items()' in m.group(1), (
+        "la section montre le dictionnaire et comment le parcourir")
+    return "liste pour --list, dictionnaire pour --all-details : ecrit"
+
+
+@cas("12. #931 -- la variante a interroger est celle que le masque declare (feuille_style) : .dhsf -> wpf, .dhsi -> "
+     "imp ou legacy ; « prioritaire » n'est plus accole a wpf")
+def cas12():
+    md = lire(os.path.join(SKILL, "SKILL.md"))
+    assert "> **Quelle variante interroger : celle que le masque declare.**" in md, (
+        "l'encadre « celle que le masque declare » est absent du SKILL.md")
+    assert 'feuille_style="<fichier>.dhfi"' in md and "L'extension ne suffit pas" in md
+    lignes = {}
+    for l in md.split("\n"):
+        m = re.match(r"^\|\s*`(wpf|legacy|imp|web)`\s*\|\s*`([^`]+)`", l)
+        if m:
+            lignes[m.group(1)] = (m.group(2), l)
+    assert set(lignes) == set(rf.VARIANTS), sorted(lignes)
+    assert all(lignes[v][0] == rf.VARIANTS[v] for v in lignes), "fichiers du tableau != VARIANTS du script"
+    assert ".dhsf" in lignes["wpf"][1] and "2438 sur 2438" in lignes["wpf"][1], lignes["wpf"][1]
+    assert ".dhsi" in lignes["imp"][1] and ".dhsi" in lignes["legacy"][1], (lignes["imp"][1], lignes["legacy"][1])
+    assert "prioritaire" not in lignes["wpf"][1], lignes["wpf"][1]
+    assert "Pour un masque connu, ne pas passer par `--resolve`" in md
+    t = lire(PAGE)
+    assert "a priviligier" not in t and "la plus riche en `tbl*`" in t
+    lien = re.search(r"feuille que ce masque declare\*\*.*?\]\((\.\./SKILL\.md)\)", " ".join(t.split()))
+    assert lien and os.path.isfile(os.path.normpath(os.path.join(os.path.dirname(PAGE), lien.group(1)))), (
+        "fstyle-types.md renvoie au tableau des variantes")
+    return "feuille_style, Declaree par, plus de « prioritaire »"
 
 
 # --------------------------------------------------------------------------

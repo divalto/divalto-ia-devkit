@@ -59,7 +59,7 @@
     "ca_detectes": {
       "type": "array",
       "items": {"type": "string"},
-      "description": "Criteres d'acceptation extraits (bullets sous une section dediee ou CA1/CA2...)."
+      "description": "Criteres d'acceptation extraits (bullets sous une section dediee ou CA1/CA2...), puis les regles de gestion RG1/RG2... avec leur numero (\"RG1 : <texte>\")."
     },
     "message_erreur": {
       "type": ["string", "null"],

@@ -99,7 +99,7 @@ Voir [normes-graphiques.md](normes-graphiques.md) pour les regles canoniques d'e
 
 ## Datapoints valides empiriquement
 
-Tests `gtez047_sqlu.dhsf` page 12, session 2026-05-06 (compile OK 0 erreur, 6 masques) :
+Tests `gtez047_sqlu.dhsf` page 12, essai du 2026-05-06 (compile OK 0 erreur, 6 masques) :
 
 | Test | Resultat |
 |------|----------|

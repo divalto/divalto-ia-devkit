@@ -299,7 +299,7 @@ Voir la reference complete : [controls.md](controls.md)
 
 **Champs importants :**
 
-- `binding.metaColumnCode` : code de la colonne dans la table (pas un ID numerique)
+- `binding.metaColumnCode` : code de la colonne dans la table de la fonction (`tableName`), pas un ID numerique ; un code inconnu fait refuser le fichier au push
 - `events[].scriptCode` : code du script a executer (pas un ID)
 - Pas de `code`, `_id`, `_entity`, `tabId` — le code est le nom du fichier, le tab est le dossier parent
 
@@ -333,7 +333,7 @@ Creer : `functions/myentity/iphone/myentitysmartphone/_hidden-fields.json`
 ]
 ```
 
-C'est un tableau JSON direct (pas de wrapper). `metaColumnCode` est le code de la colonne (pas un ID numerique).
+C'est un tableau JSON direct (pas de wrapper). `metaColumnCode` est le code d'une colonne de la table de la fonction (`tableName`), pas un ID numerique ; un code inconnu fait refuser le fichier au push.
 
 ````
 

@@ -1,6 +1,6 @@
 # Multichoix -- Detail des 3 Types
 
-> Reference locale du skill `reading-multichoix`. Chiffres issus de l'analyse empirique de `gtfdmc.dhfi` Achat-Vente X.13 (881 Nc, 2869 enregistrements, 2026-04-23).
+> Reference locale du skill `reading-multichoix`. Chiffres issus de l'analyse empirique de `gtfdmc.dhfi` Achat-Vente X.13 (879 Nc, 2858 enregistrements, mesure du 2026-10-21).
 
 ## Contenu
 
@@ -16,9 +16,9 @@
 
 | Type | Semantique | Count | % | Vue dominante de `choix` |
 |------|------------|-------|---|---------------------------|
-| `1` | Liste fixe (libelles hardcodes) | 795 | 90.2 | Texte libre 104 octets |
+| `1` | Liste fixe (libelles hardcodes) | 793 | 90.2 | Texte libre 104 octets |
 | `3` | Lookup dynamique sur table | 31 | 3.5 | Sous-structure enreg/donnee/prefixe/ideb/ifin |
-| `4` | Identifiant externe | 55 | 6.2 | `choix` vide, `valeur` = IdXxx |
+| `4` | Identifiant externe | 55 | 6.3 | `choix` vide, `valeur` = IdXxx |
 
 Le Type est stocke a l'offset 17 (1 octet ASCII) et est identique sur toutes les entrees d'un meme Nc (premiere `Ce=1` + suivantes `Ce=2`).
 
@@ -39,7 +39,7 @@ Regle de composition typique :
 | 1 | 1 | Non | (vide) |
 | 2 | 1 | Oui | (vide) |
 
-Sur cet exemple, le libelle affiche `Non`/`Oui` fait office de code retourne -- `valeur` n'est pas rempli. Selon le multichoix, `valeur` peut etre une chaine code (ex: numerique `1`/`2`/`3` pour `AFFETATPFC`).
+Sur cet exemple, `valeur` n'est pas rempli : une valeur vide vaut **le rang du choix**, a partir de 1 (`Non` = 1, `Oui` = 2) : c'est ce que recoit une donnee numerique ; une donnee alphanumerique recoit le texte du choix (documentation Divalto, « Les multi-choix »). Au standard X.13, 393 multichoix de Type 1 sur 793 n'ont que des valeurs vides. Selon le multichoix, `valeur` peut etre une chaine code (ex: numerique `1`/`2`/`3` pour `AFFETATPFC`, egale ici au rang).
 
 ### Exemple `AFFETATPFC` (6 entrees, codes numeriques dans `valeur`)
 
@@ -86,9 +86,9 @@ Le libelle affiche n'est pas stocke dans `gtfdmc.dhfi`. L'entree porte une confi
 
 ### Resolution
 
-La resolution effective (lecture de la table cible) est prevue par le mode `--resolve` du script.
+Le mode `--resolve` du script n'est pas implemente : il rend `resolved: false` et une erreur (exit 1).
 
-En attendant, utiliser `reading-isam-files` avec la structure adequate du dictionnaire cible pour lire `axelibtb.dhfi`.
+Pour lire la table cible, utiliser `reading-isam-files` avec la structure adequate du dictionnaire cible pour lire `axelibtb.dhfi`.
 
 ---
 
@@ -112,7 +112,7 @@ Le framework DIVA / IHM resout ces identifiants au runtime.
 
 ### Semantique complete -- `[A VERIFIER]`
 
-La liste exhaustive des identifiants Type=4 valides et leur interpretation ne sont pas entierement documentees a partir du RETEX initial. Les 55 Nc de Type=4 de l'Achat-Vente X.13 devront etre scannes pour etablir un catalogue complet.
+La liste exhaustive des identifiants Type=4 valides et leur interpretation ne sont pas entierement documentees. Les 55 Nc de Type=4 de l'Achat-Vente X.13 devront etre scannes pour etablir un catalogue complet.
 
 ---
 

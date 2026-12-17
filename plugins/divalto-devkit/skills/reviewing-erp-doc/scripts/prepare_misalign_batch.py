@@ -96,7 +96,7 @@ def build_batch(ir: dict, erp_root: Path, context_lines: int) -> dict:
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--ir", required=True, help="IR JSON produit par ingest_deliverable.py")
-    ap.add_argument("--erp-root", required=True, help="Racine des sources X.13")
+    ap.add_argument("--erp-root", required=True, help="Racine des sources du standard")
     ap.add_argument("--context-lines", type=int, default=20, help="Nb de lignes autour de chaque citation (defaut 20)")
     ap.add_argument("--out", required=True, help="Chemin du batch E2 JSON de sortie")
     args = ap.parse_args()
@@ -130,4 +130,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

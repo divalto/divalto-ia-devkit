@@ -22,7 +22,7 @@ Quand on edite la section `[diva]` d'un masque (cf. [dhsf-structure.md](dhsf-str
 
 ### Mots-cles equivalents
 
-Sur `gtez060_sqlu.dhsf` (session 2026-05-06), le compilateur DIVA a declenche la **meme erreur 210** sur les 4 ecritures :
+Sur `gtez060_sqlu.dhsf` (essai du 2026-05-06), le compilateur DIVA a declenche la **meme erreur 210** sur les 4 ecritures :
 
 - `Public Procedure ZoomDuplication`
 - `public Procedure ZoomDuplication`
@@ -67,4 +67,4 @@ Public Record "ddsys.dhsd" rowinfo zoomselection
 Quand on genere une surcharge `.dhsf` (cf. [dhsf-overwrite-pattern.md](dhsf-overwrite-pattern.md)) :
 
 - **Section `[diva]` et `[diva_base]`** : preserver la casse du standard quand on recopie depuis `_base.dhsf`. Pour le code nouveau, suivre la convention lowercase (alignement AGL).
-- **Identifiants SQL dans `donnee=`** : suivre la casse du dictionnaire (la propriete `donnee=record,champ,instance` est case-insensitive cote masque mais le `NomOdbc` du dictionnaire est traduit en SQL).
+- **Identifiants SQL dans `donnee=`** : suivre la casse du dictionnaire (la propriete `donnee=record,champ,instance` est case-insensitive cote masque ; en SQL, la colonne porte le `Nom=` du champ du dictionnaire, pas son `NomOdbc`).

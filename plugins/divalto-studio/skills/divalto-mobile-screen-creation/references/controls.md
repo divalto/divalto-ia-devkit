@@ -78,7 +78,7 @@ Deux regles qui evitent les erreurs les plus couteuses :
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `label`                  | **Aide du designer uniquement** — affiche dans le designer visual pour identifier le control. N'est PAS le texte affiche a l'ecran.                                                                |
 | `proposal.text`          | **Texte affiche a l'ecran** pour les composants Label et Button. C'est ce champ qui contient le texte visible par l'utilisateur. Peut contenir du SQL inline : `"<sql>SELECT name FROM ...</sql>"` |
-| `binding.metaColumnCode` | Code de la colonne pour le data binding (pas un ID numerique)                                                                                                                                      |
+| `binding.metaColumnCode` | Code d'une colonne de la table de la fonction (`tableName`) ; un code inconnu fait refuser le fichier au push                                                                                                                                    |
 | `events[].scriptCode`    | Code du script lie a l'evenement (pas un ID numerique)                                                                                                                                             |
 
 > **Erreur courante** : mettre le texte dans `label` au lieu de `proposal.text`. Le `label` ne s'affiche que dans le designer, pas a l'execution mobile. Pour un Label ou un Button, toujours renseigner `proposal.text`.

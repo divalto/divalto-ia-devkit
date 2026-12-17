@@ -88,14 +88,55 @@ du cache marketplace). N'autorise que l'execution locale des scripts du devkit.
 
 ## Permissions sur le repo cible
 
-Le compte authentifie doit avoir les permissions :
+**L'acces en ecriture n'est pas necessaire pour creer une issue.** C'est le droit `Triage`
+qui l'est pour lui poser un LABEL. La nuance compte, parce que le cas nominal du partenaire
+integrateur est justement le compte en lecture seule.
 
-- **Lecture** : pour eviter les doublons (le script peut chercher si l'issue existe deja)
-- **Ecriture** : pour creer/commenter des issues (`Issues: Read and Write` au minimum)
+| Ce qu'on veut faire | Droit necessaire | Sans ce droit |
+|---------------------|------------------|---------------|
+| Creer une issue sur un depot **public** | aucun, au-dela d'un compte authentifie | -- |
+| Creer une issue sur un depot **prive** | acces au depot (lecture) | `gh` echoue (forme exacte de l'erreur non mesuree ici) |
+| Relire une issue (labels reels) | lecture | la relecture rend « non mesure » |
+| **Poser un label** | **`Triage`** | l'issue part, les labels sont **ignores en silence** |
 
-Si le repo cible est dans une organisation, demander a l'admin de l'organisation
-d'ajouter le compte comme collaborateur ou de creer une equipe avec le droit `Triage`
-(suffisant pour creer des issues).
+Le piege est la derniere ligne : `gh issue create --label X` **sort en code 0** avec un
+compte sans `Triage`, l'issue est bien creee, et pas un label n'est pose. Aucune erreur,
+aucun code retour non nul. Mesure sur plusieurs postes partenaires : des dizaines d'issues
+arrivees sans un seul label, rapportees en succes complet (issues #806, #848, #851, #940,
+#974, #1042).
+
+Ce que le skill en fait :
+
+- `init_config.py` lit le niveau au moment ou le depot cible est choisi
+  (`gh repo view --json viewerPermission`) et le dit **avant le premier push** -- mais il
+  ne repasse jamais sur un workspace deja configure ;
+- `push_new_entries.py` relit donc le niveau **avant le premier push de chaque passage**
+  (une lecture, lecture seule) : sous `READ` ou `NONE`, la sortie porte `droit_compte` et le
+  log un `WARN`, avant que l'issue ne parte ;
+- `push_entry.py` relit les labels de chaque issue apres coup : s'il en manque, c'est une
+  erreur (action `pending-labels`), pas un succes ;
+- `push_new_entries.py` l'expose dans `errors` et dans `.retex-push.log`, et suit l'entree
+  `pending-labels` : un push ulterieur fait avec le droit pose les labels manquants
+  (`gh issue edit --add-label`) puis relit l'issue ; sans le droit, il ne tente rien ;
+- la **Categorie** et la **Severite** sont portees en clair dans le corps de chaque issue,
+  donc le classement reste lisible meme sans un seul label.
+
+> **Ce qui est mesure, et ce qui ne l'est pas.** Que les labels soient perdus avec un compte
+> en lecture seule est constate, sur plusieurs postes. Que le droit `Triage` suffise a les
+> faire passer est ce que documente GitHub -- **ce cas n'a pas ete verifie ici**. Si
+> l'elevation a `Triage` ne suffisait pas, c'est une information a remonter.
+
+Si le repo cible est dans une organisation, demander a l'admin de l'organisation d'ajouter
+le compte comme collaborateur, ou de creer une equipe avec le droit `Triage` (sous la
+reserve ci-dessus).
+
+### Verifier son propre niveau
+
+```powershell
+gh repo view <owner>/<name> --json viewerPermission --jq .viewerPermission
+# READ             -> les issues partiront, sans label
+# TRIAGE (ou plus) -> les labels sont applicables
+```
 
 ## Depannage
 
@@ -105,4 +146,9 @@ d'ajouter le compte comme collaborateur ou de creer une equipe avec le droit `Tr
 | `HTTP 401: Bad credentials` | Token expire / revoke | `gh auth login` a nouveau |
 | `HTTP 403: Resource not accessible by integration` | Pas les droits sur le repo | Demander l'acces a l'admin |
 | `HTTP 404: Not Found` | Repo n'existe pas ou pas visible | Verifier le nom dans `.retex-github.json` |
-| Issue creee mais pas de labels | Labels n'existent pas dans le repo | `gh label create <nom>` ou desactiver dans config |
+| Issue creee mais pas de labels | **Compte sans droit `Triage`** -- c'est la cause mesuree sur tous les cas remontes a ce jour | `gh repo view <repo> --json viewerPermission` ; si `READ`, demander `Triage` (sous la reserve ci-dessus). Categorie et severite restent lisibles dans le corps de l'issue ; l'entree est suivie `pending-labels` et rattrapee par un push fait avec le droit. |
+| Issue creee mais pas de labels, **et** le compte a `Triage` | Labels absents du repo ? (Ce que `gh` fait sur un label absent -- echec franc ou issue sans ce label -- n'est pas mesure ici.) | `gh label list --repo <repo>` ; les creer (liste dans `issue-format.md`) ou vider le mapping dans `.retex-github.json` |
+
+> La deuxieme ligne a longtemps ete la seule donnee ici. Elle est restee **fausse dans
+> tous les cas reellement remontes** : les labels existaient, c'est le droit qui manquait.
+> Verifier le droit **avant** d'aller creer des labels qui sont deja la.

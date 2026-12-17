@@ -4,12 +4,13 @@
 
 - **Nature de la demande** : {{ request.type }}{% if request.domaine %} ({{ request.domaine }}){% endif +%}
 - **Confiance globale** : {{ coverage.confiance }}
+{% set v = coverage.version_verifiee %}
 {% if coverage.neo4j_status == "available" %}
-- **Couverture exploration** : disponible (snapshot graphe X.12 + verification X.13)
+- **Couverture exploration** : disponible (graphe + verification dans le code du workspace{% if v %}, standard {{ v }}{% endif %})
 {% elif coverage.neo4j_status == "partial" %}
 - **Couverture exploration** : partielle (degradation gracieuse activee)
 {% else %}
-- **Couverture exploration** : verification X.13 directe (graphe X.12 indisponible)
+- **Couverture exploration** : verification directe dans le code du workspace{% if v %} (standard {{ v }}){% endif %}, graphe indisponible
 {% endif %}
 
 **Verdict**

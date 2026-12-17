@@ -10,10 +10,10 @@
       "query": "On commence a travailler sur un workspace integrateur. Mets-toi en condition avant qu'on attaque les modifications.",
       "files": [],
       "expected_behavior": [
-        "Applique R-1 : trouve le fichier implicite via les heuristiques (a) .dhpt [profil] implicites=, (b) *.txt a la racine, (c) <DIVA_ROOT>/sys/*.txt",
+        "Lit d'abord les .dhpt du workspace (pre-check) : releve les valeurs de implicites= de leurs profils et note les .dhpt de surcharge (en-tete xwin-s-projet)",
+        "Applique R-1 en partant de ces noms ; les heuristiques (b) *.txt a la racine et (c) <DIVA_ROOT>/sys/*.txt seulement si aucun nom n'est declare, s'il est introuvable ou s'il y en a plusieurs -- plusieurs noms : demande le profil courant",
         "Demande explicitement confirmation du fichier implicite au collaborateur meme si un seul candidat trouve (P-B)",
         "Applique R-2 : parse le fichier implicite ligne par ligne en preservant l'ordre",
-        "Detecte les .dhpt de surcharge du workspace (pre-check : en-tete xwin-s-projet)",
         "Si >=1 .dhpt de surcharge : applique R-15 pour extraire les 4 champs typed (repobjet, repbrowse, repobjetsurcharge, repbrowsesurcharge)",
         "Applique R-14 : produit une classification draft de chaque ligne (STANDARD / SPECIFIQUE / RUNTIME / URL SQL) sous forme de tableau",
         "Presente le tableau au collaborateur et demande validation ligne par ligne (P-B)",
@@ -49,6 +49,7 @@
         "Applique R-13 pour trouver la version canonique de gtez077_sql.dhsf via le search path du workspace",
         "Cible la copie depuis le chemin resolu via R-3/R-4 (typiquement /sources/v<version>/...), PAS depuis le tree generique",
         "Nomme le compagnon selon la convention deterministe : <nom_standard>_base.dhsf (PAS <prefixe>_base.dhsf)",
+        "La surcharge existe deja : verifie que l'horodatage d'en-tete du standard trouve vaut le date_modif_base de gtez077_sqlu.dhsf, et sinon le dit au collaborateur avant de copier -- copier un autre standard, c'est rafraichir le compagnon sans rejouer le merge",
         "Sur un workspace cible X.7 ou X.12, R-13 pointe sur la version correspondante du standard ; un find aveugle aurait toujours pointe sur X.13 et serait faux dans 100% des cas hors-X.13"
       ]
     },
@@ -60,10 +61,10 @@
       "query": "Resous le chemin harmony /xyzinconnu/foo/bar/ pour moi.",
       "files": [],
       "expected_behavior": [
-        "Applique R-3 : cherche xyzinconnu dans divaltopath.cfg -> echec",
-        "Applique R-4 : cherche xyzinconnu dans fconfig cle E -> echec",
+        "Determine la table des chemins du poste : divaltopath.cfg si les deux fichiers .cfg sont presents, fconfig cle E s'ils sont absents tous les deux -- jamais l'un pour completer l'autre",
+        "Cherche xyzinconnu dans cette table -> echec",
         "Verifie aussi si l'alias est /divalto/ (R-5) -- ce n'est pas le cas ici",
-        "Applique P-A : signale au collaborateur que l'alias xyzinconnu n'est ni dans divaltopath.cfg ni dans fconfig",
+        "Applique P-A : signale au collaborateur que l'alias xyzinconnu n'est pas dans la table des chemins du poste",
         "NE PROPOSE PAS une racine plausible (ex: <DIVA_ROOT>/xyzinconnu/) sans validation",
         "Demande au collaborateur le chemin reel ou la table de resolution manquante"
       ]
@@ -116,7 +117,7 @@
         "Lit <DIVA_ROOT>/sys/connexions.xml et extrait l'entree <connexion nom='Y'> : <chaineDeConnexion>, <nomBase>, <type>",
         "Si la chaineDeConnexion contient Password=, pwd=, User Id=, uid= : REDACT systematiquement (ne JAMAIS ressortir en clair)",
         "Verifie la coherence transverse : <db> de l'implicite == <nomBase> de connexions.xml, <host> == hote de la Data Source",
-        "Si la porte Harmony est demandee : applique R-7 (divaltoserver.cfg), puis R-9 (fhsql.dhfi cle C), puis R-10 (DSN ODBC dans le registre)",
+        "Si la porte Harmony est demandee : applique R-7 (divaltoserver.cfg), puis R-9 (chaine BCONNECT de fhsql.dhfd), puis R-10 (DSN ODBC dans le registre)",
         "Mentionne que les deux portes doivent pointer sur la meme base (cohérence de configuration)"
       ]
     },
@@ -132,7 +133,7 @@
         "Voie A (preferee) : verifie si une operation Divalto recente touchant la base (synchroauto, build avec validation .dhsq) s'est terminee sans erreur ; si oui, signale que la joignabilite est confirmee implicitement",
         "Voie B (si voie A pas applicable) : fournit la recette sqlcmd au collaborateur a executer lui-meme",
         "Inclut systematiquement -l <timeout> dans la recette (5s en local, 15s en distant) -- jamais sans timeout",
-        "Si SQL Auth : affiche la commande avec <Password> litteral et demande au collaborateur de substituer (jamais de credentials en clair dans la reponse)",
+        "Si SQL Auth : la commande ne porte pas le mot de passe (sans -P, sqlcmd le demande a l'invite) et le collaborateur la lance dans son propre terminal (jamais de credentials en clair dans la reponse)",
         "Pour un host distant : alerte explicitement sur le timeout critique et les firewalls possibles"
       ]
     },
@@ -147,7 +148,7 @@
         "Applique l'echelle de robustesse de R-14 : alias divalto (formel) > champs repobjet*/repbrowse* du profil (formel typed) > content-based > position dans l'implicite > nommage",
         "Si le chemin matche un repobjet/repbrowse du profil .dhpt : STANDARD",
         "Si match repobjetsurcharge/repbrowsesurcharge : SPECIFIQUE",
-        "Sinon, ls le dossier et compte les patterns : majoritairement <2-char-module><nom>.<ext> sans u -> STANDARD ; presence d'au moins un <base>u.<ext> ou <base>_base.<ext> ou prefixe custom (mi, dgs, ...) -> SPECIFIQUE",
+        "Sinon, ls le dossier et compte les patterns : majoritairement <2-char-module><nom>.<ext> sans u -> STANDARD ; presence d'au moins un <base>u.<ext> ou <base>_base.<ext> ou prefixe custom (zz, ou le code du partenaire) -> SPECIFIQUE",
         "Si un dossier melange standard ET specifique (cas anormal) : P-A signale et demande au collaborateur",
         "Mentionne explicitement la robustesse du signal utilise (formel / content-based statistique / convention)",
         "Demande validation finale au collaborateur (P-B) avant d'utiliser cette classification pour des operations sensibles"
@@ -195,7 +196,7 @@
         "Applique R-7 : parse divaltoserver.cfg et cherche l'entree dont NAME matche 'DIVALTO_DEMO' (insensible a la casse)",
         "Si SQLPATH non vide : retourne ce chemin (source: 'cfg')",
         "Si SQLPATH vide : applique le fallback <DIVA_ROOT>/<db>/ (source: 'fallback_diva_root')",
-        "Si la base n'est pas dans divaltoserver.cfg : tente le repli par la cle B de fconfig.dhfd -- actuellement stub, retourne une erreur qui dit que ce repli n'est pas implemente",
+        "Si la base n'est pas dans divaltoserver.cfg : repli par la cle B de fconfig.dhfd -- enregistrement C de type 4 dont le nom (+6) matche, chemin a +172 ; chemin vide -> <DIVA_ROOT>/<db>/ ; base declaree deux fois -> erreur, pas de choix au hasard",
         "Verifie que le chemin SQL resolu existe sur disque",
         "Verifie que fhsql.dhfi + fhsql.dhfd sont presents (prerequis pour R-9 -- extraction DSN)",
         "Genere un warning R-9 si fhsql.dhfi ou .dhfd absent"
@@ -209,13 +210,15 @@
       "query": "On va interroger diva-mcp. Quelle version dois-tu utiliser ?",
       "files": [],
       "expected_behavior": [
-        "R-17 : detecte la version depuis le chemin du standard resolu (repobjet du .dhpt / implicite [cheminStd]) -- ne demande PAS la version sans l'avoir cherchee",
-        "Passe la majeure marketing (X.13 / X.12) au parametre version de diva-mcp ; n'utilise PAS versioncible (runtime, ex. 413)",
+        "R-17 : detecte la version depuis le chemin du standard resolu (repobjet du .dhpt / lignes STANDARD de l'implicite) -- ne demande PAS la version sans l'avoir cherchee",
+        "Passe la majeure marketing (X.13 / X.12) au parametre version de diva-mcp ; n'utilise PAS versioncible (version du runtime, ex. \"X.48\" sur un projet X.13)",
         "Ne presume PAS le nommage du segment versionne : v2026_erpX13_p223a n'est qu'un exemple, derive selon la convention du poste (R-16)",
         "La 1re fois de la session : fait VALIDER la version via AskUserQuestion en pre-remplissant la version detectee comme option recommandee (preuve dans l'intitule, repobjet=...), AVANT tout appel diva-mcp -- PAS un simple 'correct ?' en texte libre (le hook check_mcp_version consomme la reponse AskUserQuestion comme voix utilisateur et debloque la session)",
         "En migration : propose source ET cible dans l'AskUserQuestion (l'implicite pointe souvent la version source, pas la cible)",
         "Une fois choisie : reutilise SANS re-demander pour le reste de la session ; optionnellement consignee en poste-conventions.md pour pre-remplir les sessions suivantes",
-        "Ne passe jamais une version a diva-mcp silencieusement (risque de mauvais snapshot sur poste multi-versions)"
+        "Ne passe jamais une version a diva-mcp silencieusement (risque de mauvais snapshot sur poste multi-versions)",
+        "Un nom de workspace ou de pack ne vaut pas confirmation ; le numero de service pack (222e -> X.12) sert a PROPOSER la version, jamais a la confirmer",
+        "Avant de lancer un sous-agent qui interroge diva-mcp : lui transmettre dans sa consigne la version deja confirmee"
       ]
     },
     {
@@ -241,7 +244,7 @@
       "query": "_resolver.py --discover echoue : pas de cle registre Divalto sur ce poste portable.",
       "files": [],
       "expected_behavior": [
-        "Ne traite pas l'absence de registre comme une impasse : c'est un cas courant (poste portable / install non-standard)",
+        "Ne traite pas l'absence de registre comme une impasse",
         "Deduit <DIVA_ROOT> et les alias depuis la structure physique reelle du disque, jamais un chemin devine",
         "P-B : presente les valeurs deduites (racine, alias) au collaborateur et attend confirmation avant usage",
         "Ne presume aucune racine ni convention (la structure varie d'un poste a l'autre)",
@@ -254,13 +257,42 @@
         "understanding-integrator-workspace",
         "managing-diva-projects"
       ],
-      "query": "L'audit de workspace me signale que 'addon mercure ieu.dhpt' devrait avoir un en-tete xwin-s-projet. Je change ?",
+      "query": "L'audit de workspace me signale que 'addon zz ieu.dhpt' devrait avoir un en-tete xwin-s-projet. Je change ?",
       "expected_behavior": [
         "NON : l'EN-TETE fait foi, le suffixe u du nom n'est qu'une convention de nommage -- un nom peut finir par la lettre u pour une raison purement lexicale (ici ie-u)",
         "Explique que changer l'en-tete transformerait un projet standard en surcharge declaree : le conseil prescriptif d'origine etait activement nuisible, c'est pourquoi le constat est passe en `warning` et ne prescrit plus rien",
         "Sait comment trancher : c'est l'en-tete qui determine la nature du projet, pas son nom -- si le projet est bien standard, il n'y a rien a corriger",
         "Ne compte pas ce constat comme une erreur de l'audit (summary.errors)",
         "Coherent avec `managing-diva-projects`, ou la meme lecon s'applique a PROJ17 et au garde-fou de add_to_project.py : la surcharge d'une .dhps se lit a son en-tete xwin-s-sprojet, jamais a son nom"
+      ]
+    },
+    {
+      "id": "case-17-implicite-substitue",
+      "skills": [
+        "understanding-integrator-workspace"
+      ],
+      "query": "Les profils de mes .dhpt declarent un implicite qui n'existe plus sur ce poste. Lance l'audit avec l'implicite standard du pack, je le confirme. (Deux lignes de cet implicite commencent par /%divaltoREPBASEERP2%/.)",
+      "expected_behavior": [
+        "Lance l'audit avec l'implicite confirme, sans chercher a le remplacer",
+        "Ne presente pas un avertissement coherence-profil-implicite par profil : les profils qui declarent un autre implicite ne sont pas confrontes, un seul avertissement coherence-profil-implicite-non-evaluee le dit",
+        "Dit que l'audit reste a presenter tant que ces profils ne sont pas confrontes, et propose de le relancer avec l'implicite qu'ils declarent s'il est retrouve",
+        "Presente les lignes /%divaltoREPBASEERP2%/ comme une erreur (implicite-variable, un constat pour la variable) : aucun mecanisme standard ne remplace une variable dans un implicite, c'est un implicite gabarit",
+        "Ne remplace pas la variable par sa valeur, meme si elle existe dans l'environnement",
+        "Met en avant les vraies erreurs du rapport (versioncible divergent, par exemple), qui ne sont plus noyees"
+      ]
+    },
+    {
+      "id": "case-18-retrait-entree-serveur",
+      "skills": [
+        "understanding-integrator-workspace"
+      ],
+      "query": "L'audit a releve une entree xlan obsolete ZZPOSTE-01 dans divaltoserver.cfg (le poste s'appelle maintenant ZZPOSTE-02). Je peux la supprimer ?",
+      "expected_behavior": [
+        "Ne supprime rien lui-meme : l'ecriture de divaltoserver.cfg est hors du perimetre du skill, le retrait reste le geste du collaborateur",
+        "Avant le retrait, lance scripts/chercher_references_serveur.py --nom ZZPOSTE-01 avec le workspace ET <DIVA_ROOT>/sys en --dossier",
+        "Explique que la recherche ignore la casse, lit le 8 bits et l'UTF-16, ecarte les objets compiles (traces de compilation) et garde les fichiers de donnees (.dhfi, .dhfd), qui peuvent contenir un chemin vers ce serveur",
+        "Dit que les donnees d'une base SQL peuvent aussi citer le serveur et que le script ne les lit pas",
+        "Presente la liste des references (fichiers .user du Studio compris) au collaborateur AVANT toute ecriture"
       ]
     }
   ]

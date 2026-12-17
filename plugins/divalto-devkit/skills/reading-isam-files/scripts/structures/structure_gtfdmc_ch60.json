@@ -5,6 +5,9 @@
     "PhysicalFile": "gtfdmc.dhfi",
     "PhysicalPath": "<module>\\fichier\\",
     "TailleEnreg": 420,
+    "Redater": "Index_A",
+    "Rang": {"Valeur": "valeur", "Libelle": "choix", "Definition": ["Ce", "modbitmap"]},
+    "Commentaire": "Un choix Normal (Type 1) porte son texte dans `choix` et sa valeur dans `valeur` ; un choix de Type 3 lit la meme zone en choix_enreg..choix_ifin. Ecrire ou retirer un choix date `datemc` et redate tout le multi-choix (Redater), comme l'outil natif ; un choix se retire par son rang (Rang), une valeur vide valant le rang ; retirer le premier fait du deuxieme le premier, qui garde les champs de Definition.",
     "Keys": {
         "Index_A": {
             "Letter": "A",
@@ -34,10 +37,17 @@
             "Description": "Type du multichoix"
         },
         {
+            "Nom": "choix",
+            "Offset": 18,
+            "Taille": 104,
+            "Type": "C",
+            "Description": "Texte du choix (Type 1, Normal), espaces de tete compris (Type C : 22 choix du standard en ont). MEMES octets que choix_enreg..choix_ifin, la vue d'un choix de Type 3 : deux vues fournies ensemble doivent dire la meme chose"
+        },
+        {
             "Nom": "choix_enreg",
             "Offset": 18,
             "Taille": 32,
-            "Description": "Nom d'enreg (sous-champ de choix)"
+            "Description": "Nom d'enreg (Type 3 ; meme zone que choix)"
         },
         {
             "Nom": "choix_donnee",
@@ -69,20 +79,21 @@
             "Nom": "modbitmap",
             "Offset": 122,
             "Taille": 1,
-            "Description": "Mode bitmap ?"
+            "Description": "Mode bitmap ? Propre au premier enregistrement du multi-choix (Ce=1) : au standard, jamais rempli sur un choix suivant"
         },
         {
             "Nom": "datemc",
             "Offset": 123,
             "Taille": 8,
-            "Description": "Date (binaire 8 octets)",
-            "Type": "B"
+            "Description": "Date du dernier enregistrement du multi-choix : FILETIME UTC, octets de poids fort d'abord. Posee a l'ecriture si absente",
+            "Type": "B",
+            "Horodatage": true
         },
         {
             "Nom": "valeur",
             "Offset": 131,
             "Taille": 80,
-            "Description": "Valeur (texte du choix)"
+            "Description": "Valeur du choix, facultative : vide, elle vaut le rang du choix dans le multi-choix (1, 2, ...)"
         },
         {
             "Nom": "Noms",

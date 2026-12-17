@@ -7,10 +7,8 @@
       "skills": [
         "linting-diva-code"
       ],
-      "query": "Analyse ce fichier .dhsp qui utilise la concatenation avec + et le mot-cle VRAI",
-      "files": [
-        "test_concat.dhsp"
-      ],
+      "query": "Analyse un .dhsp qui concatene deux chaines avec + et affecte le mot-cle VRAI",
+      "files": [],
       "expected_behavior": [
         "Detecte S01 (error) : concatenation avec + au lieu de &",
         "Detecte S02 (warning) : VRAI au lieu de True",
@@ -22,13 +20,11 @@
       "skills": [
         "linting-diva-code"
       ],
-      "query": "Verifie ce fichier zoom qui assigne Zoom.OK sans preturn",
-      "files": [
-        "test_zoom.dhsp"
-      ],
+      "query": "Verifie un .dhsp de zoom qui affecte Zoom.Ok = 'I' sans preturn et emploie ForEach",
+      "files": [],
       "expected_behavior": [
-        "Detecte Z02 (warning) : Zoom.OK assigne sans preturn dans les 3 lignes suivantes",
-        "Detecte L01 si ForEach est present (error)",
+        "Ne signale pas l'affectation de Zoom.Ok sans preturn : la regle Z02 est retiree -- la documentation Divalto (page « Zoom.Ok ») dit que la donnee est testee au retour de la procedure",
+        "Detecte L01 (error) : ForEach",
         "Rapport JSON avec le numero de ligne et le contexte"
       ]
     },
@@ -37,12 +33,10 @@
       "skills": [
         "linting-diva-code"
       ],
-      "query": "Analyse ce RecordSql qui n'a pas de filtre multi-dossier",
-      "files": [
-        "test_rsql.dhsq"
-      ],
+      "query": "Analyse un .dhsq dont aucun <WHERE> ne filtre le dossier, et qui n'a pas de OverWrittenBy",
+      "files": [],
       "expected_behavior": [
-        "Detecte R01 (warning) : pas de Dos = MZ.Dos",
+        "Detecte R01 (warning) : aucun <WHERE> ne filtre le dossier -- quand le dictionnaire de la table est lu (a cote du fichier, ou par --search-dir) et que la table a un champ Dos ; dictionnaire introuvable : R01 dans non_verifie, pas de constat",
         "Detecte R02 (warning) : pas de OverWrittenBy",
         "Le fichier .dhsq est correctement identifie comme type RecordSql"
       ]
@@ -55,7 +49,7 @@
       "query": "Analyse le fichier ERP standard rttzfamrglt_sql.dhsp",
       "files": [],
       "expected_behavior": [
-        "0 erreurs, 0 warnings (fichier ERP standard conforme)",
+        "0 erreurs, 0 warnings sur ce fichier du standard -- « aucun constat », pas « conforme » : des points non_verifie restent possibles",
         "summary.total == 0"
       ]
     },
@@ -93,7 +87,7 @@
       "query": "Analyse un .dhsq dont une condition <Where> declare un parametre (Long X)",
       "files": [],
       "expected_behavior": [
-        "Detecte R08 (error) : '(Long X)' invalide dans une condition <Where> (Erreur 30) -> utiliser (int X) ; le long DIVA s'ecrit L",
+        "Detecte R08 (error) : '(Long X)' invalide dans une condition <Where> (hors de la grammaire documentee) -> utiliser (int X) ; le long DIVA s'ecrit L",
         "Ne signale RIEN pour (Int id) ni (Char Cod) : la casse des types valides est libre (convention du standard)",
         "Ne flague QUE le nom Long ; String est un type DIVA valide et n'est PAS signale"
       ]
@@ -108,7 +102,7 @@
       "expected_behavior": [
         "Detecte S10 (error) : OverWrittenBy pointe un .dhsp source -> devrait pointer le .dhop compile",
         "NE detecte PAS S10 si OverWrittenBy pointe deja le .dhop (forme correcte)",
-        "NE detecte PAS S10 si la ligne OverWrittenBy est en commentaire (`;` ou `//`)",
+        "NE detecte PAS S10 si la ligne OverWrittenBy est en commentaire (`;`) ; `//` n'est pas un commentaire DIVA : une ligne `// OverWrittenBy '<x>.dhsp'` leve S10",
         "Regle scopee aux .dhsp : ne flague pas les .dhsq (qui utilisent legitimement .dhoq) ni les .dhsj"
       ]
     },
@@ -185,6 +179,98 @@
         "Ne propose pas de supprimer du code ou de raccourcir des noms pour gagner des caracteres",
         "Sait que la meme regle vit dans `writing-diva-files` (verify_encoding.py) sur le chemin d'ecriture -- les deux sont complementaires",
         "Si la question porte sur un .dhpt : sait que la limite ne s'y applique PAS (le standard livre contient une ligne `filtres=` de 282 caracteres dans un .dhpt qui fonctionne)"
+      ]
+    },
+    {
+      "id": "case-15-code-de-sortie",
+      "skills": [
+        "linting-diva-code"
+      ],
+      "query": "Je lance le linter dans ma CI sur un module sans erreur mais avec deux avertissements. Il passe ou il echoue ?",
+      "expected_behavior": [
+        "Repond qu'il passe : code 0 tant qu'aucune erreur n'est rapportee -- avertissements et infos ne sont pas bloquants",
+        "Donne le mode strict si la CI doit echouer aussi sur les avertissements : --fail-on warning (ou --fail-on info pour tout constat)",
+        "Dit que le code 2 signifie « pas de verdict » (fichier introuvable, extension non supportee, aucune regle connue dans --rules, erreur interne) et qu'il ne faut pas le lire comme un succes",
+        "Sait que --severity filtre le rapport, et le code avec : --severity warning masque les erreurs"
+      ]
+    },
+    {
+      "id": "case-16-comparer-avant-apres-patch",
+      "skills": [
+        "linting-diva-code",
+        "writing-diva-files"
+      ],
+      "query": "Je viens de patcher monprogramme.dhsp : montre-moi les constats que le patch a ajoutes.",
+      "expected_behavior": [
+        "Linte la sauvegarde posee par le patch (monprogramme.dhsp.devkit.bak) puis le fichier, et compare les deux rapports",
+        "Sait que la sauvegarde est lue sous le nom d'origine (stderr : « lu comme monprogramme.dhsp ») : les regles qui lisent le nom rendent le meme verdict sur le meme contenu",
+        "Previent que la sauvegarde est glissante : elle porte l'etat d'avant le DERNIER patch",
+        "Tient compte du glissement des numeros de ligne en comparant (regle et message, pas seulement la ligne)"
+      ]
+    },
+    {
+      "id": "case-17-audit-repertoire",
+      "skills": [
+        "linting-diva-code"
+      ],
+      "query": "Fais-moi un audit de qualite du specifique du client : ses sources sont dans un repertoire, avec des sous-repertoires.",
+      "expected_behavior": [
+        "Lance lint_diva.py --path sur le REPERTOIRE avec --recursive (une seule execution), pas une boucle fichier par fichier ni un agregateur ecrit pour l'occasion",
+        "Utilise --format summary pour la synthese : regles par severite avec le nombre de fichiers touches, fichiers les plus charges, puis le reste chiffre",
+        "Dit le perimetre : regles hors defaut non executees (CI01, P09, S17), --search-dir (le resultat en depend : propose les sources et dictionnaires du standard livre)",
+        "Rend compte des fichiers ignores (avec leur raison), des repertoires non parcourus (_back) et des fichiers en echec -- rien d'ecarte en silence",
+        "Presente les constats comme des points a verifier, la compilation faisant foi ; pas de score ni de taux de conformite"
+      ]
+    },
+    {
+      "id": "case-18-compagnons-herites",
+      "skills": [
+        "linting-diva-code"
+      ],
+      "query": "Mon audit remonte des centaines d'avertissements E21, E19, E09 sur mes masques de surcharge et sur des fichiers *_base.dhsf. Je n'ai pourtant rien touche a la mise en page.",
+      "expected_behavior": [
+        "Explique que les <masque>_base.dhsf sont les compagnons de surcharge, copies du standard : en audit ils ne sont pas analyses, ils sont comptes (--include-base pour les analyser)",
+        "Explique qu'un constat present a l'identique dans le compagnon est herite du standard : retire du rapport de la surcharge, compte dans herites_du_standard, sans effet sur le code de sortie",
+        "Dit que ce que le partenaire a modifie reste rapporte, et qu'une surcharge sans compagnon garde tous ses constats (herites_du_standard.raison)",
+        "Pour la migration, renvoie a manipulating-dhsf-screens/scripts/check_compagnons_surcharge.py (presence et coherence des couples)"
+      ]
+    },
+    {
+      "id": "case-19-a-verifier",
+      "skills": [
+        "linting-diva-code"
+      ],
+      "query": "Le linter trouve des erreurs dans trois fichiers du standard, qui compile pourtant. Ce sont des bugs ?",
+      "expected_behavior": [
+        "Repond qu'un constat est un point a verifier et que la compilation fait foi : le linter n'est pas assez developpe pour trancher seul",
+        "Ne parle pas de « bug garanti » ; une erreur est un risque fort a verifier en priorite",
+        "Ne qualifie pas de « conforme » un fichier sans constat qui porte des points non_verifie"
+      ]
+    },
+    {
+      "id": "case-20-candidats-optimisation",
+      "skills": [
+        "linting-diva-code"
+      ],
+      "query": "Fais un audit d'optimisation du specifique : duplication de code et requetes SQL dans des boucles.",
+      "expected_behavior": [
+        "Lance scripts/audit_candidats.py sur les sources du partenaire (pas sur le standard) et presente doublons et lectures en boucle comme des candidats a verifier, pas des defauts",
+        "Qualifie avec le collaborateur avant de restituer : cardinalite de la boucle, mise a jour par cle naturelle ou relecture d'une meme cle, doublon voulu ou subi ; donne le volume brut a part",
+        "Propose de marquer ce qui est qualifie par un commentaire `; devkit:` (doublon-voulu de <fichier> dans les deux fichiers, jetable, lecture-en-boucle-voulue sur la ligne qui precede la lecture), seulement dans le specifique et les surcharges",
+        "Dit les limites : une lecture faite dans une procedure appelee depuis la boucle n'est pas vue"
+      ]
+    },
+    {
+      "id": "case-21-recordsql-renomme",
+      "skills": [
+        "linting-diva-code"
+      ],
+      "query": "J'ai renomme un RecordSql dans mon .dhsq. Comment savoir quels ecrans je dois corriger avant de compiler ?",
+      "expected_behavior": [
+        "Avant de renommer, liste les consommateurs avec generating-recordsql (locate_rsql.py --recordsql)",
+        "Lance le linter sur les ecrans et les modules du projet avec les sources livrees en --search-dir : R09 signale chaque declaration de l'ancien nom, a sa ligne, ecran compris",
+        "Dit que la compilation le verra aussi, mais sans ligne pour un ecran, et qu'une compilation en echec ecrase l'objet de l'ecran",
+        "Compare sans casse : le compilateur ignore la casse des noms de RecordSql"
       ]
     }
   ]

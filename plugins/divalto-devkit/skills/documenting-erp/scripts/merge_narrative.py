@@ -66,7 +66,7 @@ def _format_fk_note(cr: dict) -> str:
             f"dans `{cr['check_proc']}`"
         )
     if not parts:
-        parts.append("confirmee via les sources X.13")
+        parts.append("confirmee via les sources du standard")
     return "FK confirmee : " + " ; ".join(parts)
 
 
@@ -128,7 +128,7 @@ def main():
 
     entity = dict(partial)
     # Retirer les placeholders inline pose par extract_entity.py :
-    # le narratif sourcé X.13 les remplace ; les vraies incertitudes
+    # le narratif sourcé dans le standard les remplace ; les vraies incertitudes
     # partent en meta.a_verifier (non inline dans business.*).
     partial_biz = entity.get("business") or {}
     for k, v in list(partial_biz.items()):
@@ -174,7 +174,7 @@ def main():
             dhsd_source_file=narr_tech.get("_dhsd_source_file"),
             field_checks=field_checks,
         )
-    # Copier les metadata X.13 du narrative (exclus les champs techniques internes
+    # Copier les metadata du narrative (sourcees dans le standard) (exclus les champs techniques internes
     # commençant par "_" qui sont des lookups utilises au merge)
     for key in (
         "dictionary_source", "main_screens", "main_screen_info",
@@ -313,7 +313,7 @@ def main():
     narr_meta = narr.get("meta", {})
     # Union des a_verifier, exclure TOUS les items deja resolus par le narratif ou l'extraction :
     # regle : ne garder que ce qui necessite vraiment une validation humaine non deductible
-    # depuis X.13 (ex: appreciations subjectives, exemples metier a rediger).
+    # depuis le standard (ex: appreciations subjectives, exemples metier a rediger).
     RESOLVED_PATTERNS = (
         "Enrichir section business",
         "Corriger les Natures marquees",
@@ -356,4 +356,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

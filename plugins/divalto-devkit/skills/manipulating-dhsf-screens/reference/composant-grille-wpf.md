@@ -5,7 +5,7 @@
 - Quand utiliser
 - Le mecanisme -- `grille_parent` et `[param_panel] page`
 - Dimensionner : l'unite de ligne vaut **8**
-- Le piege : ajouter un panel sans revoir les hauteurs
+- Ajouter un panel : repartir les hauteurs
 - Ce qui n'est PAS etabli
 - Anti-patterns
 
@@ -84,10 +84,10 @@ correspond a une marge de 6 en haut et 6 en bas.
 
 ---
 
-## Le piege : ajouter un panel sans revoir les hauteurs
+## Ajouter un panel : repartir les hauteurs
 
-> **Ajouter un 3e panel dans une grille existante sans recalculer les hauteurs ecrase les
-> panels.** C'est un constat de terrain, et il est juste.
+> **Un panel de plus dans une grille existante prend sa part de la meme hauteur** : les panels
+> se partagent la hauteur de la grille, moins la marge (section precedente).
 >
 > **`attache_lgy=oui` ne dispense PAS de l'ajustement.** L'attachement gere le
 > redimensionnement de la **fenetre a l'execution** ; il ne fait rien pour la mise en place
@@ -119,7 +119,7 @@ Le detail des mesures est dans [mesures-corpus.json](mesures-corpus.json).
 
 | A ne pas faire | Pourquoi |
 |---|---|
-| Ajouter un panel sans revoir les hauteurs de lignes | les panels s'ecrasent -- constat de terrain |
+| Ajouter un panel sans revoir les hauteurs de lignes | les panels se partagent la hauteur de la grille : un panel de plus demande de la repartir |
 | Compter sur `attache_lgy=oui` pour l'ajustement initial | il ne gere que le redimensionnement a l'execution |
 | Deduire `nb_lig` d'une formule sur la hauteur de grille | la regle ne se verifie pas : 23 % au mieux |
 | Oublier `grille_parent` sur un panel | rien ne le rattache a une cellule |

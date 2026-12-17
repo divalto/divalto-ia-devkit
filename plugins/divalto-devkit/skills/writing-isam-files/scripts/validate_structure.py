@@ -2,7 +2,7 @@
 """Valide un fichier de structure JSON pour l'ecriture ISAM.
 
 Usage:
-    py .claude/skills/writing-isam-files/scripts/validate_structure.py --path structure_m4.json
+    py writing-isam-files/scripts/validate_structure.py --path structure_m4.json
 
     # Verifier que la CLE declaree est bien la cle physique de l'index :
     py ... --path structure.json --probe-key A --file "chemin/fichier.dhfi"
@@ -207,15 +207,27 @@ def sonder_cle(data, fichier, nom_index, dll_path):
         rec = (ctypes.c_ubyte * taille)()
         mode = (ctypes.c_ubyte * 1)(ord("P"))
         _poser_cle(tdf, lettre)
-        temoin = None
-        for _ in range(3):     # on saute les premiers enregs (souvent un en-tete)
-            if dll.xisam_treadlong(ctypes.c_ushort(_SONDE_TACHE), tdf, rec,
-                                   ctypes.c_ushort(taille), mode) != 0:
+        # Une structure qui declare sa table (`"Ce": 5`) se sonde sur un enregistrement de
+        # CETTE table : un index partage (A de a5f : M4 puis M1) confirmait sinon la cle de M1
+        # sur un enregistrement M4, ce qui ne prouve rien pour M1.
+        champ_ce = next((f for f in champs if f["Nom"] == "Ce"), None)
+        ce_table = str(data["Ce"]).encode(ENCODING) if "Ce" in data and champ_ce else None
+        temoin, lus = None, 0
+        while dll.xisam_treadlong(ctypes.c_ushort(_SONDE_TACHE), tdf, rec,
+                                  ctypes.c_ushort(taille), mode) == 0:
+            lus += 1
+            if ce_table is None:
+                temoin = bytes(rec)
+                if lus >= 3:   # on saute les premiers enregs (souvent un en-tete)
+                    break
+            elif bytes(rec[champ_ce["Offset"]:champ_ce["Offset"] + champ_ce["Taille"]]).strip() == ce_table:
+                temoin = bytes(rec)
                 break
-            temoin = bytes(rec)
         dll.xisam_tcloselong(ctypes.c_ushort(_SONDE_TACHE), tdf)
         if temoin is None:
-            res["detail"] = "aucun enregistrement lisible : sonde impossible"
+            res["detail"] = ("aucun enregistrement de la table (Ce=%s) : sonde impossible"
+                             % data["Ce"] if ce_table else
+                             "aucun enregistrement lisible : sonde impossible")
             return res
         attendu = _extraire(temoin, champs, noms)
 
@@ -318,4 +330,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

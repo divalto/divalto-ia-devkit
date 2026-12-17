@@ -2,8 +2,14 @@
 """Trouve un EnrNo libre pour le menu, dans l'UNION du standard et de son overlay.
 
 Plages :
-  - `standard` : EnrNo < 100000 (zone reservee ERP standard -- allocation deconseillee)
-  - `custom`   : EnrNo >= 100000 (zone reservee customisations utilisateur, defaut recommande)
+  - `custom`   : EnrNo de 100000 a 999999 -- le choix du skill pour une creation. Mesure sur
+                 les 13 menus livres du pack X.13 : aucun EnrNo du standard n'y figure (le
+                 plus grand est 1562, dans g3f.dhfi).
+  - `standard` : EnrNo de 1 a 99999 -- le premier libre y est un trou de la numerotation
+                 du standard (68 sur le g3f.dhfi du pack X.13).
+
+`read_isam.py` est lance depuis la copie locale `scripts/_read_isam.py` (copie identique de
+celle de `reading-isam-files`) : le skill ne lance aucun script d'un autre skill.
 
 **Le used-set est une UNION** : `g3f.dhfi` (standard) **+ `g3fu.dhfi` (overlay
 specifique)**. Meme mecanisme que `a5f`/`a5fu` pour les zooms.
@@ -46,20 +52,25 @@ import sys
 from pathlib import Path
 
 
-# Plages de semantique EnrNo G3F (RETEX, `[A VERIFIER]` empiriquement)
+# Plages d'allocation. Mesure (pack X.13, 13 menus livres) : EnrNo du standard de 1 a 1562.
 RANGE_BOUNDS = {
-    "standard": (1, 99999),       # Zone reservee ERP standard, deconseillee en allocation custom
-    "custom":   (100000, 999999), # Zone customisations utilisateur (defaut recommande)
+    "standard": (1, 99999),       # le premier libre y est un trou de la numerotation du standard
+    "custom":   (100000, 999999), # au-dessus de tout EnrNo du standard mesure : le choix pour une creation
 }
 
 VENDORED_STRUCTURE = Path(__file__).resolve().parent / "structure_xmenuf_m2.json"
+VENDORED_READ_ISAM = Path(__file__).resolve().parent / "_read_isam.py"
+
+NOTE = ("Mesure sur les 13 menus livres du pack X.13 : aucun EnrNo du standard n'atteint "
+        "100000 (le plus grand : 1562, g3f.dhfi). Le used-set est l'UNION g3f + g3fu ; les "
+        "doublons entre les deux sont normaux (surcharge) et ne sont pas des collisions.")
 
 
 def scan_g3f_enrnos(dhfi_path, read_isam_script):
     """Scan complet de g3f.dhfi cle A avec structure M2 vendored.
 
     Returns (list_of_records_parsed, error_message_or_None).
-    Utilise filter Ce=2 pour ignorer l'enreg M0 (Ce=0) -- cf piege RETEX.
+    Utilise filter Ce=2 pour ignorer l'enreg M0 (Ce=0) -- cf piege multi-structure G3F.
     """
     if not os.path.isfile(dhfi_path):
         return None, f"Fichier introuvable : {dhfi_path}"
@@ -140,18 +151,12 @@ def main():
     parser.add_argument("--count", type=int, default=1,
                         help="Nombre d'EnrNo libres a retourner (defaut 1)")
     parser.add_argument("--read-isam-script", default=None,
-                        help="Chemin de reading-isam-files/scripts/read_isam.py "
-                             "(defaut : ../../reading-isam-files/scripts/read_isam.py)")
+                        help="Chemin d'un read_isam.py a utiliser a la place de la copie "
+                             "locale (defaut : scripts/_read_isam.py de ce skill)")
     args = parser.parse_args()
 
-    # Resoudre chemin read_isam.py (defaut relatif)
-    if args.read_isam_script:
-        read_isam_script = args.read_isam_script
-    else:
-        read_isam_script = str(
-            Path(__file__).resolve().parent.parent.parent
-            / "reading-isam-files" / "scripts" / "read_isam.py"
-        )
+    # read_isam.py : la copie locale du skill, sauf chemin explicite
+    read_isam_script = args.read_isam_script or str(VENDORED_READ_ISAM)
 
     lo, hi = RANGE_BOUNDS[args.range]
 
@@ -202,9 +207,7 @@ def main():
         "union_used_in_range": len(union),
         "max_used_in_range": max(union) if union else None,
         "avertissements": avertissements,
-        "note": "Hypothese plages standard < 100000 / custom >= 100000 [A VERIFIER -- retour terrain non reproduit]. "
-                "Le used-set est l'UNION g3f + g3fu ; les doublons entre les deux sont normaux "
-                "(surcharge) et ne sont pas des collisions.",
+        "note": NOTE,
     }
 
     json.dump(result, sys.stdout, indent=2, ensure_ascii=False)
@@ -213,4 +216,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

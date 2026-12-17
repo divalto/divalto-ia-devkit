@@ -97,7 +97,7 @@ Deux proprietes sont valides syntaxiquement mais **NON exposees dans l'AGL** -- 
 
 Pattern typique : `wnom="INFOG"` + `wnom_couleur="TRANS"` + `adapterfond=oui` = icone d'information qui s'integre visuellement sur n'importe quel fond.
 
-> Selon la doc Divalto interne : *"Les proprietes faisant partie du sous-arbre ayant pour racine la ligne 'Nom dans la feuille de style' peuvent etre personnalisees : une valeur non personnalisee, affichee en noir, est toujours recherchee dans la feuille de styles ; une valeur personnalisee, affichee en rouge, n'est plus affectee par un changement au niveau de la feuille"*.
+> Selon la page « Objet Image » de la documentation Divalto (lisible par `search_documentation` de diva-mcp) : *"Les proprietes faisant partie du sous-arbre ayant pour racine la ligne 'Nom dans la feuille de style' peuvent etre personnalisees : une valeur non personnalisee, affichee en noir, est toujours recherchee dans la feuille de styles [...] ; une valeur personnalisee, affichee en rouge, n'est plus affectee par un changement au niveau de la feuille"*.
 
 ---
 

@@ -17,6 +17,17 @@ SEC_PAT = re.compile(r"^\[(/?\w+)\]")
 KEY_VAL_PAT = re.compile(r"^(\w+)\s*=\s*(.*)")
 
 
+def _lignes(texte):
+    """Lignes coupees sur LF (CRLF compris) seulement, comme l'outil de lecture et Grep les
+    numerotent. str.splitlines() coupe aussi sur 0x85 -- une ellipse saisie sous Windows dans un
+    commentaire --, 0x0B, 0x0C, 0x1C a 0x1E et un CR nu : la suite d'un commentaire passait pour
+    du code, et les numeros de ligne qui suivent etaient decales (#746)."""
+    lignes = texte.replace("\r\n", "\n").split("\n")
+    if lignes and lignes[-1] == "":
+        lignes.pop()
+    return lignes
+
+
 def parse_dhsf_zooms(path: Path) -> list[dict]:
     """Parcourt un .dhsf et retourne la liste des zooms f8 declares par champ.
 
@@ -26,7 +37,7 @@ def parse_dhsf_zooms(path: Path) -> list[dict]:
     if not path.is_file():
         return []
     content = path.read_text(encoding="iso-8859-1", errors="replace")
-    lines = content.splitlines()
+    lines = _lignes(content)
     zooms: list[dict] = []
     current_champ: str | None = None
     current_line: int | None = None

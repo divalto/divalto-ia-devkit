@@ -10,7 +10,7 @@ Rappel : sur disque, les enums s'écrivent en **membre string**. Les codes numé
 | `Description` | string? | Libre. |
 | `Mode` | enum | Mode d'import (voir table Modes). |
 | `Format` | enum | Source (voir table Formats). |
-| `File` | string? | **MysqlLocal** : requête `SELECT`. **Csv/Ascii** : nom du fichier. Formats BDD externes : requête / chaîne de connexion. |
+| `File` | string? | **MysqlLocal** : requête `SELECT`. **Csv/Ascii** : nom du fichier. |
 | `Folder` | string? | Dossier du fichier (CSV/Ascii), ex `"Backend_Import\\"`. |
 | `Separator` | string? | Séparateur de colonnes CSV (ex `";"`). |
 | `DecimalSeparator` | string? | Séparateur décimal. |
@@ -60,8 +60,7 @@ Champs **à ne pas écrire** : `Type` (import-only, forcé `In`), `Model_ID`/`Ba
 | 1 | `Csv` | `Folder`+`File`, `Separator`, `Header`. |
 | 2 | `Ascii` | Fichier à largeur fixe. |
 | 3 | `Xml` | |
-| 6/7 | `Mysql`/`Sqlserver` | Base externe (chaîne de connexion). |
-| 4/5 | `Oledb`/`Odbc` | Base externe. |
+| 4/5/6/7 | `Oledb`/`Odbc`/`Mysql`/`Sqlserver` | **Retirés — ne jamais produire.** Présents seulement dans d'anciennes interfaces ; l'éditeur les fait basculer vers `MysqlLocal`. |
 | 9 | `Folder` | |
 | 10/11 | `Weavy`/`Infinity` | **Requiert `ExternalDataSource_ID`** (pas de chaîne de connexion). |
 | 0 | `Unknown` | À éviter. |
@@ -144,12 +143,14 @@ Ex : `"hideDuplicateError"`, ou `"foreachFile;hideDuplicateError"`. Aucun → ch
 | `DayMonth` | Jours du mois `"01".."31"` `;`-joints. |
 | `Month` | Mois `"01".."12"` `;`-joints. |
 | `FixedSchedules` | Heures fixes `HH:mm` `;`-jointes. **`00:00` interdit** au save. |
-| `StartInterval` / `EndInterval` / `IntervalDuration` | Créneau + pas en minutes (**≥ 5**). Alternative à `FixedSchedules`. |
+| `StartInterval` / `EndInterval` / `IntervalDuration` | Créneau + pas en minutes (**5, 10, … 50 ou 60**, la liste du Studio 4S). Alternative à `FixedSchedules`. |
 | `Autostart` | Déclencheur d'exécution runtime (≠ activation). `false` par défaut. |
 | `ConditionFolder` / `ConditionFile` / `EndFile` | Fichiers de condition (avancé). |
 | `MailTrigger` / `AddEvent` | Notifications (avancé). |
 
-**Actif ssi** `DayWeek` ∧ `DayMonth` ∧ `Month` ∧ (une heure) sont tous renseignés. Une liste vide → inactif.
+**Actif ssi** `DayWeek` ∧ `DayMonth` ∧ `Month` ∧ (une heure **valide**) sont tous renseignés. Une liste vide → inactif ; une heure hors `HH:mm` au pas de 5 minutes (`08:07`) ne compte pas.
+
+Les heures (`FixedSchedules`, `StartInterval`, `EndInterval`) sont des `HH:mm` **au pas de 5 minutes** ; pour « minuit », `00:05` (`00:00` est refusé).
 
 Rattachements : `interfaces[]` = `{ interfaceName, position }` (par `Name` exact, ordre `position` 1-based) ; `companies[]` = `{ companyCode, position }` (vide = toutes sociétés).
 
@@ -255,7 +256,7 @@ Colonne clé mappée par position (col0) ; colonne `6571` forcée à `"2"` (cons
 }
 ```
 
-*(Le fichier hérité utilise `00:00` ; sur une création, choisis une autre heure — `00:00` est rejeté au save.)*
+*(Le fichier hérité utilise `00:00` ; sur une création, choisis une autre heure, multiple de 5 minutes (`00:05` pour « minuit ») — `00:00` est rejeté au save.)*
 
 ### 6. Scheduler — intervalle
 

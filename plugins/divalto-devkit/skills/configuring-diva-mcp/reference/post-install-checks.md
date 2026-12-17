@@ -46,39 +46,18 @@ Fermer la fenetre ne suffit pas : Claude Code peut laisser des processus actifs.
 
 ---
 
-## 4. Contournement « shadowing » -- DEPENDANT DE LA VERSION DE CLAUDE CODE
+## 4. « Shadowing » -- DEPENDANT DE LA VERSION DE CLAUDE CODE
 
 > Le « shadowing with no-ops » est un comportement **du systeme de plugins de Claude
 > Code** (protection anti double-load des MCP distants), **pas** un defaut du skill.
-> La procedure ci-dessous est un **contournement constate par des partenaires**, qui
-> **peut cesser de fonctionner** a une mise a jour de Claude Code. **Confirmer la
-> procedure officielle d'activation aupres de l'equipe IA Divalto avant de s'y fier.**
+> Aucun contournement n'est documente ici : **confirmer la procedure officielle
+> d'activation aupres de l'equipe IA Divalto.**
 
-Contournement constate (a adapter a la version installee) :
-
-1. Corriger un eventuel BOM dans `~/.claude/settings.json` (section 2).
-2. Creer `~/.claude/.mcp.json` avec le **wrapper** `mcpServers` et la config diva-mcp
-   + credentials :
-   ```json
-   {
-     "mcpServers": {
-       "diva-mcp": {
-         "type": "http",
-         "url": "https://mcp-diva.divaltocloud.com",
-         "headers": { "X-Api-Key": "<site>-<env>@<apikey>" }
-       }
-     }
-   }
-   ```
-3. Ajouter dans `~/.claude/settings.json` (sans BOM) :
-   ```json
-   "enabledMcpjsonServers": ["diva-mcp"]
-   ```
-4. Redemarrage **complet** (section 3).
-
-Succes attendu : les outils `mcp__plugin_divalto-devkit_diva-mcp__*` apparaissent et
-repondent (ex. `get_schema`, ou la version ERP + le nombre de programmes via
-`get_program_overview`).
+Verifier le chargement : les outils `mcp__plugin_divalto-devkit_diva-mcp__*` apparaissent et
+`get_schema` (avec une `version`) repond. Tester par `get_schema` seul : un outil d'apercu
+(`get_program_overview`...) peut rendre une erreur de couche absente (« Type with name 'File'
+was not found ») alors que la cle est bonne -- c'est le serveur qui ne sert pas cet outil,
+pas la cle. Une cle refusee se lit 401 / unauthorized, sur tous les outils.
 
 ---
 
@@ -102,4 +81,22 @@ Comportement attendu cote Claude :
 
 Le hook **bloque** (et renvoie un message d'aide) tant que la version n'est pas presente,
 valide et confirmee. Il n'affiche pas lui-meme de question : c'est Claude qui pose
-l'`AskUserQuestion` suite au message de blocage.
+l'`AskUserQuestion` suite au message de blocage. Le message **propose** la version que designe
+le `repobjet` du workspace, ou celle d'un service pack cite (numerotation 2NN -> X.(NN-10)),
+avec sa preuve : une proposition, jamais une confirmation.
+
+Ce qui ne vaut **pas** confirmation : un nom de workspace ou de pack (`client_x12`,
+`v2026_erpX12_sp222e`) -- le partenaire nomme ses repertoires comme il veut ; une version
+citee par un rappel systeme (CLAUDE.md, memoire).
+
+Cas particuliers :
+
+- **Sous-agent** : il ne peut pas poser la question. L'agent principal fait confirmer la
+  version, puis la transmet dans la consigne du sous-agent : la confirmation de l'utilisateur
+  vaut pour lui, la consigne seule ne vaut rien. Bloque,
+  un sous-agent rend la main a l'agent principal.
+- **Documentation du langage** (`search_documentation`) et **schema** (`get_schema`) : version
+  exigee et couverte, sans confirmation -- le langage ne depend pas de la version de l'ERP.
+- **Projet anterieur a X.7** : diva-mcp ne le couvre pas ; le code se lit dans les sources du
+  standard de sa version (`searching-erp-sources`), le langage dans la documentation d'une
+  version couverte, en le disant.

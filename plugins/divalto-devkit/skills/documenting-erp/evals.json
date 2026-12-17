@@ -13,7 +13,7 @@
         "sql_indexes": "{CHEMIN_SCHEMA_SQL}/indexes/CLI.json"
       },
       "expected_behavior": [
-        "Execute `py scripts/extract_entity.py` avec les bons arguments",
+        "Execute `py documenting-erp/scripts/extract_entity.py` avec les bons arguments",
         "Produit un fichier {REPERTOIRE_SORTIE}/entity/CLI.partial.yaml valide YAML",
         "Le fichier contient technical.fields avec une liste non vide",
         "Le fichier contient technical.indexes avec une liste non vide",
@@ -80,17 +80,17 @@
     },
     {
       "id": "extract-codified-values-generic",
-      "query": "Extraire les valeurs codifiees complètes d'un module (choix multi-valeurs) en parsant le .dhfd DIVA directement, sans dependance ISAM/DLL.",
+      "query": "Extraire les valeurs codifiees complètes d'un module (choix multi-valeurs) depuis le fichier ISAM multichoix .dhfi du module.",
       "expected_behavior": [
-        "Execute extract_codified_values.py --dhfd <prefix>fdmc.dhfd --partial-json <prefix>fdmc.json --output _codified_values.json",
-        "Pour DAV (gtfdmc.dhfd seul) : produit >= 800 choix_ids et >= 2500 values (golden 2026-04-23 : 880 choix_ids / 2864 values)",
-        "Multi-dhfd supporte : `--dhfd gtfdmc.dhfd --dhfd rtfdmc.dhfd --dhfd wmfdmc.dhfd` resout les choix cross-modules (ex: NATURE sur CLI DAV defini dans rtfdmc.dhfd). Premier gagne sur les doublons. Golden DAV multi : 1024 choix_ids / 3499 values / 0 non-resolue.",
-        "Summary JSON expose `choix_by_dhfd_source: {gtfdmc.dhfd: 880, wmfdmc.dhfd: 128, rtfdmc.dhfd: 16}` pour tracer l'origine",
+        "Execute extract_codified_values.py --dhfi <prefix>fdmc.dhfi --partial-json <prefix>fdmc.json --output _codified_values.json",
+        "Pour DAV (gtfdmc.dhfi seul) : produit >= 800 choix_ids et >= 2500 values",
+        "Multi-dhfi supporte : `--dhfi gtfdmc.dhfi --dhfi rtfdmc.dhfi --dhfi wmfdmc.dhfi` resout les choix cross-modules (ex: NATURE sur CLI DAV defini dans rtfdmc.dhfi). Premier gagne sur les doublons.",
+        "Summary JSON expose `choix_by_dhfi_source` (nombre de choix par .dhfi) pour tracer l'origine",
         "Le .json partiel prime si le choix_id y figure (preserve la couleur)",
-        "Les choix absents du .json mais presents dans le .dhfd sont completes avec {Id, Label} (sans couleur)",
+        "Les choix absents du .json mais presents dans le .dhfi sont completes avec {Id, Label} (sans couleur)",
         "Les labels references i18n (style 'tbl*') sont marques `LabelReference: true` pour tracabilite",
-        "Generique : fonctionne pour n'importe quel <prefix>fdmc.dhfd (gtfdmc, ccfdmc, rtfdmc, wmfdmc, gafdmc, ...), un par module ERP",
-        "Autonomie : parseur regex sur le binaire texte, pas de dependance ISAM/DhxIsam64.dll"
+        "Generique : fonctionne pour n'importe quel <prefix>fdmc.dhfi (gtfdmc, ccfdmc, rtfdmc, wmfdmc, gafdmc, ...), un par module ERP",
+        "Lecture ISAM par DhxIsam64.dll (copie vendoree `_read_multichoix.py`) : la DLL doit etre trouvable (env DIVALTO_SYS_DIR, registre Divalto, ou C:\\divalto\\sys)"
       ]
     },
     {
@@ -107,9 +107,9 @@
       "id": "anti-regression-reportlab-adhoc",
       "query": "Garde-fou anti-regression : aucun PDF de documentation ne doit etre produit par un renderer externe au skill.",
       "expected_behavior": [
-        "Aucun script `output/_md_to_pdf*.py` ou `output/*md_to_pdf*.py` n'existe (RETEX 2026-04-23 : un script reportlab ad-hoc avait produit des PDFs 40x plus petits que la reference Chrome headless)",
+        "Aucun script `output/_md_to_pdf*.py` ou `output/*md_to_pdf*.py` n'existe (un script reportlab ad-hoc a produit des PDFs 40x plus petits que la reference Chrome headless)",
         "Tous les PDFs `out/doc-erp/*.pdf` font au moins 1 MB (seuil defensif vs reportlab ad-hoc qui produit ~100 KB)",
-        "Les PDFs de documentation sont systematiquement produits via `.claude/skills/documenting-erp/scripts/render_pdf.py`"
+        "Les PDFs de documentation sont systematiquement produits via `documenting-erp/scripts/render_pdf.py`"
       ]
     }
   ]

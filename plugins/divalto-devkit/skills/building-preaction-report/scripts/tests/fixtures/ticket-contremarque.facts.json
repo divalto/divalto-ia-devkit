@@ -24,15 +24,15 @@
       "content_type_id": 1,
       "layer": "tactical",
       "kind": "example",
-      "claim": "La procedure Supprimer_LienContremarque est le point d'entree UI de la suppression du lien contremarque.",
+      "claim": "La procedure ActionERP_Contremarque_Client_SupprLienCtm declenche l'action C_Action_Ctm_Lien_Suppr cote client, avant la suppression des liens contremarque d'un mouvement.",
       "confidence": "high",
       "sources": [
         {
           "status": "CONFIRME_X13",
-          "path": "C:/abs/erp/Achat-Vente/source/Dav/gtppctm310.dhsp",
-          "line": 224,
-          "enclosing": "Supprimer_LienContremarque",
-          "snippet": "Public Procedure Supprimer_LienContremarque(EnrNo)\n  ; Point d'entree du bouton 'Supprimer la ligne de commande fournisseur et le lien de contremarque'"
+          "path": "C:/abs/erp/Achat-Vente/source/Dav/gttmaction.dhsp",
+          "line": 540,
+          "enclosing": "ActionERP_Contremarque_Client_SupprLienCtm",
+          "snippet": "Public Procedure ActionERP_Contremarque_Client_SupprLienCtm(FULLPINO, enrno, entDejaCharge)\n;a appeler AVANT suppression des liens contremarque d'un mouvement de piece"
         }
       ]
     },
@@ -64,9 +64,9 @@
         {
           "status": "CONFIRME_X13",
           "path": "C:/abs/erp/Achat-Vente/source/Dav/gttmaction.dhsp",
-          "line": 586,
+          "line": 356,
           "enclosing": "ActionERP_Contremarque",
-          "snippet": "Public Procedure ActionERP_Contremarque(action, tiCod, fullpino, idLstMouv, entDejaCharge)"
+          "snippet": "Procedure ActionERP_Contremarque(mode, ticod, fullpino, lstMouvCTM, entDejaCharge)"
         }
       ]
     },
@@ -109,20 +109,14 @@
       "content_type_id": 3,
       "layer": "tactical",
       "kind": "call_chain",
-      "claim": "Chaine d'appels de la suppression du lien contremarque : UI -> Supprimer_LienContremarque -> ActionERP_Contremarque_Fournisseur_SupprLienCtm -> ActionERP_Contremarque -> listener inconnu.",
+      "claim": "Chaine d'appels de la suppression du lien contremarque : arbitrage fournisseur -> ActionERP_Contremarque_Fournisseur_SupprLienCtm -> ActionERP_Contremarque -> listener inconnu.",
       "confidence": "high",
       "sources": [],
       "nodes": [
         {
           "id": "N0",
           "kind": "ui",
-          "label": "Bouton Supprimer la ligne de commande fournisseur"
-        },
-        {
-          "id": "N1",
-          "kind": "fn",
-          "name": "Supprimer_LienContremarque",
-          "source_ref": "C1"
+          "label": "Arbitrage fournisseur"
         },
         {
           "id": "N2",
@@ -148,8 +142,7 @@
         }
       ],
       "edges": [
-        ["N0", "N1"],
-        ["N1", "N2"],
+        ["N0", "N2"],
         ["N2", "N3"],
         ["N3", "N4"],
         ["N4", "N5"]
@@ -344,7 +337,7 @@
       "content_type_id": 6,
       "layer": "technical",
       "kind": "overwrite_warning",
-      "claim": "Le mecanisme ActionERP_Contremarque peut declencher un listener asynchrone (table d'actions ou dispatch Harmony). Le listener qui modifie Ce4 peut s'executer apres la fonction appelante, rendant la reproduction en step-through delicate. Prevoir un break dans le listener decouvert, pas dans Supprimer_LienContremarque. Surcharge detectee : Xmt_Call(\"PceAchAfr_Initialiser_IEnt_Write_Av\").",
+      "claim": "Le mecanisme ActionERP_Contremarque peut declencher un listener asynchrone (table d'actions ou dispatch Harmony). Le listener qui modifie Ce4 peut s'executer apres la fonction appelante, rendant la reproduction en step-through delicate. Prevoir un break dans le listener decouvert, pas dans ActionERP_Contremarque_Fournisseur_SupprLienCtm. Surcharge detectee : Xmt_Call(\"PceAchAfr_Initialiser_IEnt_Write_Av\").",
       "confidence": "medium",
       "sources": [
         {

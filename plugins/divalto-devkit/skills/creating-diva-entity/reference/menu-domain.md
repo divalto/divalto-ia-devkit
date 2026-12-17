@@ -76,10 +76,14 @@ Optionnel — conserver le defaut si inconnu.
 ## Commande d'insertion
 
 ```
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file {OUTPUT_DIR}/data_menu.json \
-    --structure-dir .claude/skills/writing-isam-files/scripts/structures
+    --structure-dir writing-isam-files/scripts/structures
 ```
+
+Le `Fichier` de `data_menu.json` est le `g3fu.dhfi` de l'arborescence specifique (`{CHEMIN_SPECIFIQUE}`),
+jamais le `g3f.dhfi` du standard, qui ne se modifie pas : skill `writing-isam-files`, page
+`reference/cible-overlay.md`.
 
 ---
 
@@ -122,7 +126,7 @@ clic sur l'entree avec **"Type d'enchainement incompatible avec un lancement de
 programme. Type="**, meme si `TypeChain=3` (Zoom) et `Enchain` sont corrects.
 Constate empiriquement le 2026-04-20.
 
-Le layout interne des 600 octets n'est pas encore formellement caracterise.
+Le layout interne des 600 octets n'est pas caracterise.
 **Strategie recommandee** : cloner
 le champ `Echange` depuis une entree M2 existante du **meme `TypeChain`**
 (Zoom avec Zoom, Page avec Page, Programme avec Programme), puis adapter
@@ -137,9 +141,9 @@ import subprocess
 # 1. Lire une entree modele du meme TypeChain (ici : Articles, FIC/10, zoom)
 result = subprocess.run([
     "py",
-    ".claude/skills/reading-isam-files/scripts/read_isam.py",
-    "--file", "{CHEMIN_ERP_STANDARD}/Achat-Vente/fichier/g3f.dhfi",
-    "--structure", ".claude/skills/reading-isam-files/scripts/structures/structure_xmenuf_m2.json",
+    "reading-isam-files/scripts/read_isam.py",
+    "--file", "<g3f.dhfi du standard, R-13 d'understanding-integrator-workspace>",
+    "--structure", "reading-isam-files/scripts/structures/structure_xmenuf_m2.json",
     "--key", "A2", "--key-value", "FIC", "--max", "1",
 ], capture_output=True, text=True, encoding="utf-8")
 modele = json.loads(result.stdout)["records"][0]
@@ -153,6 +157,8 @@ nouvelle_entree["EnrNo"] = "{enr_unique}"
 # Echange, BitmapExp, ChoixActif, etc. viennent du modele
 ```
 
+> `{CHEMIN_ERP_STANDARD}` / `{CHEMIN_SPECIFIQUE}` : valeurs du **contrat de session** de `understanding-integrator-workspace` (sa page `reference/contrat-session.md`) -- le standard et le specifique du workspace, jamais un chemin par defaut. Ce sont des **lignes de l'implicite**, a plat : un fichier precis du standard est la premiere copie trouvee dans leur ordre (`find_canonical_file.py`, regle R-13 de `understanding-integrator-workspace`), jamais un sous-chemin ajoute a `{CHEMIN_ERP_STANDARD}`.
+
 > **Limitation connue de cette methode** : `read_isam.py` retourne le champ
 > `Echange` comme une string **strip()** (espaces de tete et de fin supprimes).
 > Le reecriture via `write_isam.py` repositionne alors le contenu a l'offset 0
@@ -161,9 +167,10 @@ nouvelle_entree["EnrNo"] = "{enr_unique}"
 > En pratique, l'ERP est tolerant sur ce decalage pour les entrees Zoom simples
 > (sous-champs lus a leurs offsets attendus = espaces = vide, mais l'enreg reste
 > exploitable). Pour des entrees complexes (Programme avec Masque/Module), ce
-> decalage **casse** l'execution. Restent a faire : la caracterisation et
-> l'exposition des sous-champs comme virtual fields dans la structure JSON
-> (permettrait un clone bytes-correct).
+> decalage **casse** l'execution. Les sous-champs d'`Echange` ne sont pas declares
+> dans la structure : lire ou cloner un sous-champ se fait a la main, par ses offsets
+> (skill `writing-isam-files`, page `reference/xmenuf-echange-zones.md`, section
+> « Limitation : les sous-champs d'`Echange` ne sont pas exposes »).
 
 ---
 
@@ -176,11 +183,11 @@ nouvelle_entree["EnrNo"] = "{enr_unique}"
   Les valeurs pour `Page` et `Programme` sont differentes — non necessaires pour
   une creation d'entite standard qui aboutit toujours a un zoom.
 
-## Visibilite F7 via M1 dans `a5f.dhfi` (2026-04-23)
+## Visibilite F7 via M1 dans `a5fu.dhfi`
 
 ### Probleme
 
-Apres ecriture M4 (zoom des zooms) et M2 (menu domaine), le zoom peut **rester invisible via F7** dans l'ERP si aucun enreg M1 (`Ce=5`) correspondant n'existe dans `a5f.dhfi`. La declaration M4 est necessaire mais insuffisante pour la visibilite contextuelle.
+Apres ecriture M4 (zoom des zooms) et M2 (menu domaine), le zoom peut **rester invisible via F7** dans l'ERP si aucun enreg M1 (`Ce=5`) correspondant n'existe. La declaration M4 est necessaire mais insuffisante pour la visibilite contextuelle. Les M1 d'un zoom custom s'ecrivent dans le `a5fu.dhfi` de l'arborescence specifique, jamais dans le `a5f.dhfi` du standard (skill `writing-isam-files`, page `reference/cible-overlay.md`).
 
 RETEX : sur le zoom "Race de chien" (9987), M4 avait ete ecrit mais aucun M1 n'etait present -> zoom invisible jusqu'a l'ajout manuel des M1.
 
@@ -215,21 +222,31 @@ Un enreg M1 **autorise un zoom (`ZoomNum`) dans une application (`Applic`)**. Po
 
 ### Commande d'insertion (par domaine)
 
-```bash
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
-    --file "{CHEMIN_CIBLE}/a5f.dhfi" \
-    --structure .claude/skills/writing-isam-files/scripts/structures/structure_a5f_m1.json \
-    --params '{
+Un fichier de donnees par domaine visible, `{OUTPUT_DIR}/data_m1_<domaine_visible>.json`
+(format unitaire : skill `writing-isam-files`, page `reference/json-formats.md`, section 2) :
+
+```json
+{
+    "Fichier": "<arborescence specifique ({CHEMIN_SPECIFIQUE})>/a5fu.dhfi",
+    "Structure": "structure_a5f_m1.json",
+    "Donnees": {
         "Ce":      "5",
         "ZoomNum": "<M4.ZoomNum>",
         "Ap":      "<M4.Ap>",
         "Reg":     "<M4.Reg>",
         "Ordre":   "<M4.Ordre>",
         "Applic":  "<domaine_visible>"
-    }'
+    }
+}
 ```
 
-Repeter pour chaque `domaine_visible` demande.
+```bash
+py writing-isam-files/scripts/write_isam.py \
+    --params-file {OUTPUT_DIR}/data_m1_<domaine_visible>.json \
+    --structure-dir writing-isam-files/scripts/structures
+```
+
+Repeter pour chaque `domaine_visible` demande (ou un seul fichier au format batch, meme page, section 3).
 
 ### Observations empiriques (X.13 Achat-Vente a5f.dhfi, 2026-04-23)
 
@@ -242,9 +259,9 @@ Repeter pour chaque `domaine_visible` demande.
 Apres ecriture, relire pour confirmer :
 
 ```bash
-py .claude/skills/reading-isam-files/scripts/read_isam.py \
-    --file "a5f.dhfi" \
-    --structure .claude/skills/reading-isam-files/scripts/structures/structure_a5f_m1.json \
+py reading-isam-files/scripts/read_isam.py \
+    --file "<arborescence specifique ({CHEMIN_SPECIFIQUE})>/a5fu.dhfi" \
+    --structure reading-isam-files/scripts/structures/structure_a5f_m1.json \
     --key A5 --filter "ZoomNum=<NUM>" --max 10
 ```
 

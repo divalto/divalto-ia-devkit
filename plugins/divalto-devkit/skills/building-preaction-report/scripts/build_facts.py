@@ -31,7 +31,10 @@ if str(SCRIPT_DIR) not in sys.path:
 
 from build_report import (  # noqa: E402
     _clean_resume,
+    _dictionnaire,
     _filter_keywords,
+    _premiere_copie,
+    _racines,
     build_seeds,
     compute_metrics,
     preflight_check,
@@ -136,28 +139,40 @@ def _sanitize_narrative(text: str, erp_root: str = "") -> str:
     return text
 
 
-def _abs_path_from_erp(relative_or_abs: str, erp_root: str) -> str:
+def _abs_path_from_erp(relative_or_abs: str, erp_root) -> str:
     """Renvoie un chemin absolu. Si `relative_or_abs` est deja absolu, le renvoie tel quel.
 
-    Sinon, le joint a erp_root. `erp_root` peut etre vide : dans ce cas on renvoie
-    l'original (le validator detectera une erreur si relatif).
+    Sinon, la premiere copie trouvee dans les racines standard (`erp_root`, une ou plusieurs
+    lignes du contrat de session) : joindre a la premiere racine visait un correctif qui ne
+    porte pas le fichier. `erp_root` peut etre vide : dans ce cas on renvoie l'original (le
+    validator detectera une erreur si relatif).
     """
     if not relative_or_abs:
         return ""
     p = relative_or_abs.replace("\\", "/")
     if p.startswith("/") or (len(p) >= 2 and p[1] == ":"):
         return p
-    if erp_root:
-        root = erp_root.replace("\\", "/").rstrip("/")
-        # Strip : separer le fichier d'une eventuelle ":ligne"
-        return f"{root}/{p}"
+    if _racines(erp_root):
+        return _premiere_copie(p, erp_root)
     return p
 
 
 # --- Transformations seeds -> claims -------------------------------------
 
 
-def _example_claim(example: dict, ctid: int, counter: list[int]) -> Claim:
+def _ou(origine: str | None, version: str | None) -> str:
+    """D'ou vient un exemple, en clair : le lecteur du livrable doit le voir (#899).
+
+    Jamais « X.13 » ecrit en dur : la version est celle du standard lu (`scope.version_verifiee`),
+    et un exemple peut venir du specifique du workspace (#961 : un projet X.7 annonce X.13)."""
+    if origine == "specifique":
+        return "dans votre specifique"
+    if version:
+        return f"du standard {version}"
+    return "du standard"
+
+
+def _example_claim(example: dict, ctid: int, counter: list[int], version: str | None = None) -> Claim:
     """Transforme un example de seed_type_1 en Claim(kind='example')."""
     file_path = example.get("file") or example.get("file_path") or ""
     line_range = example.get("line_range") or [1, 1]
@@ -172,12 +187,14 @@ def _example_claim(example: dict, ctid: int, counter: list[int]) -> Claim:
     snippet = example.get("snippet") or ""
     name = example.get("name") or enclosing_name or example.get("targeted_symbol") or "?"
     targeted = example.get("targeted_symbol")
+    origine = example.get("origine")
+    ou = _ou(origine, version)
     if targeted:
-        claim_text = f"Exemple X.13 autour du symbole `{targeted}` dans `{Path(file_path).name}`."
+        claim_text = f"Exemple {ou} autour du symbole `{targeted}` dans `{Path(file_path).name}`."
     elif enclosing_name:
-        claim_text = f"Exemple X.13 : procedure `{enclosing_name}` dans `{Path(file_path).name}`."
+        claim_text = f"Exemple {ou} : procedure `{enclosing_name}` dans `{Path(file_path).name}`."
     else:
-        claim_text = f"Exemple X.13 dans `{Path(file_path).name or name}`."
+        claim_text = f"Exemple {ou} dans `{Path(file_path).name or name}`."
 
     return Claim(
         id=_make_id(counter),
@@ -191,15 +208,16 @@ def _example_claim(example: dict, ctid: int, counter: list[int]) -> Claim:
             line=line,
             enclosing=enclosing_name,
             snippet=snippet[:600] if snippet else None,
+            origine=origine,
         )],
         confidence="high" if _status_from_str(example.get("status", "")) == "CONFIRME_X13" else "medium",
     )
 
 
-def _seeds_to_claims_t1(seeds: dict, counter: list[int]) -> list[Claim]:
+def _seeds_to_claims_t1(seeds: dict, counter: list[int], version: str | None = None) -> list[Claim]:
     claims = []
     for ex in (seeds.get("type_1") or {}).get("examples", []):
-        claims.append(_example_claim(ex, ctid=1, counter=counter))
+        claims.append(_example_claim(ex, ctid=1, counter=counter, version=version))
     return claims
 
 
@@ -209,17 +227,23 @@ def _seeds_to_claims_t2(seeds: dict, counter: list[int]) -> list[Claim]:
         name = fn.get("name", "?")
         file_path = fn.get("usage_file", "")
         line = fn.get("usage_line") or 1
+        origine = fn.get("origine")
+        vue = "votre specifique" if origine == "specifique" else f"`{Path(file_path).name}`"
         claims.append(Claim(
             id=_make_id(counter),
             content_type_id=2,
             layer=_LAYER_BY_CTID[2],
             kind="function",
-            claim=f"La fonction `{name}` est utilisable dans ce contexte (vue dans `{Path(file_path).name}`).",
+            claim=(f"La fonction `{name}` est utilisable dans ce contexte (vue dans {vue}"
+                   + (f", `{Path(file_path).name}`" if origine == "specifique" else "") + ")."),
             sources=[Source(
-                status="CONFIRME_X13",
+                # Le statut de la trouvaille qui l'a fait voir, pas « confirme » d'office : une
+                # fonction lue dans une decouverte hors graphe est `NOUVEAU` (#899).
+                status=_status_from_str(fn.get("status", "CONFIRME")),
                 path=file_path,
                 line=line,
                 enclosing=name,
+                origine=origine,
             )],
             confidence="medium",
         ))
@@ -247,7 +271,7 @@ def _seeds_to_claims_t3(
         advisory = "advisory" in raw_status.lower()
         if advisory:
             status = "X.12"
-        # Un file_path advisory X.12 n'est pas un path absolu (ex: "(advisory X.12, ...)").
+        # Un file_path advisory du graphe n'est pas un path absolu (ex: "(graphe, ...)").
         # On remplace par erp_root (ancrage absolu) et on signale l'advisory dans le claim.
         looks_absolute = bool(
             file_path and (
@@ -262,11 +286,13 @@ def _seeds_to_claims_t3(
             content_type_id=3,
             layer=_LAYER_BY_CTID[3],
             kind="impact_caller",
-            claim=f"`{caller.get('text_excerpt', callee)}` appelle `{callee}` et propage l'impact.",
+            claim=(f"`{caller.get('text_excerpt', callee)}` appelle `{callee}` et propage l'impact"
+                   + (" (dans votre specifique)." if caller.get("origine") == "specifique" else ".")),
             sources=[Source(
                 status=status,
                 path=file_path,
                 line=int(line) if line else None,
+                origine=caller.get("origine"),
             )],
             confidence="high" if status == "CONFIRME_X13" else "low",
         ))
@@ -376,7 +402,9 @@ def _seeds_to_claims_t4(seeds: dict, counter: list[int]) -> list[Claim]:
         action_kind = prop.get("action_kind") or ""
         claim_text = hypothese
         if action_kind:
-            claim_text = f"{action_kind.capitalize()}. {hypothese}"
+            # Majuscule a la seule premiere lettre : `capitalize()` passait le reste en minuscules,
+            # et le symbole cite sortait sous un nom qui n'existe pas.
+            claim_text = f"{action_kind[:1].upper()}{action_kind[1:]}. {hypothese}"
         claims.append(Claim(
             id=_make_id(counter),
             content_type_id=4,
@@ -395,7 +423,7 @@ def _seeds_to_claims_t4(seeds: dict, counter: list[int]) -> list[Claim]:
 
 
 def _seeds_to_claims_t5(seeds: dict, erp_root: str, counter: list[int]) -> list[Claim]:
-    """Pistes : kind=hint. Les pistes n'ont pas de ref X.13 precise, on pointe vers erp_root."""
+    """Pistes : kind=hint. Les pistes n'ont pas de ref precise dans le standard, on pointe vers erp_root."""
     claims = []
     for h in (seeds.get("type_5") or {}).get("hints", []):
         intent = h.get("intent") or "Explorer une piste."
@@ -474,7 +502,9 @@ def _seeds_to_claims_t7(seeds: dict, erp_root: str, counter: list[int]) -> list[
         # Claim textuel = synthese de la table
         table_str = ""
         if table:
-            rows = [f"{row.get('valeur', '?')}={row.get('libelle', '?')}" for row in table[:7]]
+            # Les cles de la table (`CE4_TABLE` de build_report) : `code` et `label`. Lire `valeur` /
+            # `libelle` rendait « ?=? » pour chaque ligne.
+            rows = [f"{row.get('code', '?')}={row.get('label', '?')}" for row in table[:7]]
             table_str = " Table : " + ", ".join(rows) + "."
         claim_text = f"Table de codes metier {name}.{table_str} {note}".strip()
         claims.append(Claim(
@@ -506,7 +536,7 @@ def _seeds_to_claims_t8(seeds: dict, erp_root: str, counter: list[int]) -> list[
         f"Parametrage dossier suggere par les mots-cles {triggers}. "
         f"Commande d'exploration : `{grep_hint}`."
     )
-    abs_path = _abs_path_from_erp("Fichier/gtfdd.dhsd", erp_root)
+    abs_path = _dictionnaire(erp_root)
     return [Claim(
         id=_make_id(counter),
         content_type_id=8,
@@ -589,11 +619,13 @@ def _build_verdict(
 # --- Coverage ------------------------------------------------------------
 
 
-def _build_coverage(metrics: dict) -> Coverage:
+def _build_coverage(metrics: dict, version: str | None = None) -> Coverage:
     return Coverage(
         neo4j_status=_neo4j_status_canonical(metrics.get("couverture_neo4j", "disponible")),
         signal_ratio=float(metrics.get("signal_ratio", 0.0)),
         confiance=metrics.get("confiance_globale", "moyenne"),
+        # Transportee jusqu'au livrable au lieu d'y ecrire « X.13 » (#961).
+        version_verifiee=version,
     )
 
 
@@ -624,20 +656,25 @@ def build_facts_document(
     cleaned_request["keywords_metier"] = _filter_keywords(request.get("keywords_metier", []))
     selection_raw = evaluate_catalog(ctx)
     seeds = build_seeds(ctx, cleaned_request, candidates, evidence, erp_root)
+    # `--erp-root` se repete (lignes STANDARD du contrat) : le dictionnaire est cherche dans
+    # toutes, la premiere ancre les autres chemins.
+    racines = erp_root
+    erp_root = (_racines(erp_root) or [""])[0]
     metrics = compute_metrics(cleaned_request, candidates, evidence, selection_raw)
 
     # Generer les claims dans l'ordre du CATALOG (mais T1 d'abord pour faire la resolution
     # source_ref depuis chain_of_blame).
     counter = [0]
-    t1_claims = _seeds_to_claims_t1(seeds, counter)
+    version = (evidence.get("scope") or {}).get("version_verifiee")
+    t1_claims = _seeds_to_claims_t1(seeds, counter, version)
     # chain en T3, utilise T1 pour source_ref
     chain_claims = _seeds_to_claims_chain(seeds, t1_claims, counter)
     impact_claims, _ = _seeds_to_claims_t3(seeds, evidence, erp_root, counter)
     t4_claims = _seeds_to_claims_t4(seeds, counter)
     t5_claims = _seeds_to_claims_t5(seeds, erp_root, counter)
-    t6_claims = _seeds_to_claims_t6(seeds, evidence, erp_root, counter)
-    t7_claims = _seeds_to_claims_t7(seeds, erp_root, counter)
-    t8_claims = _seeds_to_claims_t8(seeds, erp_root, counter)
+    t6_claims = _seeds_to_claims_t6(seeds, evidence, racines, counter)
+    t7_claims = _seeds_to_claims_t7(seeds, racines, counter)
+    t8_claims = _seeds_to_claims_t8(seeds, racines, counter)
     t10_claims = _seeds_to_claims_t10(seeds, evidence, counter)
     t2_claims = _seeds_to_claims_t2(seeds, counter)
 
@@ -684,7 +721,7 @@ def build_facts_document(
         ))
 
     verdict = _build_verdict(cleaned_request, t4_claims, chain_claims)
-    coverage = _build_coverage(metrics)
+    coverage = _build_coverage(metrics, version)
 
     return FactsDocument(
         schema_version=SCHEMA_VERSION,
@@ -729,7 +766,8 @@ def _cli() -> int:
     ap.add_argument(
         "--erp-root",
         required=True,
-        help="Racine ERP pour reconstruire les chemins absolus (obligatoire : aucun\n             chemin par defaut, celui de l'editeur ne vaut que chez lui).",
+        action="append",
+        help="Ligne STANDARD du contrat de session, repetable dans l'ordre (sources et\n             fichiers) : la premiere ancre les chemins absolus, le dictionnaire est cherche\n             dans toutes. Obligatoire : aucun chemin par defaut.",
     )
     args = ap.parse_args()
 

@@ -19,8 +19,13 @@ Sortie JSON:
         "constant_line": "Const C_ZOOM_MaEntite_9400 = 9400    ;Ma nouvelle entite",
         "line_number": 2294,
         "already_exists": false,
+        "backup": "chemin/a5tczoom.dhsp.devkit.bak",
+        "backup_replaced": false,
         "error": null
     }
+
+La sauvegarde s'appelle `<fichier>.devkit.bak` : une copie `<fichier>.bak` faite a la main
+n'est jamais touchee. `backup_replaced` dit si une sauvegarde precedente du devkit existait.
 
 Exit codes: 0 = succes, 1 = erreur utilisateur, 2 = erreur interne
 """
@@ -34,6 +39,11 @@ import sys
 ENCODING = "iso-8859-1"
 LINE_END = "\r\n"
 MARKER = ";REGLE ECRITURE:"
+
+# Nom des sauvegardes que posent les scripts de ce skill (copie de write_file.py, vendoring
+# intra-skill). Un nom a eux, pour ne jamais toucher une copie `<fichier>.bak` faite a la
+# main par le collaborateur ; il finit par `.bak`, donc une regle d'ignore `*.bak` s'applique.
+SUFFIXE_SAUVEGARDE = ".devkit.bak"
 
 
 def build_constant_line(instance, num, comment):
@@ -69,6 +79,8 @@ def main():
         "constant_line": None,
         "line_number": None,
         "already_exists": False,
+        "backup": None,
+        "backup_replaced": False,
         "error": None,
     }
 
@@ -180,9 +192,10 @@ def main():
     # Backup avant ecriture (comme write_file/patch_file/convert_file) : ce script en etait
     # le seul depourvu, donc le seul ou une ecriture ratee ne laissait rien a restaurer.
     try:
-        backup = args.file + ".bak"
+        backup = args.file + SUFFIXE_SAUVEGARDE
         if os.path.exists(backup):
             os.remove(backup)
+            result["backup_replaced"] = True
         shutil.copyfile(args.file, backup)
         result["backup"] = os.path.abspath(backup)
     except Exception as e:
@@ -194,6 +207,24 @@ def main():
             f.write(encoded)
     except Exception as e:
         result["error"] = f"Erreur ecriture: {e}"
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        sys.exit(2)
+
+    # Relire l'effet : `success` se deduit du fichier RELU, pas de l'appel d'ecriture. Le
+    # script posait `success: true` juste apres `write()` -- vrai meme si le fichier sur
+    # le disque n'etait pas celui qu'il venait de composer.
+    try:
+        with open(args.file, "rb") as f:
+            relu = f.read()
+    except Exception as e:
+        relu = None
+        print(f"Erreur relecture: {e}", file=sys.stderr)
+    if relu != encoded:
+        result["error"] = (
+            "Relecture : le fichier relu n'est pas celui qui devait etre ecrit (%s octets "
+            "relus, %d voulus) -- l'ecriture est incomplete ou alteree. Version precedente : "
+            "%s." % ("aucun" if relu is None else len(relu), len(encoded),
+                     result.get("backup") or "aucune sauvegarde"))
         print(json.dumps(result, ensure_ascii=False, indent=2))
         sys.exit(2)
 

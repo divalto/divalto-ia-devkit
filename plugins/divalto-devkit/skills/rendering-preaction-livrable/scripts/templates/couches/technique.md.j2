@@ -46,11 +46,11 @@
 ### Sources consultees (audit interne)
 
 Les references ci-dessous sont extraites du `facts.json` et permettent a un auditeur
-de retrouver chaque affirmation dans le code X.13.
+de retrouver chaque affirmation dans le code du workspace (standard ou specifique, indique par source).
 
 {% for c in full_sources -%}
 - **{{ c.id }}** ({{ c.kind }}) -- {{ c.claim[:120] }}{% if c.claim|length > 120 %}...{% endif +%}
-{% for s in c.sources %}    - `{{ s.path }}`{% if s.line %}:{{ s.line }}{% endif %} -- [{{ s.status | replace('_', ' ') }}]{% if s.enclosing %} -- procedure `{{ s.enclosing }}`{% endif +%}
+{% for s in c.sources %}{% if s.nature %}    - {{ s.nature }} -- {{ s.path }}{% else %}    - `{{ s.path }}`{% if s.line %}:{{ s.line }}{% endif %} -- [{{ 'graphe' if s.status == 'X.12' else (s.status | replace('_X13', '') | replace('_', ' ')) }}]{% if s.origine %} -- {{ s.origine }}{% endif %}{% if s.enclosing %} -- procedure `{{ s.enclosing }}`{% endif %}{% endif +%}
 {% endfor %}
 {% endfor %}
 {% endif %}

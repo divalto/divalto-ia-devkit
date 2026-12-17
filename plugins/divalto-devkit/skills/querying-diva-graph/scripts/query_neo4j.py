@@ -5,8 +5,11 @@ les resultats bruts du MCP diva-mcp (mode consolidate).
 N'invoque jamais le MCP directement : c'est la responsabilite de l'orchestrateur LLM
 (principe "scripts pour determinisme, LLM pour appels MCP").
 
-Le graphe Neo4j est un snapshot X.12 -- tous les resultats portent un disclaimer
-"source: diva-mcp-x12, status: X.12" jusqu'a verification par searching-erp-sources.
+Le graphe diva-mcp est servi PAR VERSION (X.7 a X.13) : on interroge celui de la version du
+projet, confirmee par l'utilisateur, et `--version` la nomme dans la sortie (`version_graphe`,
+disclaimers). Les resultats restent advisory jusqu'a verification par searching-erp-sources.
+Les champs `source: "diva-mcp-x12"` / `status: "X.12"` sont des CODES historiques du statut
+« vu dans le graphe », quelle que soit la version interrogee -- pas une version.
 
 Couche "query" du pipeline d'analyse pre-action (parse / query / verify).
 """
@@ -51,6 +54,12 @@ def _is_pascal_case(token: str) -> bool:
     return bool(re.fullmatch(r"[A-Z][a-z]+(?:[A-Z][a-z]+)+", token))
 
 
+def _ressemble_a_une_routine(token: str) -> bool:
+    """`MenuBoutonNote`, mais aussi `Piece_Imprimer` / `Ent_Creation_Init` : la plupart des
+    routines DIVA ont des soulignes, et le seul PascalCase ne les reconnaissait jamais."""
+    return _is_pascal_case(token) or bool(re.fullmatch(r"[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+", token))
+
+
 def generate_queries(request: dict) -> list[dict]:
     """Selectionne les templates pertinents et produit les requetes Cypher."""
     queries: list[dict] = []
@@ -81,11 +90,11 @@ def generate_queries(request: dict) -> list[dict]:
                 "cypher": render_template("accesses_table", table_name=d),
             })
 
-    # 4. callers_of + dynamic_callers_of + xmt_callers_of : pour chaque PascalCase
-    #    dans keywords_techniques (likely function). Les trois relations (CALLS, DYNAMIC_CALL,
-    #    XMT_CALL) couvrent les invocations statiques, dynamiques et transactionnelles.
+    # 4. callers_of + dynamic_callers_of + xmt_callers_of : pour chaque nom de routine
+    #    dans keywords_techniques. Les trois modes de la relation CALLS (static, dynamic, xmt)
+    #    couvrent les invocations statiques, dynamiques et transactionnelles.
     for kw in request.get("keywords_techniques", [])[:3]:
-        if _is_pascal_case(kw):
+        if _ressemble_a_une_routine(kw):
             for tpl in ("callers_of", "dynamic_callers_of", "xmt_callers_of"):
                 queries.append({
                     "template": tpl,
@@ -108,21 +117,28 @@ def generate_queries(request: dict) -> list[dict]:
 # --- Mode consolidate ----------------------------------------------------
 
 
-def _base_disclaimers() -> list[str]:
+def _base_disclaimers(version: str | None = None) -> list[str]:
     return [
-        "Snapshot X.12 du standard ERP -- ne reflete pas X.13",
+        (f"Graphe diva-mcp du standard {version} (advisory)" if version else
+         "Graphe diva-mcp (advisory) -- version interrogee non dite"),
         "Toute recommandation d'action doit etre verifiee par searching-erp-sources",
     ]
 
 
-def consolidate(results_by_key: dict, neo4j_status: str = "ok") -> dict:
+def consolidate(results_by_key: dict, neo4j_status: str = "ok", version: str | None = None) -> dict:
     """Fusionne les resultats bruts en candidates_x12.json.
 
-    results_by_key : cles de forme `<template>:<parameter>`, valeurs = liste de rows Neo4j.
+    results_by_key : cles de forme `<template>:<parameter>`, valeurs = liste de rows Neo4j, ou
+    la reponse d'erreur du MCP rangee telle quelle (`{"error": ...}`) pour une requete en echec.
+
+    Une panne PARTIELLE garde ce qui a repondu : le statut passe de lui-meme a `partial` (une
+    partie a repondu) ou `unavailable` (aucune). Seul `unavailable` vide les candidats -- avant,
+    tout statut autre que `ok` les jetait, y compris ce qui avait repondu.
     """
     candidates = {
         "neo4j_status": neo4j_status,
-        "disclaimers": _base_disclaimers(),
+        "version_graphe": version,
+        "disclaimers": _base_disclaimers(version),
         "programs": [],
         "functions": [],
         "tables": [],
@@ -131,9 +147,12 @@ def consolidate(results_by_key: dict, neo4j_status: str = "ok") -> dict:
         "query_trace": [],
     }
 
-    if neo4j_status != "ok":
+    if neo4j_status == "unavailable":
+        # Aucun graphe n'a ete interroge : ne pas en nommer la version.
+        candidates["disclaimers"][0] = "Graphe diva-mcp non interroge (indisponible)"
+        candidates["version_graphe"] = None
         candidates["disclaimers"].append(
-            f"Neo4j status = {neo4j_status}. La phase de verification X.13 devient "
+            f"Neo4j status = {neo4j_status}. La phase de verification dans le code du workspace devient "
             "source principale (searching-erp-sources en mode direct).")
         return candidates
 
@@ -144,12 +163,40 @@ def consolidate(results_by_key: dict, neo4j_status: str = "ok") -> dict:
     entities: dict[str, dict] = {}
     callers: list[dict] = []
     accesses: list[dict] = []
+    en_echec: list[str] = []
+    coupees: list[str] = []
 
     for key, rows in results_by_key.items():
         template, _, parameter = key.partition(":")
+        tronquee = None
+        if isinstance(rows, dict) and isinstance(rows.get("rows"), list):
+            # Reponse tronquee de query_cypher (au-dela de 1 000 lignes) : `{rows, row_count,
+            # _truncated}`. Ce n'est pas un echec : on garde les lignes rendues, et la trace le dit.
+            tronquee = rows.get("row_count")
+            rows = rows["rows"]
+        if not isinstance(rows, list):
+            # Requete en echec : sa reponse d'erreur, pas un resultat vide. Avant, elle faisait
+            # planter la consolidation (`.get` sur une chaine) ; notee `[]`, elle passait pour
+            # « rien trouve » et laissait le statut a `ok`.
+            message = rows.get("error", rows) if isinstance(rows, dict) else rows
+            candidates["query_trace"].append({
+                "template": template, "parameter": parameter, "row_count": None,
+                "error": str(message)[:300],
+            })
+            en_echec.append(key)
+            continue
         candidates["query_trace"].append({
             "template": template, "parameter": parameter, "row_count": len(rows)
         })
+        if tronquee is not None:
+            candidates["query_trace"][-1]["tronquee_sur"] = tronquee
+        # Une recette qui rend son total (`total_appels`, xmt_callers_of) dit si son LIMIT l'a coupee :
+        # avant, 25 lignes sur 48 passaient pour la liste entiere, sans rien qui le signale.
+        totaux = [r.get("total_appels") for r in rows if isinstance(r, dict)]
+        total = max((t for t in totaux if isinstance(t, int)), default=None)
+        if total is not None and total > len(rows):
+            candidates["query_trace"][-1]["coupee_sur"] = total
+            coupees.append(f"{key} : {len(rows)} ligne(s) sur {total} appel(s)")
 
         for row in rows:
             # Convention : les rows Neo4j exposent des proprietes selon la requete.
@@ -203,6 +250,10 @@ def consolidate(results_by_key: dict, neo4j_status: str = "ok") -> dict:
                     }
                     if call_kind == "xmt" and row.get("xmt_function"):
                         entry["xmt_function"] = row.get("xmt_function")
+                    if row.get("callee_file"):
+                        # la declaration a laquelle le graphe rattache l'appel : un meme nom peut etre
+                        # declare par plusieurs fichiers, et le graphe ne departage pas
+                        entry["callee_file"] = row.get("callee_file")
                     callers.append(entry)
 
             if template == "accesses_table":
@@ -231,6 +282,39 @@ def consolidate(results_by_key: dict, neo4j_status: str = "ok") -> dict:
     candidates["entities"] = list(entities.values())
     candidates["relations"]["callers_of"] = callers[:50]
     candidates["relations"]["accesses"] = accesses[:50]
+    # La consolidation borne elle aussi ses listes : une coupe se dit, sinon une relance a
+    # `LIMIT = total_appels` perdrait ici, en silence, l'appelant qu'elle venait de rendre.
+    bornes = [("programs", len(programs), 25), ("functions", len(functions), 25),
+              ("relations.callers_of", len(callers), 50), ("relations.accesses", len(accesses), 50)]
+    coupes = ["%s : %d garde(s) sur %d" % (nom, borne, n) for nom, n, borne in bornes if n > borne]
+    if coupes:
+        candidates["disclaimers"].append(
+            "Liste(s) bornee(s) par la consolidation -- " + " ; ".join(coupes)
+            + ". Les lignes ecartees sont dans les resultats bruts (raw_results.json).")
+
+    if coupees:
+        candidates["disclaimers"].append(
+            "Liste d'appelants coupee par le LIMIT de la recette -- " + " ; ".join(coupees)
+            + ". Relancer la requete avec un LIMIT egal au total (querying-diva-graph, "
+            "reference/cypher-recipes.md, xmt_callers_of).")
+    if en_echec:
+        candidates["neo4j_status"] = "unavailable" if len(en_echec) == len(results_by_key) else "partial"
+    if en_echec and candidates["neo4j_status"] == "unavailable":
+        # Meme sortie qu'un `unavailable` declare : aucun graphe n'a reellement repondu.
+        candidates["disclaimers"][0] = "Graphe diva-mcp interroge sans reponse (toutes les requetes en echec)"
+        candidates["version_graphe"] = None
+    if candidates["neo4j_status"] == "unavailable":
+        candidates["disclaimers"].append(
+            f"Neo4j status = unavailable : {len(en_echec)} requete(s) en echec sur {len(results_by_key)}. "
+            "La phase de verification dans le code du workspace devient source principale "
+            "(searching-erp-sources en mode direct).")
+    elif candidates["neo4j_status"] != "ok":
+        combien = (f"{len(en_echec)} requete(s) en echec sur {len(results_by_key)}" if en_echec
+                   else "panne partielle declaree par l'orchestrateur")
+        candidates["disclaimers"].append(
+            f"Neo4j status = {candidates['neo4j_status']} : {combien}. Les candidats ne couvrent que les "
+            "requetes qui ont repondu ; la verification dans le code du workspace couvre le reste "
+            "(searching-erp-sources, recherche elargie comme en mode direct).")
 
     return candidates
 
@@ -250,7 +334,14 @@ def _cli() -> int:
     ap.add_argument("--neo4j-status", default="ok",
                     choices=["ok", "unavailable", "partial"],
                     help="Etat du MCP diva-mcp (mode consolidate).")
+    ap.add_argument("--version", default=None,
+                    help="Version du graphe interroge (celle du projet, confirmee par l'utilisateur) :"
+                         " nommee dans la sortie. Sans elle, la sortie dit qu'elle n'est pas dite.")
     args = ap.parse_args()
+
+    if args.version is not None and not re.fullmatch(r"X\.(?:[7-9]|1[0-3])", args.version):
+        print(f"--version {args.version} : le graphe est servi de X.7 a X.13 (forme X.NN).", file=sys.stderr)
+        return 2
 
     request_path = Path(args.request)
     if not request_path.exists():
@@ -263,7 +354,8 @@ def _cli() -> int:
         out = {
             "neo4j_status": "pending",
             "queries": queries,
-            "disclaimers": _base_disclaimers(),
+            "version_graphe": args.version,
+            "disclaimers": _base_disclaimers(args.version),
         }
         json.dump(out, sys.stdout, ensure_ascii=False, indent=2)
         sys.stdout.write("\n")
@@ -279,7 +371,7 @@ def _cli() -> int:
             return 2
         results = json.loads(Path(args.results).read_text(encoding="utf-8"))
 
-    out = consolidate(results, neo4j_status=args.neo4j_status)
+    out = consolidate(results, neo4j_status=args.neo4j_status, version=args.version)
     json.dump(out, sys.stdout, ensure_ascii=False, indent=2)
     sys.stdout.write("\n")
     return 0

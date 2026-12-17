@@ -53,11 +53,24 @@ Definit la correspondance entre les champs metier et leur position dans l'enregi
 | `Offset` | int >= 0 | Position en octets dans l'enregistrement (0-indexed) |
 | `Taille` | int > 0 | Taille du champ en octets |
 | `Description` | string | Optionnel. Description lisible |
+| `Justify` | `"right"` | Optionnel. Numerique cadre a droite : le script cadre lui-meme la valeur, dans l'enregistrement, la cle et la verification |
+| `Type` | `"B"`, `"C"`... | Optionnel. `"B"` : octets bruts, valeur en hexadecimal (cf. champs-binaires.md) |
+| `Horodatage` | `true` | Optionnel. Recoit l'heure de l'ecriture s'il n'est pas fourni (`datemc` des multi-choix) |
+
+Au niveau de la structure : `Keys` (index declares, cf. SKILL.md) et `Redater` (nom d'un
+index de `Keys` : chaque ecriture redate tous les enregistrements de meme cle -- un
+multi-choix entier, cf. multichoix.md) et `Rang` (`{"Valeur": <champ>, "Libelle": <champ>,
+"Definition": [<champs>]}` : ces enregistrements forment une liste ordonnee dont on retire un
+element par son rang ; une `Valeur` vide vaut le rang ; les champs `Definition` sont propres au
+premier enregistrement, qui les garde quand on retire le premier element).
 
 ### Contraintes
 
 - `Offset + Taille <= TailleEnreg` pour chaque champ
-- Les noms de champs doivent etre uniques
+- Les noms de champs doivent etre uniques ; deux champs peuvent lire la meme zone (le texte
+  d'un choix de multi-choix et sa vue de Type 3) : fournies ensemble -- ce que rend
+  `read_isam.py` --, elles sont acceptees si elles disent la meme chose (la plus large fait
+  foi), refusees sinon
 - Les offsets ne sont PAS forcement sequentiels (des zones reservees peuvent exister)
 
 ---
@@ -68,7 +81,7 @@ Un seul enregistrement a ecrire.
 
 ```json
 {
-    "Fichier": "{CHEMIN_FICHIERS}/a5f.dhfi",
+    "Fichier": "<arborescence specifique ({CHEMIN_SPECIFIQUE})>/a5fu.dhfi",
     "Structure": "structure_m4.json",
     "Donnees": {
         "Ce": "4",
@@ -85,6 +98,12 @@ Un seul enregistrement a ecrire.
 | `Fichier` | string | Chemin absolu vers le fichier .dhfi cible |
 | `Structure` | string | Nom du fichier de structure JSON (resolu relativement) |
 | `Donnees` | object | Paires NomChamp: valeur (toutes les valeurs sont des strings) |
+| `Rang` | entier | `--op delete` seulement : rang du choix a retirer d'un multi-choix (2 pour le deuxieme), cf. multichoix.md |
+
+Un fichier du standard ne se modifie jamais : un zoom specifique s'ecrit dans le `a5fu.dhfi` de
+l'arborescence specifique, pas dans le `a5f.dhfi` du standard ([cible-overlay.md](cible-overlay.md)).
+`{CHEMIN_SPECIFIQUE}` : valeur du **contrat de session** de `understanding-integrator-workspace`
+(sa page `reference/contrat-session.md`) -- le specifique du workspace, jamais un chemin par defaut.
 
 ---
 
@@ -94,7 +113,7 @@ Plusieurs enregistrements dans le meme fichier .dhfi.
 
 ```json
 {
-    "Fichier": "C:\\...\\a5f.dhfi",
+    "Fichier": "C:\\...\\a5fu.dhfi",
     "Structure": "structure_m4.json",
     "Donnees": [
         {"Ce": "4", "ZoomNum": "22109", "Lib": "Consommation"},
@@ -113,10 +132,16 @@ Tableau top-level, chaque element vise un fichier/structure different.
 
 ```json
 [
-    {"Fichier": "C:\\...\\a5f.dhfi", "Structure": "structure_m4.json", "Donnees": {"Ce": "4", "ZoomNum": "22111"}},
-    {"Fichier": "C:\\...\\fhsqldivalto.dhfi", "Structure": "structure_afsql.json", "Donnees": {"Ce": "A", "FichierHarmony": "gtfcons.dhfi"}}
+    {"Fichier": "C:\\...\\a5fu.dhfi", "Structure": "structure_m4.json", "Donnees": {"Ce": "4", "ZoomNum": "22111"}},
+    {"Fichier": "C:\\...\\fhsql.dhfi", "Structure": "structure_afsql.json", "Donnees": {"Ce": "A", "FichierHarmony": "gtfcons.dhfi"}}
 ]
 ```
+
+La declaration d'un fichier Harmony pour SQL (`Ce` = `A`) d'un fichier specifique se trouve dans le
+`fhsql.dhfi` du repertoire de la base, pas dans le `fhsqldivalto.dhfi` du repertoire du runtime :
+mesure sur trois bases X.13, le `fhsql.dhfi` de chaque base porte toutes les declarations du
+`fhsqldivalto.dhfi` (255), d'autres du standard (25), et, sur une base qui a du specifique, les
+fichiers specifiques de cette base -- qu'aucun `fhsqldivalto.dhfi` ne porte.
 
 ---
 
@@ -126,11 +151,12 @@ Tableau top-level, chaque element vise un fichier/structure different.
 - Encoding : **Windows-1252** (codepage 1252 / ANSI)
 - Les valeurs plus courtes que `Taille` sont **paddees a droite avec des espaces** (0x20)
 - Les valeurs plus longues que `Taille` sont **tronquees** silencieusement
-- **Cadrage droite** : les champs numeriques qui servent de cle d'index (ex: Ordre, ZoomNum)
-  doivent etre **cadres a droite avec espaces devant** dans la valeur passee.
-  Exemple : `"Ordre": "      14"` (6 espaces + "14"). L'index ISAM trie octet par octet
+- **Cadrage droite** : les champs numeriques (ex: Ordre, ZoomNum) sont stockes **cadres a
+  droite**. Declares `"Justify": "right"`, le script les cadre lui-meme ; sinon, passer la
+  valeur pre-cadree : `"Ordre": "      14"`. L'index ISAM trie octet par octet
   (espace 0x20 < chiffre 0x30+), un cadrage a gauche trie mal.
-- Les champs de la structure absents de `Donnees` restent remplis d'espaces
+- Les champs de la structure absents de `Donnees` restent remplis d'espaces a l'**insertion**
+  (sauf un champ `Horodatage`) ; en **update**, ils gardent leurs octets
 - Les champs de `Donnees` absents de la structure generent un warning (ignores)
 
 ---

@@ -161,7 +161,81 @@ def matches_filter(record, filters):
     return True
 
 
-def read_records(dll, file_path, structure, key, key_value=None, max_records=100, filters=None, reverse=False, reservation=b"P"):
+def chemin_unc(fichier: str) -> bool:
+    r"""Dit si le chemin est un chemin UNC (\\serveur\partage\...).
+
+    La DLL ISAM ne sait pas les ouvrir : `xisam_topenlong` leve
+    `OSError: [WinError -532462766] 0xE0434352` -- une exception .NET brute, sans rapport
+    visible avec le chemin, et `xisam_end` leve ensuite la meme. Mesure sur une copie
+    designee par `\\localhost\c$\...` ; la meme lecture par le chemin local passe. On
+    refuse donc AVANT D'OUVRIR le fichier -- l'ouverture est ce qui leve -- en disant
+    quoi faire.
+    """
+    p = (fichier or "").strip()
+    return p.startswith("\\") or p.startswith("//")
+
+
+MESSAGE_UNC = (
+    "Chemin UNC non supporte par la DLL ISAM : %s. "
+    "Elle leve une exception Windows brute (0xE0434352) que rien ne relie au chemin. "
+    "Marche a suivre : copier le couple .dhfd/.dhfi en local, operer sur la copie, "
+    "verifier le resultat par comparaison d'octets, puis recopier la paire vers la "
+    "cible reseau."
+)
+
+
+INDEX = "champ de l'index"
+
+
+def champ_de_rupture(structure, key):
+    """(champ, origine, debut) : le champ que --key-value designe, d'ou on le tient, et la partie de
+    ce champ que `key` donne deja ('' le plus souvent).
+
+    La valeur de cle suit ce que `key` donne deja apres la lettre d'index. Avec un seul index de cette
+    lettre declare dans `Keys`, c'est le champ de l'index qui commence a cette position : pour M2
+    (index A = Ce, Reg, Ordre), `--key A2` couvre `Ce` et la valeur vise `Reg` ; `--key A` ne couvre
+    rien et la valeur vise `Ce` ; `--key A2FI` commence `Reg`, et `--key-value C` le termine (`debut`
+    = 'FI'). Sans un index unique et exploitable, le 2e champ de la structure (comportement
+    historique, juste pour `--key A2` sur M2). Avant, c'etait toujours le 2e champ : `--key A
+    --key-value 2` comparait `Reg` (vide sur le premier choix) a `2` et s'arretait au premier
+    enregistrement, sans rien rendre ni rien dire.
+    """
+    champs = structure.get("Structure", [])
+    tailles = {c["Nom"]: c["Taille"] for c in champs}
+    lettre, reste = key[:1].upper(), key[1:]
+    index = [k for k in (structure.get("Keys") or {}).values()
+             if str(k.get("Letter", "")).upper() == lettre]
+    if len(index) == 1:
+        for nom in index[0].get("Fields", []):
+            if nom not in tailles:
+                break
+            if not reste:
+                return nom, "%s %s qui suit ce que --key donne" % (INDEX, lettre), ""
+            if len(reste) < tailles[nom]:
+                return nom, "%s %s que --key commence et que --key-value termine" % (INDEX, lettre), reste
+            reste = reste[tailles[nom]:]
+    if len(champs) > 1:
+        return (champs[1]["Nom"], "2e champ de la structure, faute d'un index %s unique et exploitable dans Keys"
+                % lettre, "")
+    return None, None, ""
+
+
+def valeur_de_cle(structure, key, key_value):
+    """La valeur telle qu'elle se pose dans la cle TDF. Un champ d'index cadre a droite (`Justify:
+    right` : `EnrNo`, `Ordre`...) se complete a gauche, comme dans l'enregistrement : `1325` sur
+    `EnrNo` (9) devient `     1325` -- complete a droite, il positionnait apres tous les numeros
+    courts, et la rupture rendait zero enregistrement. Sinon : la valeur ENTIERE, completee a 8 --
+    la tronquer a 8 caracteres positionnait un Nc de multi-choix plus long (16) sur un voisin de meme
+    debut (`AFFETAT_12` sur `AFFETAT_1`)."""
+    champ, origine, debut = champ_de_rupture(structure, key)
+    defn = next((c for c in structure.get("Structure", []) if c["Nom"] == champ), None)
+    if (defn and defn.get("Justify") == "right" and (origine or "").startswith(INDEX) and not debut
+            and len(key_value) <= defn["Taille"]):
+        return key_value.rjust(defn["Taille"])
+    return key_value.ljust(8)
+
+
+def read_records(dll, file_path, structure, key, key_value=None, max_records=100, filters=None, reverse=False, reservation=b"P", compte=None):
     """Lit les enregistrements d'un fichier ISAM.
 
     Args:
@@ -169,7 +243,10 @@ def read_records(dll, file_path, structure, key, key_value=None, max_records=100
         file_path: chemin du fichier .dhfi
         structure: dict de structure (depuis JSON)
         key: cle d'index (ex: "A4", "A2")
-        key_value: valeur de cle optionnelle pour positionner (ex: "FIC")
+        key_value: valeur de cle optionnelle pour positionner (ex: "FIC") ; la lecture s'arrete au
+                   premier enregistrement dont le champ vise (champ_de_rupture) ne la porte plus
+        compte: dict optionnel ; recoit `avant_filtres`, le nombre d'enregistrements lus dans la cle
+                avant les filtres -- de quoi dire si c'est la cle ou un filtre qui a tout ecarte
         max_records: nombre max d'enregistrements a lire
         filters: liste de filtres "Champ=Valeur"
         reverse: parcours en sens inverse (positionne en fin via 0xFF en fin de cle)
@@ -196,6 +273,10 @@ def read_records(dll, file_path, structure, key, key_value=None, max_records=100
         return None, "xisam_begin : aucun slot libre (2..16)"
     TACHE = ctypes.c_ushort(acquired)
 
+    if chemin_unc(file_path):
+        dll.xisam_end(TACHE)
+        return None, MESSAGE_UNC % file_path
+
     # Creer TDF et ouvrir le fichier
     tdf = (ctypes.c_byte * 1024)(*([0x20] * 1024))
     path_bytes = file_path.encode(ENCODING)
@@ -204,7 +285,11 @@ def read_records(dll, file_path, structure, key, key_value=None, max_records=100
 
     ret = dll.xisam_topenlong(TACHE, tdf, b"P")
     if ret != 0:
-        dll.xisam_end(TACHE)
+        # Sur un chemin UNC, `xisam_end` leve a son tour et masque l'erreur d'origine.
+        try:
+            dll.xisam_end(TACHE)
+        except OSError:
+            pass
         return None, f"Erreur ouverture fichier: code {ret}"
 
     # Positionner la cle (KEY[0] = lettre index, KEY[1..] = valeur)
@@ -213,8 +298,10 @@ def read_records(dll, file_path, structure, key, key_value=None, max_records=100
 
     key_end = 261 + len(key)
     if key_value:
-        padded = key_value.ljust(8)
-        for i, c in enumerate(padded[:8]):
+        # cadrage du champ vise (valeur_de_cle) : a droite pour un champ d'index cadre a droite,
+        # sinon la valeur entiere completee a 8
+        padded = valeur_de_cle(structure, key, key_value)
+        for i, c in enumerate(padded[:256 - len(key)]):
             tdf[key_end + i] = ord(c)
         key_end += len(padded)
 
@@ -236,6 +323,9 @@ def read_records(dll, file_path, structure, key, key_value=None, max_records=100
     # Positionnement et direction sont portes par TDF.KEY (lettre + valeur + eventuel 0xFF pour reverse).
     ret = read_fn(TACHE, tdf, record, record_size, reservation)
 
+    check_field, _origine, debut = champ_de_rupture(structure, key) if key_value else (None, None, "")
+    attendu = (debut + key_value).strip() if key_value else ""
+
     records = []
     count = 0
     saturation_warned = False
@@ -243,13 +333,11 @@ def read_records(dll, file_path, structure, key, key_value=None, max_records=100
         raw = bytes(record)
         decoded = decode_record(raw, structure)
 
-        # Si key_value, verifier que le 2e champ (typiquement Reg) correspond encore.
+        # Si key_value, verifier que le champ qu'elle vise la porte encore (champ_de_rupture).
         # C'est la detection applicative de rupture de cle (Ce change, Reg change, etc.).
-        if key_value:
-            if len(structure["Structure"]) > 1:
-                check_field = structure["Structure"][1]["Nom"]
-                if decoded.get(check_field, "").strip() != key_value.strip():
-                    break
+        if check_field:
+            if decoded.get(check_field, "").strip() != attendu:
+                break
 
         # Appliquer les filtres
         if filters:
@@ -273,6 +361,8 @@ def read_records(dll, file_path, structure, key, key_value=None, max_records=100
     dll.xisam_tcloselong(TACHE, tdf)
     dll.xisam_end(TACHE)
 
+    if compte is not None:
+        compte["avant_filtres"] = count
     return records, None
 
 
@@ -291,7 +381,9 @@ def main():
     parser.add_argument("--structure", required=True, help="Chemin du fichier structure JSON")
     parser.add_argument("--structure-dir", default=None, help="Repertoire des structures")
     parser.add_argument("--key", required=True, help="Cle d'index (ex: A4, A2)")
-    parser.add_argument("--key-value", default=None, help="Valeur de cle pour filtrer (ex: FIC)")
+    parser.add_argument("--key-value", default=None,
+                        help="Valeur du champ d'index qui suit ce que --key donne deja : --key A2 --key-value FIC "
+                             "(menu : Ce=2, Reg=FIC) ; --key A --key-value 2 (Ce=2)")
     parser.add_argument("--max", type=int, default=100, help="Nombre max d'enregistrements (defaut: 100)")
     parser.add_argument("--filter", action="append", default=[], help="Filtre Champ=Valeur (cumulable)")
     parser.add_argument("--fields", default=None, help="Champs a afficher (separes par virgule)")
@@ -332,6 +424,7 @@ def main():
         sys.exit(2)
 
     # Lire
+    compte = {}
     records, error = read_records(
         dll, args.file, structure,
         key=args.key,
@@ -340,11 +433,26 @@ def main():
         filters=args.filter,
         reverse=args.reverse,
         reservation=args.reservation.encode("ascii"),
+        compte=compte,
     )
 
     if error:
         print(f"Erreur : {error}", file=sys.stderr)
         sys.exit(2)
+
+    if args.key_value and not records:
+        # Un zero n'est pas muet : dire a quel champ la valeur a ete comparee -- ou, si la cle a rendu
+        # des enregistrements, que ce sont les filtres qui les ont tous ecartes.
+        champ, origine, debut = champ_de_rupture(structure, args.key)
+        lus = compte.get("avant_filtres", 0)
+        if lus:
+            # `lus` est plafonne par --max : la lecture s'arrete la, il peut y en avoir d'autres
+            borne = " (lecture arretee a --max %d, il peut y en avoir d'autres)" % args.max if lus >= args.max else ""
+            print("%d enregistrement(s) lu(s) dont %s vaut %s%s, aucun ne passe le(s) filtre(s) %s."
+                  % (lus, champ, ascii(debut + args.key_value), borne, ascii(args.filter)), file=sys.stderr)
+        else:
+            print("Aucun enregistrement dont %s vaut %s (%s) a partir de la cle %s."
+                  % (champ, ascii(debut + args.key_value), origine, ascii(args.key)), file=sys.stderr)
 
     # Filtrer les champs si --fields
     if args.fields and records:

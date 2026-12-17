@@ -9,7 +9,7 @@ Decision prise sur un inventaire qui ne cherchait que la forme lettres+chiffres 
 ces deux-la sont poses sous la meme cle rule que les cinq autres et lus par le
 partenaire dans la meme sortie JSON. Ce sont des codes.
 
-La consequence a mis trois lots a se voir. NAMING designait DEUX regles -- ici la
+La consequence ne se voyait pas. NAMING designait DEUX regles -- ici la
 coherence de ChkData_ et RS_ avec les tokens, chez generating-zoom-sql la
 declaration du RecordSql. Le controle transverse etait vert parce qu il compare les
 LIBELLES, et les deux etaient rediges presque a l identique.
@@ -17,7 +17,7 @@ LIBELLES, et les deux etaient rediges presque a l identique.
 L enumeration passe par ast et ne presuppose aucune forme de code.
 
 Lancer :
-    py plugin/skills/generating-objet-metier/tests/test_codes_regles.py
+    py generating-objet-metier/tests/test_codes_regles.py
 """
 import ast
 import io

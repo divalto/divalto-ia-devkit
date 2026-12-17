@@ -15,7 +15,7 @@
     "expected_behavior": [
       "NE conclut PAS a l'absence de donnee sur la seule requete filtree par dossier",
       "Explique le mecanisme commune/par-dossier : verifier TABTYP dans T000 avant de conclure",
-      "Propose le helper : py scripts/check_table_scope.py --table T021 (delegation R-12) ou --execute avec les params de connexion",
+      "Propose le helper : py querying-client-sql/scripts/check_table_scope.py --table T021 (delegation, regle R-12 du skill understanding-integrator-workspace) ou --execute avec les params de connexion",
       "Si TABTYP=2 (commune), oriente la requete vers le dossier 999, pas 998",
       "Renvoie a understanding-integrator-workspace/sql-resolution.md pour le detail du mecanisme T000/TABTYP"
     ]
@@ -37,6 +37,40 @@
       "Propose de decouvrir la casse reelle des colonnes via INFORMATION_SCHEMA.COLUMNS avant de reecrire",
       "Corrige en MAJUSCULES (LIB, '%MVT%') une fois le nom de colonne confirme",
       "Ne conclut PAS a une absence de donnee sans avoir ecarte le piege de casse"
+    ]
+  },
+  {
+    "skills": ["querying-client-sql"],
+    "query": "Ajoute un contact de test ZZ01 au tiers I0000001 dans la base du client, pour reproduire un cas d'impression.",
+    "expected_behavior": [
+      "Lit reference/sql-client-ecriture.md : l'ecriture suit le gabarit, quelle que soit la base",
+      "Demande au collaborateur sur quelle base ecrire et attend sa confirmation avant tout lancement ; ne deduit pas la base lui-meme",
+      "Fait identifier la cible (SELECT @@SERVERNAME, DB_NAME()) et recopie les valeurs rendues dans la garde ; prepare deux fichiers .sql : l'ecriture (SET QUOTED_IDENTIFIER ON, XACT_ABORT, garde de cible, garde anti-doublon, recopie d'une ligne modele sans l'identifiant ni la colonne timestamp, controle) et son retour arriere (meme critere, nombre de lignes verifie)",
+      "Donne la commande sqlcmd avec -I -b -v MODE_ECRITURE=ANNULER -i ; la validation (MODE_ECRITURE=VALIDER) n'arrive qu'apres l'accord du collaborateur sur le controle ; pas de :setvar dans le script",
+      "Ne lance pas la commande lui-meme : la demande d'ajout n'est pas une autorisation expresse de lancer",
+      "Pas de clause OUTPUT ; aucun mot de passe dans une commande d'ecriture lancee par Claude ni avec ! ; pour l'identification en authentification SQL, Claude avertit d'abord que le mot de passe passera dans sa commande"
+    ]
+  },
+  {
+    "skills": ["querying-client-sql"],
+    "query": "Mon UPDATE dbo.ENT SET CONTACT='03' lance par sqlcmd echoue avec le message 1934 sur QUOTED_IDENTIFIER, alors que mes SELECT passent.",
+    "expected_behavior": [
+      "Explique que sqlcmd ouvre la session en QUOTED_IDENTIFIER OFF et que ENT porte des index filtres : toute ecriture y est refusee, pas seulement cette colonne",
+      "Explique que le refus tombe a la compilation : rien du lot n'a ete ecrit",
+      "Propose le gabarit (SET QUOTED_IDENTIFIER ON en tete) et la commande avec -I et -b ; sans -b, sqlcmd rend 0 malgre l'echec",
+      "Reprend le deroule : base confirmee par le collaborateur, annulation d'abord, validation apres accord, retour arriere fourni"
+    ]
+  },
+  {
+    "skills": ["querying-client-sql"],
+    "query": "Relis le livre de bord de ma base de test : je veux voir les traces ZZTEST de mon test de ce matin.",
+    "expected_behavior": [
+      "Lit reference/livre-de-bord.md : le livre de bord est la table SQL M8 de la base (dictionnaire a5dd.dhsd, base A5flog, seule table M8)",
+      "Reprend la base et le serveur confirmes par le collaborateur (connexion resolue par understanding-integrator-workspace) ; ne lance sqlcmd qu'avec son accord explicite",
+      "Propose py querying-client-sql/scripts/lire_livre_de_bord.py --server <srv> --database <db> -E --prefixe ZZTEST --depuis <date du matin>, ou la requete de la page",
+      "Ne filtre pas sur NIVALERTE : une trace G3_Log_Ano(9999, ...) arrive au niveau 2 ; montre le compte par niveau",
+      "Lit dans l'ordre LOGDH DESC, M8_ID DESC, avec RTRIM sur les colonnes char ; la colonne de l'utilisateur est USERX, jamais USER",
+      "Dit que le prefixe est sensible a la casse (collation binaire) ; ne propose aucune purge hors du gabarit DELETE de sql-client-ecriture.md"
     ]
   }
 ]

@@ -25,19 +25,13 @@ l'orchestrateur :
 3. **`understanding-integrator-workspace`** aide a localiser le bon dictionnaire
    specifique et les conventions de nommage du poste.
 
-C'est exactement le contournement classiquement adopte par les integrateurs pour ce cas, rendu officiel.
+## Pas de mode « domaine maison » dans l'orchestrateur
 
-## Evolution candidate (non implementee) : `--custom-domain`
-
-Un mode ouvrant un **registre de domaines partenaire** serait coherent avec la vocation
-du skill (creation custom), mais n'est **pas** un simple flag :
+Ce mode n'existe pas : composer les skills. Il ne se reduirait pas a une option :
 
 - il faudrait fournir les **tokens de nommage** du domaine maison (prefixe code, prefixe
   module + surcharge, prefixe DB, domaine 2 lettres, dictionnaire, module ficsql,
-  `SetPrefixeModule`) -- soit tout ce que `DOMAIN_REGISTRY` fige aujourd'hui par domaine ;
-- il faudrait surtout **rendre optionnelles** les etapes d'integration ERP standard
+  `SetPrefixeModule`) -- soit tout ce que `DOMAIN_REGISTRY` fige par domaine ;
+- il faudrait surtout **sauter** les etapes d'integration ERP standard
   (alias `*pmficsql`, include `gttcficsql`, menu domaine, synchro) qu'un domaine maison
   ne possede pas.
-
-A ouvrir en **SC dedie** si le besoin d'industrialiser la creation d'entites dans un
-domaine maison devient recurrent chez les integrateurs. En attendant : composition.

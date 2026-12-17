@@ -37,6 +37,10 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# La relecture est partagee par les ecrivains du skill : elle vit dans dhsf_modify.py.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dhsf_modify import avec_relecture, relire_ecriture  # noqa: E402
+
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -102,8 +106,9 @@ def build_replacements(params: dict, template_name: str) -> list[tuple[str, str]
         # (only replace in the masque section, be careful)
     ]
 
-    # Remove None entries (no-op when token == replacement)
-    return [(old, new) for old, new in replacements if old is not None and old != new]
+    # Remove None entries (no-op when token == replacement) -- before unpacking: with the default vue_camel or
+    # vue_lower an entry is None, and unpacking it raised a TypeError.
+    return [r for r in replacements if r is not None and r[0] != r[1]]
 
 
 def update_timestamp(content: str) -> str:
@@ -400,16 +405,19 @@ def generate(template_key: str, params: dict, output_path: str) -> dict:
     # Normalize line endings to CRLF
     content = content.replace("\r\n", "\n").replace("\n", "\r\n")
 
-    output.write_bytes(content.encode("iso-8859-1"))
+    attendu = content.encode("iso-8859-1")
+    output.write_bytes(attendu)
 
-    result = {
-        "success": True,
+    # Relire : `success` se deduit du fichier relu (il etait pose en dur apres l'ecriture).
+    relecture = relire_ecriture(output, attendu)
+    result = avec_relecture({
+        "success": None,
         "output": str(output.resolve()),
         "template": template_key,
-        "file_size": output.stat().st_size,
+        "file_size": relecture["octets"],
         "replacements_applied": len(replacements),
         "warnings": warnings,
-    }
+    }, relecture)
 
     return result
 
@@ -443,6 +451,14 @@ def main():
         print(f"Error: invalid JSON in --params: {e}", file=sys.stderr)
         sys.exit(1)
 
+    # Un gabarit de masque ecran n'est pas un masque d'impression : rien n'est ecrit sous un nom .dhsi.
+    if os.path.splitext(args.output)[1].lower() == ".dhsi":
+        print(json.dumps({"success": False, "output": args.output,
+                          "error": "%s : un masque d'impression (.dhsi) ne se genere pas depuis un gabarit "
+                                   "de masque ecran. Utiliser le skill manipulating-dhsi-screens. Rien ecrit."
+                                   % os.path.basename(args.output)}, ensure_ascii=False, indent=2))
+        sys.exit(1)
+
     result = generate(args.template, params, args.output)
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
@@ -453,4 +469,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

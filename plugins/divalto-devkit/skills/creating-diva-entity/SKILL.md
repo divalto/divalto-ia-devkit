@@ -1,12 +1,12 @@
 ---
 name: creating-diva-entity
 description: >
-  Orchestre la creation de bout en bout d'une entite metier custom dans un domaine STANDARD du referentiel ERP (DAV, Retail, GRM...) ; un domaine maison (prefixe/dico propre au partenaire, ex. <prefixe>_) n'est pas gere (cf. section "Portee et limites").
-  A partir des parametres utilisateur (domaine, entite, table, champ cle, description),
-  enchaine : calcul des noms, generation RecordSql, Module Check, Zoom SQL, bloc d'alias,
-  validation croisee inter-fichiers, dictionnaire, compilation, ISAM et menu.
-  Orchestration LLM avec 14 checkpoints de validation humaine — Claude s'arrete
-  apres chaque etape significative pour expliquer et attendre le feu vert.
+  Orchestre la creation de bout en bout d'une entite metier custom dans un domaine
+  STANDARD du referentiel ERP (DAV, Retail, GRM...) ; un domaine maison (prefixe ou
+  dictionnaire propre au partenaire, ex. {prefixe}_) n'est pas gere (cf. section "Portee
+  et limites"). Claude s'arrete apres chaque etape significative pour expliquer et attendre
+  le feu vert. A utiliser quand le partenaire veut creer une nouvelle entite metier (table,
+  RecordSql, Module Check, Zoom SQL, masque, menu) dans un domaine standard.
 ---
 
 # Creating DIVA Entity
@@ -29,7 +29,7 @@ de generation. Les skills suivants doivent etre disponibles :
 
 ## Portee et limites
 
-Entites custom **dans un domaine STANDARD enregistre** (DAV, Retail, GRM...) uniquement ; un domaine maison (prefixe/dico propre au partenaire, ex. `<prefixe>_` / `<prefixe>_gtfdd.dhsd`) est **hors perimetre** -> composition (`managing-diva-dictionaries` + `generating-zoom-sql` + `manipulating-dhsf-screens`). Detail + evolution `--custom-domain` : [reference/scope-domaine-maison.md](reference/scope-domaine-maison.md).
+Entites custom **dans un domaine STANDARD enregistre** (DAV, Retail, GRM...) uniquement ; un domaine maison (prefixe/dico propre au partenaire, ex. `<prefixe>_` / `<prefixe>_gtfdd.dhsd`) est **hors perimetre** -> composition (`managing-diva-dictionaries` + `generating-zoom-sql` + `manipulating-dhsf-screens`). Detail : [reference/scope-domaine-maison.md](reference/scope-domaine-maison.md).
 
 ## Carte des checkpoints
 
@@ -50,28 +50,31 @@ Parametres requis de l'utilisateur :
 | Table SQL | RtlFamRglt |
 | Champ cle | RgltFam |
 | Description | Famille de reglement |
+| Code enregistrement de la table (`ce_value`, un caractere) | A |
+| Numero du message « non trouve » (`MSG_NON_TROUVE`) | celui de votre fichier de messages |
 | Repertoire de sortie | output |
+| Sources du standard, et du specifique si une cible FK est une entite du partenaire -- requis seulement si des FK sont validees a CP1bis (etape 3) | `{CHEMIN_ERP_STANDARD}` et `{CHEMIN_SPECIFIQUE}` du contrat de session de `understanding-integrator-workspace` |
 
 ### Etape 0 : Pre-check advisory -- unicite de l'entite (optionnel)
 
-> **Advisory, non bloquant**. Base sur le **snapshot X.12** du standard ERP via `diva-mcp`. Ne reflete pas les modifications apportees au standard depuis. **Ne JAMAIS en faire un garde-fou de decision** -- c'est une aide a la decouverte, pas une validation.
+> **Advisory, non bloquant**. Base sur le graphe `diva-mcp` de la version du projet (`version=` confirmee par l'utilisateur, regle R-17 du skill `understanding-integrator-workspace`). **Ne JAMAIS en faire un garde-fou de decision** -- c'est une aide a la decouverte, pas une validation.
 
 Avant de lancer la generation, verifier via `diva-mcp` (si disponible) si une entite ou une table du meme nom existe deja dans le standard :
 
 ```cypher
-// Chercher si une DomainEntity du meme nom existe deja
-MATCH (e:DomainEntity) WHERE toLower(e.name) = toLower($entite) RETURN e;
+// Une table de ce nom (DictTable.name, celui de la table SQL) ou de ce NomOdbc (nomodbc), dictionnaires courants.
+// Le graphe ne porte pas d'entite metier : l'entite et la table SQL se cherchent sur les deux.
+MATCH (t:DictTable) WHERE t.is_version = false
+  AND (toLower(t.name) IN [toLower($entite), toLower($table)] OR toLower(t.nomodbc) IN [toLower($entite), toLower($table)])
+RETURN t.name, t.nomodbc, t.dico LIMIT 10;
 
-// Chercher si une DbTable du meme nom existe deja (canonique)
-MATCH (t:DbTable) WHERE toLower(t.table_name) = toLower($table) RETURN t;
-
-// Chercher si un RecordSql du meme nom existe deja
-MATCH (rs:RecordSQL) WHERE toLower(rs.name) = toLower($nom_vue_pressenti)
-RETURN DISTINCT rs.program, rs.name LIMIT 10;
+// Chercher si un RecordSql (vue) du meme nom existe deja
+MATCH (d:RecordSqlDef) WHERE toLower(d.name) = toLower($nom_vue_pressenti)
+RETURN DISTINCT d.dhsq_file, d.name LIMIT 10;
 ```
 
 Si un resultat est trouve, l'orchestrateur doit **presenter l'information** au collaborateur, **sans bloquer** :
-- "Une entite/table/RecordSql du meme nom existe dans le snapshot X.12 (programme X, domaine Y). A verifier avec la version X.13 courante avant de continuer."
+- "Une table ou un RecordSql du meme nom existe dans le graphe de la version du projet (dictionnaire X, ou fichier de vues Y). A verifier dans le code du workspace avant de continuer."
 
 Si `diva-mcp` n'est pas disponible ou si la verification echoue, continuer sans bloquer -- c'est purement advisory.
 
@@ -80,7 +83,7 @@ Si `diva-mcp` n'est pas disponible ou si la verification echoue, continuer sans 
 Invoquer le skill `naming-diva-entities` :
 
 ```
-py .claude/skills/naming-diva-entities/scripts/compute_names.py \
+py naming-diva-entities/scripts/compute_names.py \
     --domaine {DOMAINE} --entite {ENTITE} --nomrecordsql {NOM_RSQL} \
     --champ-cle {CHAMP_CLE} --description "{DESCRIPTION}" \
     [--champ-libelle {CHAMP_LIBELLE}] [--no-libelle] > {OUTPUT_DIR}/tokens.json
@@ -90,7 +93,7 @@ Le nom `{NOM_RSQL}` est le nom de la vue / RecordSql (ex `RaceChienSQL`). La
 table SQL est derivee par `compute_names.py` (le script n'a pas d'argument
 `--table`).
 
-Verifier : `collision_detected` doit etre `false`. Si `true`, relancer avec `--nom-vue`.
+Verifier : `collision_detected` doit etre `false`. Si `true`, relancer avec un `--nomrecordsql` distinct de la table SQL.
 
 **Champ libelle** : si la table utilise un champ libelle autre que `Libelle`
 (ex: `Lib` de Nature 40 declare globalement dans le dictionnaire), preciser
@@ -115,34 +118,31 @@ Detail complet (sous-etapes a/b/c/d + CP1bis) : [reference/fk-detection.md](refe
 Invoquer le skill `generating-recordsql` :
 
 ```
-py .claude/skills/generating-recordsql/scripts/generate_rsql.py \
+py generating-recordsql/scripts/generate_rsql.py \
     --file {OUTPUT_DIR}/tokens.json --output "{OUTPUT_DIR}/{fichier_rsql}"
 ```
 
-Puis valider :
+Puis valider (`{CHEMIN_FICHIERS}` : les dictionnaires du standard livre ; lire aussi `non_verifie`) :
 
 ```
-py .claude/skills/generating-recordsql/scripts/validate_rsql.py \
-    --path "{OUTPUT_DIR}/{fichier_rsql}" --tokens {OUTPUT_DIR}/tokens.json
+py generating-recordsql/scripts/validate_rsql.py \
+    --path "{OUTPUT_DIR}/{fichier_rsql}" --tokens {OUTPUT_DIR}/tokens.json --search-dir "{CHEMIN_FICHIERS}"
 ```
 
 ### Etape 3 : Generer Module Check
 
-Invoquer le skill `generating-objet-metier`. Si des FK ont ete validees a **CP1bis**, les propager via `--fk` (cf. FK-01) -- cela genere automatiquement les imports `Module "Gttmchk<cible>.dhop"` et les procedures `Check_<SRC>_Field_<CHAMP>(+_Lib)` :
-
+Invoquer le skill `generating-objet-metier`. Si des FK ont ete validees a **CP1bis**, les propager via `--fk` (cf. FK-01) -- cela genere automatiquement l'import du `Module` de controle de chaque cible et les procedures `Check_<SRC>_Field_<CHAMP>(+_Lib)`. Avec `--fk`, `--search-dir` est obligatoire : un par ligne de `{CHEMIN_ERP_STANDARD}`, plus `{CHEMIN_SPECIFIQUE}` si une cible est une entite du partenaire ; le module de chaque cible y est lu (fichier `<ff>tmchk<cible>.dhsp` qui definit `Find_<cible>`), jamais deduit de son nom :
 ```
-py .claude/skills/generating-objet-metier/scripts/generate_mchk.py \
-    --file {OUTPUT_DIR}/tokens.json \
-    --output "{OUTPUT_DIR}/{fichier_mchk}" \
-    [--fk CHAMP1:TARGET1:ZOOM1] [--fk CHAMP2:TARGET2] ...
+py generating-objet-metier/scripts/generate_mchk.py \
+    --file {OUTPUT_DIR}/tokens.json --ce Ce1,{ce_value} --msg-non-trouve {MSG_NON_TROUVE} \
+    --output "{OUTPUT_DIR}/{fichier_mchk}" [--fk CHAMP1:TARGET1:ZOOM1] [--fk CHAMP2:TARGET2] ... [--search-dir "<sources du standard>" ...]
 ```
 
-Sans `--fk`, le Module Check est genere standard, comme avant le support des FK.
+Sans `--fk`, le Module Check est genere standard. Lire `avertissements` : une cible sans module dans les sources lues n'a ni `Module` ni appel (verifier la cible) ; une recherche a plusieurs parametres obligatoires est a completer avant la compilation. `--ce` reprend le code enregistrement demande au depart (`ce_value`, le meme qu'a l'etape 8) ; `--msg-non-trouve`, le message « non trouve » de votre fichier de messages.
 
 Puis valider :
-
 ```
-py .claude/skills/generating-objet-metier/scripts/validate_mchk.py \
+py generating-objet-metier/scripts/validate_mchk.py \
     --path "{OUTPUT_DIR}/{fichier_mchk}" --tokens {OUTPUT_DIR}/tokens.json
 ```
 
@@ -151,21 +151,21 @@ py .claude/skills/generating-objet-metier/scripts/validate_mchk.py \
 Invoquer le skill `generating-zoom-sql` :
 
 ```
-py .claude/skills/generating-zoom-sql/scripts/generate_zoom.py \
+py generating-zoom-sql/scripts/generate_zoom.py \
     --file {OUTPUT_DIR}/tokens.json --output "{OUTPUT_DIR}/{fichier_zoom}"
 ```
 
 Puis valider :
 
 ```
-py .claude/skills/generating-zoom-sql/scripts/validate_zoom.py \
+py generating-zoom-sql/scripts/validate_zoom.py \
     --path "{OUTPUT_DIR}/{fichier_zoom}" --tokens {OUTPUT_DIR}/tokens.json
 ```
 
 ### Etape 5 : Generer le bloc d'alias (script local)
 
 ```
-py .claude/skills/creating-diva-entity/scripts/generate_alias.py \
+py creating-diva-entity/scripts/generate_alias.py \
     --file {OUTPUT_DIR}/tokens.json --output "{OUTPUT_DIR}/alias_{NomVue}.txt"
 ```
 
@@ -173,7 +173,7 @@ py .claude/skills/creating-diva-entity/scripts/generate_alias.py \
 
 > **PREREQUIS -- formules normes-graphiques (2026-04-23)**
 >
-> Avant toute manipulation de groupbox / champ / position, LIRE `manipulating-dhsf-screens/reference/normes-graphiques.md` section 5 "Formules". Ne JAMAIS iterer aveuglement sur les positions -- l'incident RaceChat du 2026-04-23 a montre 4+ iterations perdues (titres tronques, erreur "clip grille" mal diagnostiquee) parce que la charte n'a pas ete consultee.
+> Avant toute manipulation de groupbox / champ / position, LIRE `manipulating-dhsf-screens/reference/normes-graphiques.md` section 5 "Formules". Ne JAMAIS iterer aveuglement sur les positions -- un incident reel a coute 4+ iterations perdues (titres tronques, erreur "clip grille" mal diagnostiquee) parce que la charte n'a pas ete consultee.
 >
 > Rappel des 3 formules critiques :
 >
@@ -182,14 +182,14 @@ py .claude/skills/creating-diva-entity/scripts/generate_alias.py \
 > | Taille d'un groupbox standard | `taille = NbLignes * espacement (10 / 12 / 14) + 18` -- taille=30 si 1 ligne |
 > | Reserve titre en haut du groupbox | premier champ a `Y >= Y(groupbox) + 15` |
 > | Gap entre 2 groupbox consecutives | `>= 8` unites |
-> | Bornes de grille (erreur "clip grille") | `max_X <= nb_col * 4` et `max_Y <= nb_lig * 14` |
+> | Bornes de grille (avertissement "clip grille") | `max_X <= nb_col * 4` et `max_Y <= nb_lig * 9` |
 >
-> Toute generation ou modification du masque (template initial, `dhsf_add_fk.py`, `dhsf_modify.py add-field/add-column/add-page`) invoque automatiquement `validate_groupbox_layout()` et retourne `post_validation` dans le JSON. **Lire `post_validation.violations` apres chaque operation** : une violation `severity=error` (DHSF01/DHSF04/DHSF05) signifie que la compilation xwin7 echouera avec "Objet en dehors de la clip grille".
+> Toute modification du masque (`dhsf_add_fk.py`, les actions de `dhsf_modify.py` qui ecrivent) rejoue automatiquement tous les controles du skill (DHSF01 a DHSF09) et retourne `post_validation` dans le JSON ; le template initial ne se valide pas seul (`dhsf_modify.py --action validate`). **Lire `post_validation` apres chaque operation**, `nouvelles` en tete : une violation `severity=error` (DHSF01, DHSF06 a DHSF09) signale un masque casse ; DHSF04/DHSF05 (clip grille) sont des avertissements, comme pour xwin7, dont la compilation reussit en les signalant.
 
 Invoquer le skill `manipulating-dhsf-screens` (template zoom) :
 
 ```
-py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_template.py \
+py manipulating-dhsf-screens/scripts/dhsf_template.py \
     --template zoom \
     --output "{OUTPUT_DIR}/{prefix_module}mz{entity_lower}_sql.dhsf" \
     --params '{
@@ -216,7 +216,7 @@ Le fichier genere est en ISO-8859-1+CRLF (gere par dhsf_template.py).
 Si des FK ont ete validees a CP1bis, enrichir le masque avec `dhsf_add_fk.py` (cf. FK-02) :
 
 ```
-py .claude/skills/manipulating-dhsf-screens/scripts/dhsf_add_fk.py \
+py manipulating-dhsf-screens/scripts/dhsf_add_fk.py \
     --path "{OUTPUT_DIR}/{prefix_module}mz{entity_lower}_sql.dhsf" \
     --rsql {NOM_RSQL} \
     --src-table {NOM_TABLE} \
@@ -238,7 +238,7 @@ Le compteur `<id>` est global au masque, coherent avec la convention Divalto.
 
 Si un bloc `[champ]` correspondant n'existe pas (champ FK pas encore present dans le masque), le script emet un warning et ajoute la procedure dans `[diva]` ; le bloc `[champ]` reste a ajouter manuellement (ou via `dhsf_modify.py add-field`).
 
-**Post-validation layout** : `dhsf_add_fk.py` retourne un `post_validation` dans le JSON. Verifier `violations[].severity == "error"` avant de passer a l'etape suivante. En cas d'erreur DHSF01/DHSF04/DHSF05, ajuster les positions/tailles et re-valider (`dhsf_modify.py --action validate`).
+**Post-validation layout** : `dhsf_add_fk.py` retourne un `post_validation` dans le JSON. Verifier `post_validation.nouvelles` (ce que la modification a ajoute) avant de passer a l'etape suivante. Sur une erreur DHSF01, ou un avertissement DHSF04/DHSF05 nouveau, ajuster les positions/tailles et re-valider (`dhsf_modify.py --action validate`).
 
 Sans `--fk`, aucune modification (inutile d'appeler le script).
 
@@ -252,7 +252,7 @@ Sans `--fk`, aucune modification (inutile d'appeler le script).
 ### Etape 6 : Validation croisee inter-fichiers (script local)
 
 ```
-py .claude/skills/creating-diva-entity/scripts/cross_validate.py \
+py creating-diva-entity/scripts/cross_validate.py \
     --rsql "{OUTPUT_DIR}/{fichier_rsql}" \
     --mchk "{OUTPUT_DIR}/{fichier_mchk}" \
     --zoom "{OUTPUT_DIR}/{fichier_zoom}" \
@@ -279,16 +279,16 @@ Presenter a l'utilisateur les fichiers generes et les resultats de validation :
 
 Collecte collaborative des champs metier : description semantique -> nom PascalCase -> deduction Nature via `suggest_nature.py` (3 seuils de confiance) -> CP3bis validation. Socle audit ajoute automatiquement.
 
-Detail sous-etapes + checkpoint CP3bis : [reference/champs-metier.md](reference/champs-metier.md).
+Detail sous-etapes + checkpoint CP3bis : [reference/champs-metier.md](reference/champs-metier.md) ; suffixes de nom : [reference/suffix-taxonomy.md](reference/suffix-taxonomy.md).
 
 ### Etape 8 : Dictionnaire (skill `managing-diva-dictionaries`)
 
 Generer les blocs puis inserer dans une copie {REPERTOIRE_TRAVAIL} du dictionnaire :
 
 ```
-py .claude/skills/managing-diva-dictionaries/scripts/generate_dhsd_block.py \
+py managing-diva-dictionaries/scripts/generate_dhsd_block.py \
     --stdin --output {OUTPUT_DIR}/blocs.json < params.json
-py .claude/skills/managing-diva-dictionaries/scripts/insert_dhsd_blocks.py \
+py managing-diva-dictionaries/scripts/insert_dhsd_blocks.py \
     --dhsd "{REPERTOIRE_TRAVAIL}/{DICT_lower}.dhsd" --blocks {OUTPUT_DIR}/blocs.json
 ```
 
@@ -305,8 +305,8 @@ Les champs de `params.json["fields"]` sont ceux valides au CP3bis.
 
 ### Etape 9 : Inserer alias dans gtpmficsql.dhsp
 
-Copier `gtpmficsql.dhsp` dans {REPERTOIRE_TRAVAIL}, inserer le contenu de `alias_{NomVue}.txt`
-**APRES le dernier Alias existant** (~ligne 9661), pas au debut du fichier.
+Le pack X.13 ne livre pas ce source : seulement l'objet `gtpmficsql.dhop`. Le collaborateur doit l'avoir -- le lui dire avant de copier. Copier
+`gtpmficsql.dhsp` dans {REPERTOIRE_TRAVAIL}, inserer le contenu de `alias_{NomVue}.txt` **APRES le dernier Alias existant** (~ligne 9661), pas au debut du fichier.
 
 ### Etape 10 : Inserer Declaration dans gttcficsql.dhsp
 
@@ -353,18 +353,18 @@ Les sources ne sont **pas encore** dans un sous-projet (c'est l'etape 13) : cas 
 -> harness, qui **emprunte** profil/implicite a un `.dhpt` reel (cf. `compiling-diva-projects`).
 
 ```
-py .claude/skills/compiling-diva-projects/scripts/generate_harness.py \
+py compiling-diva-projects/scripts/generate_harness.py \
     --from-dhpt "<.dhpt ERP du workspace, ex. divalto.dhpt>" --with-zdiva \
     --output-dir "{REPERTOIRE_TRAVAIL}/harness" \
     --sources "{REPERTOIRE_TRAVAIL}/{fichier_rsql}" "{REPERTOIRE_TRAVAIL}/{fichier_mchk}" "{REPERTOIRE_TRAVAIL}/{fichier_zoom}"
-py .claude/skills/compiling-diva-projects/scripts/compile_project.py --action buildall \
+py compiling-diva-projects/scripts/compile_project.py --action buildall \
     --project "{REPERTOIRE_TRAVAIL}/harness/projet/harness.dhpt" \
     --profile "<borrowed_profile>" --log-path "{REPERTOIRE_TRAVAIL}/harness/log/compil.txt"
 ```
 
 Le `borrowed_profile` retourne par la 1re commande est le `--profile` de la 2e. Le verdict est **deja applique** dans le JSON (`success`) -- ne pas le re-juger sur `Erreur(s)=0`.
 
-Si `success: true` → passer a l'etape suivante. Sinon corriger et recompiler.
+Si `success: true` → passer a l'etape suivante. Sinon corriger et recompiler. Un harness vert prouve que les sources **compilent**, pas qu'elles **tournent** (l'ERP ne charge jamais ses objets) : la validation fonctionnelle vient apres le cablage (etape 13) et la compilation du vrai `.dhpt`.
 
 > **CHECKPOINT CP6 -- Compilation**
 > Presenter au collaborateur :
@@ -405,33 +405,33 @@ Synchroniser la base de donnees pour creer la table SQL a partir du dictionnaire
 Choisir un numero de zoom libre dans la plage du domaine (plage de numeros attribuee par module ERP).
 
 ```
-py .claude/skills/writing-isam-files/scripts/write_isam.py \
+py writing-isam-files/scripts/write_isam.py \
     --params-file {OUTPUT_DIR}/data_zoom.json \
-    --structure-dir .claude/skills/writing-isam-files/scripts/structures
+    --structure-dir writing-isam-files/scripts/structures
 ```
 
-Champs M4 obligatoires : voir `writing-isam-files/reference/a5f-zoom-record.md` pour la structure complete (20+ champs). Points de vigilance : `ZoomFic=ZOOMSQL` (pas le nom physique), `MsqEcran`/`ModTrait` referent les fichiers **compiles** (.dhof/.dhop).
+Champs M4 obligatoires : voir `writing-isam-files/reference/a5f-zoom-record.md` pour la structure complete (20+ champs). Points de vigilance : `ZoomFic=ZOOMSQL` (pas le nom physique), `MsqEcran`/`ModTrait` referent les fichiers **compiles** (.dhof/.dhop). Le `Fichier` de `data_zoom.json` est le `a5fu.dhfi` de l'arborescence specifique, jamais le `a5f.dhfi` du standard (skill `writing-isam-files`, page `reference/cible-overlay.md`).
 
 ### Etape 16 : Constante zoom (skill `writing-diva-files`)
 
-
+Le fichier du standard ne se modifie jamais : la constante s'ajoute a la copie specifique de `a5tczoom.dhsp`, dans les sources specifiques (`{CHEMIN_SPECIFIQUE}`). **Si cette copie existe deja** (une entite precedente l'a creee), y ajouter la constante, sans la recopier : une nouvelle copie depuis le standard effacerait les constantes deja ajoutees, et le controle de doublons du script ne les verrait plus. **Seulement si elle n'existe pas encore**, copier `a5tczoom.dhsp` du standard dans les sources specifiques, puis y ajouter la constante.
 ```
-py .claude/skills/writing-diva-files/scripts/add_zoom_constant.py \
-    --file "{CHEMIN_CIBLE}/a5tczoom.dhsp" \
+py writing-diva-files/scripts/add_zoom_constant.py \
+    --file "<sources specifiques ({CHEMIN_SPECIFIQUE})>/a5tczoom.dhsp" \
     --instance "{NomVue}" --num "{numero}" --comment "{Description}"
 ```
 
 > **CHECKPOINT CP9 -- Zoom des zooms**
 > Presenter au collaborateur :
 > - Le numero de zoom choisi et pourquoi (plage du domaine, premier libre)
-> - L'enregistrement M4 insere dans a5f.dhfi : champs ZoomNum, ZoomEnr, MsqEcran, ModTrait
-> - La constante ajoutee dans a5tczoom.dhsp : nom, valeur, commentaire
+> - L'enregistrement M4 insere dans a5fu.dhfi : champs ZoomNum, ZoomEnr, MsqEcran, ModTrait
+> - La constante ajoutee dans la copie specifique de a5tczoom.dhsp : nom, valeur, commentaire
 > Attendre validation avant l'ajout au menu.
 
 ### Etape 17 : Menu domaine (skill `writing-isam-files`)
 
-> **Preambule -- fermer l'ERP avant cette etape** : l'ecriture ISAM sur `g3f.dhfi`
-> (fichier physique du menu, nom logique `Xmenuf`) doit etre faite ERP ferme
+> **Preambule -- fermer l'ERP avant cette etape** : l'ecriture ISAM sur `g3fu.dhfi`
+> (overlay specifique du menu `g3f.dhfi`, nom logique `Xmenuf`) doit etre faite ERP ferme
 > pour eviter locks et cache stale. Procedure : **Autres actions > Se deconnecter**
 > dans l'ERP, puis fermer le navigateur. Cf. skill [`writing-isam-files`](../writing-isam-files/SKILL.md) section "Fichiers sensibles ERP".
 
@@ -454,7 +454,7 @@ Voir [reference/menu-domain.md](reference/menu-domain.md) pour le detail :
 
 ### Etape 18 : Visibilite F7 via M1 (skill `writing-isam-files`)
 
-RETEX (2026-04-23) : **M4 seul ne suffit pas**. Sans enreg M1 (`Ce=5`) dans `a5f.dhfi` pour ce `ZoomNum`, le zoom est **invisible via F7**.
+RETEX (2026-04-23) : **M4 seul ne suffit pas**. Sans enreg M1 (`Ce=5`) pour ce `ZoomNum`, le zoom est **invisible via F7** ; ceux d'un zoom custom s'ecrivent dans `a5fu.dhfi`.
 
 Pattern : 1 enreg M1 par domaine de visibilite (typique = M4.Ap ; multi-domaine pour tables communes type Pays/Devise, ex `ZoomNum=540` visible en DAV+DCPT+DPAIE = 3 M1).
 
@@ -485,7 +485,7 @@ Le script `cross_validate.py` verifie 7 regles inter-fichiers :
 | Script | Role | Entree | Sortie |
 |--------|------|--------|--------|
 | `scripts/generate_alias.py` | Genere le bloc de 16 alias | JSON tokens (stdin ou fichier) + --output | JSON rapport + fichier alias |
-| `scripts/cross_validate.py` | Coherence inter-fichiers | --rsql --mchk --zoom --tokens [--alias] | JSON rapport (errors/warnings) |
+| `scripts/cross_validate.py` | Coherence inter-fichiers | --rsql --mchk --zoom --tokens [--alias] | JSON rapport (errors/warnings) ; exit 0 si valide (avertissements compris), 1 des qu'une erreur ; non nul aussi sur une erreur d'utilisation ou de lecture |
 | `scripts/templates/alias_block.txt.j2` | Template Jinja2 alias | (utilise par generate_alias.py) | — |
 | `scripts/_naming.py` | Calcul des tokens de nommage (vendored) | (utilise localement si besoin) | — |
 

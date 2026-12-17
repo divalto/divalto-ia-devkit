@@ -21,6 +21,29 @@ local n'est **pas** le nom SQL.
 > Ne jamais deduire le nom SQL du libelle ni du NomOdbc. Si le nom exact n'est pas
 > connu avec certitude -> decouverte (section 5).
 
+### Exception mesuree : le champ `User` a pour colonne `USERX`
+
+Le champ `User` (dictionnaire `a5dd.dhsd`, `NomOdbc=Utilisateur`) a pour colonne SQL
+**`USERX`** -- son sous-champ « User pour sql » --, pas `USER`. Et `USER` ne leve aucune
+erreur : c'est une fonction SQL Server, qui rend l'utilisateur de la session. Une requete qui
+l'ecrit compare l'utilisateur de la session, pas la colonne : `WHERE USER = 'dbo'` vaut pour
+toutes les lignes ou pour aucune, sans message (mesure : session `dbo`, toutes les lignes du
+livre de bord `M8` retenues).
+
+Mesure sur la base du standard X.13 et sur la base d'un projet X.13 : la colonne `USERX` existe
+dans 30 tables du schema `dbo` (et dans une table d'un autre schema, dans la base du standard) ;
+aucune colonne ne s'appelle `USER`. Verifier avant d'ecrire la requete :
+
+```sql
+SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE COLUMN_NAME IN ('USER', 'USERX')
+ORDER BY TABLE_SCHEMA, TABLE_NAME;
+```
+
+Seul ce cas est mesure : ne pas en tirer de regle pour d'autres mots reserves. Devant un nom de
+champ qui en est un, decouvrir la colonne (section 5).
+
 ## 2. Collation binaire = sensible a la casse ET aux accents
 
 La base est generalement en collation **binaire** (observe : `Latin1_General_BIN`).

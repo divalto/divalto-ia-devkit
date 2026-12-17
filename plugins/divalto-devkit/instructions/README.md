@@ -1,6 +1,6 @@
 # Skills DIVA -- Guide d'installation
 
-Skills Claude Code pour la generation et validation de code DIVA (ERP Divalto Infinity X.13).
+Skills Claude Code pour la generation et validation de code DIVA (ERP Divalto Infinity ; le pack nomme par les mesures des skills est, au 2026-11-01, X.13 p223a).
 
 ---
 
@@ -19,11 +19,25 @@ avant toute autre action.
 |-------|---------|-------------|--------------|
 | [Claude Code](https://claude.ai/code) | Derniere version | Oui | Voir site officiel |
 | Python (launcher `py`) | 3.14+ | Oui | https://www.python.org/downloads/ |
-| Jinja2 | 3.1+ | Oui | `py -m pip install Jinja2` |
-| MCP `diva-mcp` (Neo4j X.12 advisory) | -- | **Non** | Config `.mcp.json` -- token fourni par Stephane sur demande. Sans ce MCP, le skill `analyzing-diva-request` bascule automatiquement en mode "verification X.13 directe" |
-| MCP Playwright | Derniere | Si `testing-erp` utilise | `npx @playwright/mcp@latest` |
+| Paquets Python des scripts : PyYAML, Jinja2, Markdown | voir `requirements.txt` | Oui | `py -m pip install -r plugins/divalto-devkit/requirements.txt` -- `install.py` signale ceux qui manquent |
+| MCP `diva-mcp` (graphe de la version du projet, advisory) | -- | **Non** | Config `.mcp.json` -- cle saisie par le skill `configuring-diva-mcp`. Sans ce MCP, le skill `analyzing-diva-request` bascule automatiquement en mode "verification directe dans le code du workspace" |
+| MCP Playwright | Derniere | Pour `testing-erp` dans le client web (non livre par le plugin) | `npx @playwright/mcp@latest` |
 
 > **Important** : utiliser le launcher `py` (pas `python` ni `python3`).
+
+> **`py` doit etre lancable par Claude Code.** Les hooks du devkit (protection des fichiers DIVA et
+> du plugin, garde-fou diva-mcp, RETEX) sont lances par `py` : sans lui, aucun ne tourne. Apres
+> avoir installe Python, **redemarrez Claude Code**, qui garde le PATH de son lancement. S'il ne
+> trouve pas `py`, un message le dit a l'ouverture de session ; pour le detail, lancer
+> `claude --debug` et chercher `Executable not found in $PATH`.
+>
+> **Deux installations de Python** sont proposees par python.org : l'installeur classique (un vrai
+> `py.exe`) et le *Python install manager*, ou `py` est un alias d'application. Les deux
+> conviennent, a une exception mesuree : la CLI `claude` installee par npm (version 2.1.170) ne
+> lance pas cet alias -- ses hooks echouent alors que `py` repond dans un terminal, et le message
+> d'ouverture ne le voit pas. L'application de bureau, elle, le lance. Avec cette CLI, prenez
+> l'installeur classique et desactivez les alias d'execution d'application de Python dans les
+> parametres de Windows.
 
 ---
 
@@ -55,6 +69,12 @@ avant toute autre action.
 
 ### Methode 2 -- Archive (`install.py`)
 
+> **Methode ancienne, en principe plus remise.** Ce qui suit decrit l'archive d'origine. L'`install.py`
+> livre avec le plugin ne copie plus ni skills ni hook : il initialise le workspace (bloc de regles
+> dans `CLAUDE.md`, `4PRINCIPLES.md`, `CATALOG.md`, `RETEX-skills.md`). Une ancienne archive a pose
+> sa propre copie du hook dans `<projet>/.claude/hooks/` : les mises a jour du plugin ne
+> l'atteignent pas.
+
 1. Decompresser l'archive dans un dossier temporaire
 2. Ouvrir un terminal dans le dossier decompresse
 3. Executer `py install.py`
@@ -62,11 +82,11 @@ avant toute autre action.
 5. Confirmer l'installation
 
 Le script :
-- Supprime automatiquement l'ancienne version des skills si elle existe
-- Copie les skills dans `<chemin>/.claude/skills/`
-- Installe un hook de protection empechant Claude de modifier les skills
 - Depose `4PRINCIPLES.md` a la racine du workspace (reference canonique des 4 regles de qualite, non ecrase s'il existe deja)
+- Depose `CATALOG.md` (ecrase) et `RETEX-skills.md` (non ecrase s'il existe deja)
 - Injecte les regles DIVA dans `<chemin>/CLAUDE.md`
+
+Il ne copie **ni les skills ni les hooks** : ils font partie du plugin, installe par Claude Code.
 
 > **Option** : `py install.py --oui` pour passer les confirmations (usage scripte).
 
@@ -74,15 +94,20 @@ Structure attendue apres installation :
 
 ```
 votre-workspace/
-├── CLAUDE.md
-└── .claude/
-    ├── settings.json          (hooks de protection)
-    ├── hooks/
-    │   └── protect_skills.py  (bloque Edit/Write sur skills/)
-    └── skills/                (skills du devkit -- catalogue complet : skill discovering-skills)
+├── CLAUDE.md          (bloc de regles DIVA injecte)
+├── 4PRINCIPLES.md
+├── CATALOG.md
+└── RETEX-skills.md
 ```
 
-> **Creer vos propres skills locaux.** Les skills ci-dessus sont distribues en **lecture seule** (le hook `protect_skills.py` bloque tout `Edit`/`Write` sous `.claude/skills/`). Pour ajouter **vos propres** skills, editables et non geres par le devkit, **prefixez leur nom par `workspace-`** (ex. `workspace-mon-outil`) : le hook les laisse passer.
+Le plugin lui-meme (skills et hooks) n'est pas dans le workspace : Claude Code l'installe dans
+`~/.claude/plugins/cache/divalto/divalto-devkit/<version>/`. Catalogue complet : skill `discovering-skills`.
+
+> **Les skills du devkit ne se modifient pas.** Une modification locale est ecrasee a la mise a jour
+> suivante du plugin, et elle masque le defaut au lieu de le faire corriger : pour faire evoluer un skill,
+> ajoutez une entree dans `RETEX-skills.md`. Le bloc de regles injecte dans `CLAUDE.md` le demande aussi a Claude.
+>
+> **Creer vos propres skills.** Les fichiers du plugin installe (skills, hooks, pages, configuration) sont en **lecture seule** : le hook `protect_skills.py` bloque tout `Edit`/`Write` dans le repertoire du plugin. Vos **propres** skills, editables et non geres par le devkit, se placent dans `~/.claude/skills/<nom>/` (tous vos projets) ou `<projet>/.claude/skills/<nom>/` (ce projet seulement), sous le nom de votre choix : le hook les laisse passer. Le hook ne voit que les outils `Edit` / `Write` : une ecriture faite par un script ou une commande shell (Bash, PowerShell) n'est pas interceptee.
 
 ---
 
@@ -90,7 +115,7 @@ votre-workspace/
 
 Le **catalogue complet et toujours a jour** est expose par le skill **`discovering-skills`** :
 vue panoramique par workflow (analyse / creation / modification / fichiers / ISAM / validation /
-test-doc / reference), detail d'un skill, recherche par mot-cle. Invoquez-le simplement --
+test-doc / migration / reference), detail d'un skill, recherche par mot-cle. Invoquez-le simplement --
 par ex. « quels skills DIVA ? », « quel skill pour faire Y ? », « explique-moi <skill> ».
 Reference statique equivalente : `CATALOG.md` (depose a la racine du workspace a l'installation).
 
@@ -170,11 +195,27 @@ l'autorisation pour ecrire dans `RETEX-skills.md`.
 **Vous n'avez rien a envoyer.** Les entrees sont poussees automatiquement en issues sur
 le depot du devkit par le skill `pushing-retex-to-github` : c'est le canal de remontee,
 et il ne demande aucun geste manuel.
+Seules partent les entrees qui concernent le devkit : un champ `Skill(s)` qui ne cite que
+des skills d'autres plugins ou des outils maison garde l'entree dans votre journal. Un
+workspace dont l'envoi n'a jamais ete initialise n'envoie rien, et le dit a chaque ecriture
+du RETEX.
+
+**Si le fichier `RETEX-skills.md` manque** dans un workspace qui porte les signes d'un usage
+du devkit (des sources DIVA, un `.gitignore` qui nomme ses fichiers, ou les fichiers deposes
+par l'initialisation), un message le signale a l'ouverture de chaque nouvelle session (hook
+`check_retex_present.py`) : lancer l'initialisation du devkit. Pour ne plus le voir sans
+activer le RETEX, poser un fichier vide `.retex-desactive` a la racine du workspace -- ou dans
+un dossier parent, ce qui fait alors taire tous les workspaces qu'il contient.
+
+**Ce que le push a fait** est ecrit a cote du RETEX : `.retex-push.log` (trace ligne a ligne)
+et `.retex-push.out.log` (sortie complete). Une issue creee sans ses labels (compte sans droit
+`Triage`) y est signalee en erreur ; un push ulterieur fait avec ce droit pose les labels
+manquants.
 
 Votre retour d'experience permet d'identifier les frictions, corriger les bugs,
 et ameliorer les templates de generation.
 
-La version des skills installes est indiquee dans le champ `Version skills` du RETEX.
+La version des skills installes est indiquee par Claude dans le champ `Version skills` du RETEX.
 Cela permet de savoir rapidement si un probleme signale a deja ete corrige.
 
 ---
@@ -182,7 +223,19 @@ Cela permet de savoir rapidement si un probleme signale a deja ete corrige.
 ## Mettre a jour le plugin
 
 Les skills evoluent : corrections, nouvelles pages, nouveaux skills. La mise a jour se fait
-normalement par l'interface marketplace de Claude Code.
+normalement par l'interface marketplace de Claude Code, ou en ligne de commande :
+
+```
+claude plugin update divalto-devkit@divalto
+```
+
+> **Le nom qualifie est obligatoire.** `claude plugin update divalto-devkit` repond
+> « Plugin not found » -- verifie. Il faut la forme `<plugin>@<marketplace>`. La mise a
+> jour cree un nouveau repertoire de version et demande un redemarrage pour s'appliquer.
+
+> **Votre cle API diva-mcp n'est pas perdue.** La mise a jour installe un `.mcp.json`
+> neuf, sans votre cle -- mais le repertoire de la version precedente reste en place, et
+> un hook la reprend au demarrage de session suivant. Vous n'avez rien a faire.
 
 > **Pourquoi cette section existe** : l'interface marketplace n'est pas toujours accessible
 > depuis une session conversationnelle. La procedure manuelle ci-dessous est le **repli**.
@@ -194,9 +247,12 @@ normalement par l'interface marketplace de Claude Code.
 cd <votre-clone-du-marketplace>
 git pull
 
-# 2. Reinstaller les skills et les regles
+# 2. Reecrire le bloc de regles de CLAUDE.md (et CATALOG.md)
 py plugins/divalto-devkit/instructions/install.py
 ```
+
+Les skills eux-memes ne se mettent a jour que par `claude plugin update divalto-devkit@divalto` :
+`install.py` ne touche pas aux skills.
 
 `install.py` reecrit le bloc `diva-skills:rules` de votre `CLAUDE.md` **entre ses marqueurs**
 (`<!-- diva-skills:rules -->` ... `<!-- /diva-skills:rules -->`) : ce que vous avez ecrit
@@ -244,14 +300,34 @@ lance les scripts Python via le terminal, en suivant ces instructions).
   « genere le RecordSql de l'entite X », « compile le projet », « lis le fichier
   ISAM Y ». Claude choisit le bon skill et lance ses scripts.
 
-L'appel direct `py .claude/skills/<skill>/scripts/<script>.py` reste reserve au
-**depannage / test CLI hors Claude** (exemple ci-dessous).
+### Ou vivent les scripts, et pourquoi les exemples ne donnent pas de chemin complet
 
-Exemple de test CLI hors Claude (skill `generating-recordsql`) :
+Les pages des skills ecrivent leurs commandes sous la forme
+`py <skill>/scripts/<script>.py ...` : un chemin **relatif au repertoire des skills**.
+C'est volontaire -- ce repertoire n'est pas au meme endroit selon la facon dont vous avez
+installe le plugin, et aucune des deux formes completes n'est vraie chez tout le monde :
+
+| Installation | Repertoire des skills |
+|---|---|
+| Marketplace (methode 1) | `~/.claude/plugins/cache/divalto/divalto-devkit/<version>/skills/` |
+| Archive `install.py` (methode 2) | `<votre-projet>/.claude/skills/` |
+
+Le chemin de la marketplace porte le **numero de version** : il change a chaque mise a
+jour du plugin, donc aucune page ne peut l'ecrire en dur.
+
+Claude, lui, n'a pas ce probleme : il a charge le skill, il sait d'ou, et il complete le
+chemin tout seul. **C'est le mode d'emploi normal** -- vous decrivez la tache, Claude
+lance les scripts.
+
+Pour un **test CLI hors Claude**, placez-vous dans le repertoire des skills et lancez la
+commande telle qu'elle est ecrite dans la page. Exemple avec `generating-recordsql` :
 
 ```
-py .claude/skills/generating-recordsql/scripts/generate_rsql.py \
+cd ~/.claude/plugins/cache/divalto/divalto-devkit/<version>/skills
+py generating-recordsql/scripts/generate_rsql.py \
     --params --domaine Retail --entite FamRglt --table RtlFamRglt \
     --champ-cle RgltFam --description "Famille de reglement" \
     --output "output/rtlrsfamrglt.dhsq"
 ```
+
+Pour retrouver `<version>` sans la chercher : `ls ~/.claude/plugins/cache/divalto/divalto-devkit/`.

@@ -3,10 +3,10 @@ name: discovering-skills
 description: >
   Point d'entree du devkit DIVA. Aide le collaborateur a decouvrir les skills
   disponibles et leur portee : vue panoramique par workflow (analyse / creation
-  / modification / fichiers / ISAM / validation / test-doc / reference), detail
+  / modification / fichiers / ISAM / validation / test-doc / migration / reference), detail
   d'un skill precis, recherche par mot-cle, filtrage par workflow ou verbe. A
   utiliser quand le collaborateur demande "que peux-tu faire ?", "liste des
-  skills", "explique-moi <X>", "quel skill pour faire Y ?". Porte aussi la
+  skills", "explique-moi {X}", "quel skill pour faire Y ?". Porte aussi la
   **discipline d'invocation** du devkit DIVA : (1) la documentation des skills
   (`reference/*.md`) est la source autoritaire pour toute question de
   convention/regle/nommage/structure -- le filesystem n'est jamais source
@@ -93,6 +93,11 @@ Examples concrets :
 
 **Pourquoi cette regle** : les skills encapsulent (a) les conventions de la plateforme, (b) les protocoles de validation (`check_*`, `validate_*`), (c) les pieges connus catalogues par RETEX. Court-circuiter un skill par une commande improvisee = reproduire des operations sans les garde-fous. Le resultat peut sembler equivalent mais perd la coherence et la tracabilite.
 
+**Un constat attribue a un outil se cite depuis la sortie de son script.** « Le linter signale X »
+veut dire : le script du skill (`lint_diva.py` pour linting-diva-code) a ete lance, et sa sortie porte
+X avec le code de sa regle. Une analyse faite a la main, meme guidee par les pages d'un skill, se
+presente comme telle -- jamais sous le nom de l'outil (#668, #670, #677, #678, #681, #682, #683).
+
 **Quand cette regle ne s'applique pas** :
 
 - Question hors perimetre DIVA (ex: question sur Git, Docker, Python pur).
@@ -120,13 +125,14 @@ auto-execute un script.
 
 **Frontiere CLAUDE-TOOL** : si le tool `Skill` echoue *reellement* a charger un skill
 (rien ne se charge), c'est un bug **Claude Code amont** a remonter -- hors devkit. Le
-contournement de depannage (`py .claude/skills/<skill>/scripts/<x>.py`) reste valable
+contournement de depannage (`py <skill>/scripts/<x>.py`, depuis le repertoire des
+skills -- voir `instructions/README.md`) reste valable
 hors session Claude ; piege encodage : un pipe Bash ajoute un BOM UTF-8, preferer un
 script Python inline pour l'ISO-8859-1 (cf. `writing-diva-files`).
 
-> Symptome RETEX #134 (« le skill renvoie son README sans executer ») = chargement
-> **attendu** des instructions **+** discipline manquante (il faut enchainer sur
-> l'execution), **pas** un skill casse.
+> Un skill qui « renvoie son README sans executer » n'est **pas** casse (#134) : le
+> chargement des instructions est **attendu**, c'est l'enchainement sur l'execution qui
+> manque.
 
 ### Application a Claude
 
@@ -142,7 +148,7 @@ Ces trois regles concernent **le comportement de Claude lors d'une session sur u
 ## Modes du script query_catalog.py
 
 ```bash
-py .claude/skills/discovering-skills/scripts/query_catalog.py <mode> [arguments]
+py discovering-skills/scripts/query_catalog.py <mode> [arguments]
 ```
 
 ### 1. overview
@@ -151,7 +157,7 @@ Panorama complet : chaque workflow avec la liste de ses skills (nom + summary co
 C'est la reponse type pour "que peux-tu faire ?".
 
 ```bash
-py .claude/skills/discovering-skills/scripts/query_catalog.py overview
+py discovering-skills/scripts/query_catalog.py overview
 ```
 
 ### 2. detail <nom>
@@ -160,7 +166,7 @@ Fiche complete d'un skill : description, quand l'utiliser, workflow, orchestrate
 nombre de checkpoints, scripts, references, skills lies, prerequis.
 
 ```bash
-py .claude/skills/discovering-skills/scripts/query_catalog.py detail creating-diva-entity
+py discovering-skills/scripts/query_catalog.py detail creating-diva-entity
 ```
 
 ### 3. search <mots-cles>
@@ -169,17 +175,17 @@ Recherche insensible a la casse dans le nom, description, summary, scripts, skil
 Utile quand la demande est formulee en langage libre ("je veux ecrire un fichier ISAM").
 
 ```bash
-py .claude/skills/discovering-skills/scripts/query_catalog.py search ISAM
-py .claude/skills/discovering-skills/scripts/query_catalog.py search "masque ecran"
+py discovering-skills/scripts/query_catalog.py search ISAM
+py discovering-skills/scripts/query_catalog.py search "masque ecran"
 ```
 
 ### 4. workflow <id>
 
 Liste les skills d'un workflow. Ids disponibles : `analyze`, `create`, `modify`, `files`,
-`isam`, `validate`, `test_doc`, `reference`.
+`isam`, `validate`, `test_doc`, `migrate`, `reference`.
 
 ```bash
-py .claude/skills/discovering-skills/scripts/query_catalog.py workflow create
+py discovering-skills/scripts/query_catalog.py workflow create
 ```
 
 ### 5. verb <verbe>
@@ -188,7 +194,7 @@ Liste les skills d'un verbe (1er segment du nom). Exemples : `generating`, `read
 `writing`, `managing`, `allocating`, `analyzing`.
 
 ```bash
-py .claude/skills/discovering-skills/scripts/query_catalog.py verb generating
+py discovering-skills/scripts/query_catalog.py verb generating
 ```
 
 ### Option --json
@@ -204,7 +210,7 @@ Par defaut la sortie est un texte markdown lisible.
 
 Invoquer `overview`, puis resumer au collaborateur :
 
-> Tu disposes de 40 skills DIVA organises en 9 workflows. Points d'entree principaux :
+> Tu disposes de 45 skills DIVA organises en 9 workflows. Points d'entree principaux :
 > creer une entite metier (`creating-diva-entity`), analyser une demande
 > (`analyzing-diva-request`), modifier une entite (`modifying-diva-entity`),
 > documenter un module (`documenting-erp`). [puis liste par workflow]
@@ -214,9 +220,9 @@ Invoquer `overview`, puis resumer au collaborateur :
 Invoquer `detail creating-diva-entity`, puis presenter :
 
 > `creating-diva-entity` est l'orchestrateur de creation d'entite metier.
-> 11 checkpoints annonces : calcul des noms, generation des 3 fichiers source,
+> 14 checkpoints annonces : calcul des noms, generation des 3 fichiers source,
 > validation croisee, dictionnaire, compilation, ISAM, menu. Coordonne 13 autres
-> skills. Deux scripts : `generate_alias.py`, `cross_validate.py`. 8 fichiers de
+> skills. Deux scripts : `generate_alias.py`, `cross_validate.py`. 10 fichiers de
 > reference. Prerequis : Jinja2, diva-mcp (optionnel), xwin7.exe.
 
 ### "quel skill pour ajouter un champ ?"
@@ -231,12 +237,11 @@ Invoquer `search "ajout champ"` ou `search modifier`, puis proposer :
 
 ## Catalog source de verite
 
-Le catalog est genere par `scripts/build_catalog.py` a la racine du workspace
-(cote architecte) et copie dans `reference/catalog.json` a chaque build de
-distribution.
+Le catalog est tenu a la main (voir plus haut) et livre dans `reference/catalog.json` avec
+les skills : il n'existe pas de script qui le regenere.
 
-**Chez le collaborateur** : le catalog est fige au moment du build. Pour le
-regenerer il faut re-installer une nouvelle version des skills via le zip.
+**Chez le collaborateur** : le catalog est celui de la version installee ; il change avec
+une mise a jour du plugin.
 
 **Champs par skill** :
 
@@ -251,7 +256,7 @@ regenerer il faut re-installer une nouvelle version des skills via le zip.
 | `is_orchestrator` | Le skill coordonne d'autres skills |
 | `checkpoint_count` | Nombre de checkpoints annonces |
 | `scripts` | Liste des scripts Python (hors `_*`) |
-| `references` | Liste des fichiers reference/*.md |
+| `references` | Contenu de `reference/` (fichiers et dossiers) |
 | `related_skills` | Skills cites en backticks dans le body |
 | `prerequisites` | Prerequis externes detectes (Jinja2, DhxIsam64, xwin7, ...) |
 

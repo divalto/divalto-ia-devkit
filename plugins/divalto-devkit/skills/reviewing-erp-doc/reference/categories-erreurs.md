@@ -14,7 +14,7 @@
 
 ## E1 -- Affirmation narrative non sourcee
 
-**Definition** : une affirmation textuelle dans les couches `business.*`, `schema.*` ou `technical.*` d'une entite qui n'a ni citation `fichier:ligne` vers une source X.13, ni marquage explicite dans `meta.a_verifier`.
+**Definition** : une affirmation textuelle dans les couches `business.*`, `schema.*` ou `technical.*` d'une entite qui n'a ni citation `fichier:ligne` vers une source du standard, ni marquage explicite dans `meta.a_verifier`.
 
 **Pourquoi c'est une erreur** : viole la regle de citation stricte de `documenting-erp`. Une affirmation non tracee est soit le resultat d'une hallucination LLM, soit un oubli de sourcing du producteur. Dans les deux cas, elle degrade la confiance dans tout le livrable.
 
@@ -43,7 +43,7 @@ Challenge : affirmation non sourcee (ni citation fichier:ligne, ni meta.a_verifi
 **Ce qui N'EST PAS E1** :
 - Un champ vide -> pas d'erreur (rien a sourcer)
 - Un champ qui dit litteralement "[A VERIFIER]" -> OK (marquage explicite)
-- Un champ qui cite une source externe type `<référentiel>:42` -> OK (citation valide, meme si pas X.13)
+- Un champ qui cite une source externe type `<référentiel>:42` -> OK (citation valide, meme hors du standard)
 
 ---
 
@@ -71,7 +71,7 @@ business:
     Citation: Gttmchkcli.dhop:142
 ```
 
-Le contexte X.13 autour de la ligne 142 contient :
+Le contexte de la source autour de la ligne 142 contient :
 ```
 Case Sql_Bloque <> 0 ; Gosub RejectActive
 ```
@@ -87,23 +87,21 @@ Challenge : la source rejette les clients avec Bloque <> 0, le narratif affirme 
 **Ce qui N'EST PAS E2** :
 - Un narratif non source -> c'est E1
 - Un champ omis dans le livrable alors qu'il existe en source -> c'est E3
-- Une divergence avec une regle du referentiel DIVA (et non avec une source X.13) -> c'est E4
+- Une divergence avec une regle du referentiel DIVA (et non avec une source du standard) -> c'est E4
 
 ---
 
 ## E3 -- Omission structurelle
 
-**Definition** : une structure (champ, index, cle primaire, relation FK) est presente dans la source de verite X.13 (dictionnaire `.dhsd`, masque `.dhsf`, schema SQL) mais absente du livrable, sans qu'un item `meta.a_verifier` justifie l'omission.
+**Definition** : un champ ou un index de la table est present dans le dictionnaire `.dhsd` du standard mais absent du livrable, sans qu'un item `meta.a_verifier` justifie l'omission. Les zooms et les relations FK ne sont pas confrontes.
 
-**Pourquoi c'est une erreur** : `documenting-erp` extrait les structures par script, pas par redaction. Une omission est soit un bug du producteur, soit un filtrage non declare. Dans les deux cas, le livrable est incomplet par rapport a la source de verite.
+**Pourquoi c'est une erreur** : `documenting-erp` extrait les structures par script, pas par redaction. Une omission est un bug du producteur, un filtrage non declare, ou un ecart entre le dictionnaire et la base dont le livrable est tire (champ ou index du dictionnaire absent de la base : voir les Limites de [cross-check-strategy.md](cross-check-strategy.md)). Dans tous les cas, le livrable est incomplet par rapport au dictionnaire.
 
 **Severite par defaut** : `erreur`.
 
 **Comment la detecter** :
-1. Re-parse `.dhsd` via `_dhsd_parser.py` vendore -> liste de reference des fields + indexes
-2. Re-parse `.dhsf` via `_dhsf_parser.py` vendore -> liste des zooms et onglets
-3. Lecture du schema SQL JSON -> liste des FK declarees
-4. Diff avec l'IR du livrable. Pour chaque element en source mais pas en livrable, verifier si un `meta.a_verifier` couvre l'omission. Si non -> erreur.
+1. Re-parse `.dhsd` via `_dhsd_parser.py` vendore -> liste de reference des fields (fenetres `TableInsere=` developpees) + indexes (lus dans `[INDEXL]`)
+2. Diff avec l'IR du livrable, casse ignoree. Pour chaque element en source mais pas en livrable, verifier si un `meta.a_verifier` couvre l'omission. Si non -> erreur.
 
 **Exemple remonte** :
 
@@ -126,7 +124,7 @@ Challenge : champ present dans le dictionnaire mais absent de technical.fields d
 
 **Definition** : une affirmation du livrable contredit une regle documentee dans une page de reference livree -- la Nature attendue d'un suffixe de champ, ou le prefixe module attendu pour un domaine.
 
-**Pourquoi c'est un warning** : le referentiel DIVA est une source complementaire aux sources X.13. Une contradiction peut signifier soit une erreur du livrable, soit un referentiel obsolete. Dans les deux cas, a verifier.
+**Pourquoi c'est un warning** : le referentiel DIVA est une source complementaire aux sources du standard. Une contradiction peut signifier soit une erreur du livrable, soit un referentiel obsolete. Dans les deux cas, a verifier.
 
 **Severite par defaut** : `warning`.
 
@@ -141,7 +139,7 @@ Exemples de regles detectables :
 - Considerer une contradiction comme une erreur bloquante -- c'est toujours `warning` car le referentiel peut etre en retard
 
 **Ce qui N'EST PAS E4** :
-- Une contradiction avec une source X.13 directe -> c'est E2 (si citee) ou E3 (si omission)
+- Une contradiction avec une source du standard directe -> c'est E2 (si citee) ou E3 (si omission)
 - Une information absente du referentiel -> non detectable, hors scope
 
 ---

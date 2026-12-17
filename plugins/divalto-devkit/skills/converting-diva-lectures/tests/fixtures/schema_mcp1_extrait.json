@@ -1,0 +1,98 @@
+{
+ "_provenance": "get_schema de diva-mcp (McpGraphErp 0.2.4.0), version X.13, releve du 2026-11-05 ; schema mcp-1, base diva-graph-X.13-masked, build 2026-10-02T05:07:57Z. Extrait : les etiquettes et la relation que lisent les requetes de scan.py.",
+ "schema": "mcp-1",
+ "labels": {
+  "Alias": [
+   "file",
+   "key",
+   "line",
+   "name",
+   "target"
+  ],
+  "Constant": [
+   "comment",
+   "file",
+   "key",
+   "line",
+   "name",
+   "value"
+  ],
+  "Define": [
+   "comment",
+   "file",
+   "key",
+   "line",
+   "name",
+   "value"
+  ],
+  "Routine": [
+   "body",
+   "file",
+   "handlesDoubleClick",
+   "isTunnel",
+   "key",
+   "kind",
+   "line_end",
+   "line_start",
+   "name",
+   "opensPopupOnRightClick",
+   "params_raw",
+   "return_type",
+   "visibility"
+  ]
+ },
+ "relationships": {
+  "ALIAS_OF": [
+   "Alias->Routine"
+  ]
+ },
+ "toutes_les_etiquettes": [
+  "Alias",
+  "BuildInfo",
+  "Constant",
+  "DbBase",
+  "Define",
+  "DictChamp",
+  "DictIndex",
+  "DictTable",
+  "DocPage",
+  "DynamicCallSite",
+  "ERPModule",
+  "ErpActivity",
+  "ErpDomain",
+  "ErpMenu",
+  "ErpMenuEntry",
+  "ErpMenuGroup",
+  "File",
+  "HFile",
+  "HFileVersion",
+  "HTmpFile",
+  "JoinDef",
+  "JoinDictionaryFile",
+  "Menu",
+  "MenuItem",
+  "Multichoix",
+  "MultichoixValue",
+  "NativeKeyword",
+  "Project",
+  "Protection",
+  "QueryFile",
+  "Record",
+  "RecordSqlCase",
+  "RecordSqlDef",
+  "RecordSqlFile",
+  "RecordSqlOrderBy",
+  "RecordSqlPtr",
+  "Routine",
+  "ScreenField",
+  "ScreenPage",
+  "ScreenTab",
+  "Shortcut",
+  "SqlBase",
+  "Stop",
+  "Structure",
+  "Style",
+  "Variable",
+  "Zoom"
+ ]
+}

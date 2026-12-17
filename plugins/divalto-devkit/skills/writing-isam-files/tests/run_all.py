@@ -7,7 +7,7 @@ pures d'encodage et sur des copies de fichiers en repertoire temporaire
 (cf. tests/README.md).
 
 Lancer :
-    py .claude/skills/writing-isam-files/tests/run_all.py
+    py writing-isam-files/tests/run_all.py
 
 Exit 0 = toutes les suites passent ; exit 1 = au moins une suite en echec.
 """
@@ -18,8 +18,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 SUITES = [
     "test_cadrage_binaire_backup.py",
+    "test_unc.py",
     "test_sonde_cle.py",
     "test_overlay.py",
+    "test_update_partiel.py",
+    "test_multichoix.py",
 ]
 
 

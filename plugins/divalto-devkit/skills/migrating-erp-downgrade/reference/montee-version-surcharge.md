@@ -8,18 +8,17 @@ ailleurs dans le devkit.
 > bidirectionnel : il couvre le rebase de pack dans les deux sens. Ne pas chercher une
 > autre page.
 
-## Trois niveaux de preuve, et ils ne se valent pas
+## Deux niveaux de preuve, et ils ne se valent pas
 
-Cette page melange trois sources. Chaque affirmation porte sa marque :
+Cette page s'appuie sur deux sources. Chaque affirmation porte sa marque :
 
 | Marque | Ce que ca veut dire |
 |---|---|
 | **[binaire]** | chaine extraite de `Xwin7.exe` -- le nom ou le parametre existe |
 | **[observe]** | constate dans un journal `FUpgrade.log` reel |
-| **[rapporte]** | vient d'un retour terrain, **non reproduit de notre cote** |
 
-Une marque **[rapporte]** ne veut pas dire « douteux » : elle veut dire que la verification
-demanderait d'**executer** l'action, donc d'ecrire, ce qui ne se fait pas a l'aveugle.
+Ce qui n'est ni lu dans le binaire ni observe dans un journal n'est pas ecrit ici : le
+verifier demanderait d'**executer** l'action, donc d'ecrire, ce qui ne se fait pas a l'aveugle.
 
 ---
 
@@ -35,9 +34,8 @@ demanderait d'**executer** l'action, donc d'ecrire, ce qui ne se fait pas a l'av
 | `-AnalyzeOnly` | n'ecrit rien, produit seulement l'analyse | **[binaire]** |
 | `-ClearFUpgrade` | vide le journal avant le run | **[binaire]** |
 
-> **La casse ci-dessus est celle du binaire.** Le retour terrain ecrivait `-analyzeOnly` et
-> `-ClearfUpgrade` et l'action a fonctionne : la ligne de commande est vraisemblablement
-> insensible a la casse. **Ecrire celle du binaire** evite d'avoir a le supposer.
+> **La casse ci-dessus est celle du binaire.** **L'ecrire telle quelle** evite d'avoir a
+> supposer que la ligne de commande y est insensible.
 
 ### Le piege : `-Base_Nm1` n'existe pas
 
@@ -51,9 +49,7 @@ le faire : la commande le refusera, ou pire, l'ignorera en silence.
 
 ### `-Base_N` vise la version CIBLE
 
-L'intuition inverse est forte -- on croit designer la version d'ou l'on part. **Symptome
-d'une erreur de sens** : le journal se remplit de « fichier de base non localise ». Quand
-`-Base_N` pointe la bonne version, ce message disparait. **[rapporte]**
+L'intuition inverse est forte -- on croit designer la version d'ou l'on part.
 
 ---
 
@@ -88,22 +84,19 @@ Mise a niveau de <masque>.dhsf le <date> a <heure>
 ```
 
 Une ligne par action elementaire. Un run de plusieurs dizaines de masques produit donc un
-journal de plusieurs centaines de lignes : **le lire, ne pas le survoler**.
+journal de plusieurs centaines de lignes : **le lire, ne pas le survoler**. Le journal
+observe provenait de `mettreAJourMasquesSurcharge` ; celui d'un run `creerprojetsurcharge`
+n'a pas ete observe.
 
-Le vocabulaire d'un run `creerprojetsurcharge -AnalyzeOnly` est different : le retour terrain
-cite « Conservation de la surcharge » et un decompte d'actions par fichier **[rapporte]**, et
-ces messages **n'apparaissent pas** dans le journal que nous avons pu lire, qui provenait de
-l'autre action.
-
-> **Le code de sortie 1 est cosmetique [rapporte]** : se fier au **contenu du journal**, pas
-> au code retour -- meme comportement que `buildall`.
+> Se fier au **contenu du journal**, pas au code retour.
 
 ---
 
 ## Perimetre : un run par `.dhpt`
 
-L'analyse porte sur le perimetre du `-project`, et **un `.dhpt` ne couvre qu'un sous-ensemble
-des masques**. Couvrir toute une surcharge demande donc **un run par projet**. **[rapporte]**
+L'analyse porte sur le perimetre du `-project` **[binaire]**, et **un `.dhpt` ne couvre que
+ses propres sources** -- un workspace en compte souvent plusieurs. Couvrir toute une surcharge
+demande donc **un run par projet**.
 
 Consequence pratique : avant de conclure « la surcharge est propre », verifier **combien de
 `.dhpt`** composent le perimetre, et que chacun a son journal.
@@ -122,6 +115,7 @@ Consequence pratique : avant de conclure « la surcharge est propre », verifier
 
 ## Voir aussi
 
-- `migration-build-order.md` -- l'ordre de compilation apres le report de surcharge : un
-  standard recompile **apres** sa surcharge efface les procedures fusionnees.
+- `migration-build-order.md` -- apres le report : surcharge et standard restent deux
+  objets distincts, lies par `OverWrite` / `OverWrittenBy` et assembles en memoire a
+  l'execution ; seul le specifique se recompile.
 - `compiling-diva-projects` -- syntaxe generale de `xwin7` et des autres actions.

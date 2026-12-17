@@ -45,6 +45,8 @@ Le zoom doit etre accessible. CA1 : ouverture menu, CA2 : champ obligatoire.
 
 Regex : `\bCA\s*\d+\s*:\s*([^\n]+)`
 
+Les regles de gestion numerotees `RG1 :` / `RG-2 :` / `**RG3** :` -- en debut de ligne (apres une puce `-` `*` `+` `•` ou un numero `1.`), ou apres un separateur (`.` `;` `:` `,` `(`), donc aussi en liste sur une ligne (« Regles : RG1 : ... ; RG2 : ... »). Une regle va jusqu'a la regle suivante ou a la fin de sa ligne -- de la ligne suivante (puce retiree) si sa tete est seule sur la sienne, sauf si cette ligne ouvre un critere `CA1 :` ou une section de criteres, ou si c'est une puce et que la regle en est une aussi (une soeur de liste) -- la regle reste alors vide, `"RG1 :"`, et le CP1 demande son texte --, et jusqu'a sa parenthese fermante si elle est ouverte par `(`. Ces regles sont ajoutees a `ca_detectes` apres les CA, **avec leur numero** (`"RG1 : <texte>"`), que les CA viennent d'une section a puces ou de `CA1 :` : une regle n'est pas un critere d'acceptation, et le CP1 doit pouvoir les distinguer (#564). Elles etaient perdues sans signal. Une regle **citee** au fil d'une phrase (« voir la RG3 : deja livree ») n'est pas prise ; `Regle de gestion 1 :` en toutes lettres non plus.
+
 ### Pattern 3 : BDD scenarios
 
 Non extrait automatiquement en CA -- les scenarios BDD sont tournes comme un test, pas comme un CA atomique. Le LLM orchestrateur peut les reformuler en CA si besoin.

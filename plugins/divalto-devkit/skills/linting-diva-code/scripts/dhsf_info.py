@@ -31,6 +31,10 @@ WIDGET_TYPES = [
     "onglet_page",
 ]
 
+# Une declaration `Module` / `Include` : mot-cle en casse libre, nom entre guillemets doubles, simples ou
+# sans guillemets (meme forme que la lecture des declarations de lint_diva.py).
+DECLARATION = re.compile(r"""^(Module|Include)\b\s*["']?\s*([^"'\s;]+)""", re.IGNORECASE)
+
 
 def parse_dhsf(path: str) -> dict:
     file_size = os.path.getsize(path)
@@ -165,23 +169,26 @@ def parse_dhsf(path: str) -> dict:
                     page_has_children[current_page_num] = False
 
         # --- [diva] content ---
+        # Mots-cles en casse libre : "Tous les caracteres en minuscule sont traduits en caracteres
+        # majuscules par le compilateur" (Manuel de reference Diva, page Alphabet). Dans les [diva] du
+        # standard X.13, 22 % des `Module`, 35 % des `Include` et 20 % des `Public Procedure` sont
+        # ecrits autrement que dans cette casse : ils n'etaient pas comptes.
         if in_diva:
             diva_lines += 1
 
             # Public Procedure
-            if re.match(r"^Public\s+Procedure\b", stripped):
+            if re.match(r"^Public\s+Procedure\b", stripped, re.IGNORECASE):
                 procedures_count += 1
 
             # Public Function
-            if re.match(r"^Public\s+Function\b", stripped):
+            if re.match(r"^Public\s+Function\b", stripped, re.IGNORECASE):
                 functions_count += 1
 
-            # Include
-            if re.match(r"^Include\s+", stripped):
+            # Include / Module : nom entre guillemets doubles, simples ou sans guillemets
+            m = DECLARATION.match(stripped)
+            if m and m.group(1).lower() == "include":
                 includes_count += 1
-
-            # Module
-            if re.match(r"^Module\s+", stripped):
+            elif m:
                 modules_count += 1
 
     widgets_total = sum(widgets.values())
@@ -232,4 +239,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

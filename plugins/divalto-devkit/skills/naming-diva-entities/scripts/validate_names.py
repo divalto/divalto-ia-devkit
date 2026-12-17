@@ -2,13 +2,13 @@
 """Valide la coherence des tokens de nommage produits par compute_names.py.
 
 Usage:
-    py .claude/skills/naming-diva-entities/scripts/compute_names.py ... | \
-        py .claude/skills/naming-diva-entities/scripts/validate_names.py --stdin
+    py naming-diva-entities/scripts/compute_names.py ... | \
+        py naming-diva-entities/scripts/validate_names.py --stdin
 
-    py .claude/skills/naming-diva-entities/scripts/validate_names.py --file tokens.json
+    py naming-diva-entities/scripts/validate_names.py --file tokens.json
 
 Sortie JSON: {valid, errors[], warnings[]}
-Exit codes: 0 = succes (meme s'il y a des warnings), 1 = erreur utilisateur, 2 = erreur interne
+Exit codes: 0 = valide (avertissements possibles), 1 = invalide (au moins une erreur), 2 = pas de verdict (erreur d'utilisation, fichier introuvable ou illisible)
 """
 
 import argparse
@@ -33,7 +33,7 @@ def validate_collision(tokens):
             "message": (
                 f"Collision NomVue/TableSQL : '{tokens['NomVue']}' est identique "
                 f"(case-insensitive) a '{tokens['TableSQL']}'. "
-                f"Utiliser --nom-vue pour fournir un nom alternatif."
+                f"Relancer compute_names.py avec un --nomrecordsql distinct de la table."
             ),
         }
     return None
@@ -256,17 +256,26 @@ def main():
         else:
             with open(args.file, "r", encoding="utf-8") as f:
                 tokens = json.load(f)
-    except json.JSONDecodeError as e:
-        print(f"Erreur JSON : {e}", file=sys.stderr)
-        sys.exit(1)
     except FileNotFoundError:
         print(f"Fichier non trouve : {args.file}", file=sys.stderr)
-        sys.exit(1)
+        sys.exit(2)
+    except (OSError, ValueError) as e:   # repertoire, encodage, JSON invalide
+        print(f"Erreur JSON : {e}", file=sys.stderr)
+        sys.exit(2)
+    if not isinstance(tokens, dict):
+        print("Erreur JSON : un objet JSON est attendu", file=sys.stderr)
+        sys.exit(2)
 
     report = validate_tokens(tokens)
     json.dump(report, sys.stdout, indent=2, ensure_ascii=False)
     print()
+    sys.exit(0 if report["valid"] else 1)
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

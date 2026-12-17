@@ -22,7 +22,7 @@ Si le dictionnaire `.dhsd` de l'entite declare les champs audit standard (`Ce1`,
 Apres generation du zoom .dhsp ET du masque .dhsf :
 
 ```
-py .claude/skills/linting-diva-code/scripts/lint_diva.py --path <masque.dhsf> --rules E16,E17,E18,E19
+py linting-diva-code/scripts/lint_diva.py --path <masque.dhsf> --rules E16,E17,E18,E19
 ```
 
 Doit retourner :

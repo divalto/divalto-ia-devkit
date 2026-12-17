@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 """Les codes de regle de validate_rsql.py : emis, documentes, et une seule fois.
 
-Ce fichier est ne du passage au prefixe par outil, et chacun de ses cas garde un
-defaut REEL trouve dans le plugin, pas une precaution theorique :
+Chaque outil a son prefixe de codes, et chacun des cas de ce fichier garde un
+defaut REEL du plugin, pas une precaution theorique :
 
 1. Un code peut ne pas avoir la forme d un code. generating-zoom-sql en portait
    quatre ecrits en toutes lettres, invisibles a tout inventaire qui cherchait
@@ -18,7 +18,7 @@ defaut REEL trouve dans le plugin, pas une precaution theorique :
 L enumeration passe par ast et ne presuppose aucune forme de code.
 
 Lancer :
-    py plugin/skills/generating-recordsql/tests/test_codes_regles.py
+    py generating-recordsql/tests/test_codes_regles.py
 """
 import ast
 import io

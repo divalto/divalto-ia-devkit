@@ -1,0 +1,9 @@
+[
+ {
+  "program": "a5pmficsql.dhsp",
+  "name": "Seek_Action_ID",
+  "target": "A5_Seek_RecordSql_ID",
+  "target_program": "a5pmficsql.dhsp",
+  "args": "InstanceRS,ID"
+ }
+]

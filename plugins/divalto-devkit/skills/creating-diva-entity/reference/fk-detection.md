@@ -13,7 +13,7 @@ Avant de generer les sources (etapes 2-5bis), l'orchestrateur detecte les **fore
 **Etape 1bis.b -- Appel `suggest_nature.py` pour chaque champ** pour extraire `fk_target` :
 
 ```
-py .claude/skills/managing-diva-dictionaries/scripts/suggest_nature.py \
+py managing-diva-dictionaries/scripts/suggest_nature.py \
     --name "{nom_champ}"
 # Retourne : {nature, fk_target: {target, kind, zoom_num, module_dhop, find_fn, get_lib_fn, confidence} | null, fk_note, ...}
 ```
@@ -38,7 +38,7 @@ Attendre validation explicite de la liste finale de FK avant de lancer les gener
 ## Propagation aux etapes suivantes
 
 La liste des FK validees est memorisee pour etre propagee :
-- Etape 3 (`generating-objet-metier`) : parametre `--fk CHAMP:TARGET[:ZOOM]` repetable (cf. FK-01)
+- Etape 3 (`generating-objet-metier`) : parametre `--fk CHAMP:TARGET[:ZOOM]` repetable (cf. FK-01), avec `--search-dir` vers les sources du standard (et du specifique) : le module de controle de chaque cible y est lu
 - Etape 5ter (`dhsf_add_fk.py`) : memes `--fk` pour enrichir le masque (cf. FK-02)
 
 Si aucune FK n'est detectee ni declaree, passer directement a l'etape 2 (generation sans FK -- retrocompatibilite avec les objets crees avant le support des FK).

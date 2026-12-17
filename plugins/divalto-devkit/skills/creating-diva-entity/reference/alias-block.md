@@ -46,7 +46,7 @@ Alias {PREFIX_}GetCount_recordSql     GetCount_{NomVue}
 | 12 | `{PREFIX_}ReaderEnd_recordSql` | `ReaderEnd_{NomVue}` | Fin curseur |
 | 13 | `{PREFIX_}ReaderBegin_recordSql` | `ReaderBegin_{NomVue}` | Debut curseur |
 | 14 | `{PREFIX_}DeleteWhere_recordSql` | `DeleteWhere_{NomVue}` | Suppression WHERE |
-| 15 | `{PREFIX_}UpdateWhere_recordSql` | `UpdateWhere_{NomVue}` | Mise a jour WHERE |
+| 15 | `{PREFIX_}UpdateWhere_recordSql` | `UpdateWhere_{NomVue}` | Mise a jour WHERE -- exige `<inst>.InitForUpdateWhere()` avant d'assigner les champs (documentation Divalto, page « InitForUpdateWhere » : la methode n'est a utiliser qu'avec `UpdateWhere`) |
 | 16 | `{PREFIX_}GetCount_recordSql` | `GetCount_{NomVue}` | Comptage |
 
 ---

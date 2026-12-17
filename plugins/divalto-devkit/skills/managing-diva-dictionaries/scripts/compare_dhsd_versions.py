@@ -13,8 +13,9 @@ leve :
 
     "enregistrement deja alloue avec la taille X par le module Y"
 
-(Message **rapporte par le RETEX #110**, non reproduit par nos tests : il faut deux
-objets compiles contre deux dictionnaires divergents et un runtime pour le declencher.)
+(Texte exact du runtime, releve dans `DhRtDivaError64.dll` du repertoire systeme Divalto :
+« L'enregistrement %M (taille %N) du module %Y est deja alloue avec la taille %3 par le
+module %Z ».)
 
 La liste produite ici est donc une **liste de travail** : sur un pas de Service Pack
 mesure, 16 tables ont change de taille sur 957 -- c'est le perimetre a recompiler, pas
@@ -82,11 +83,11 @@ Usage :
 Sortie JSON :
     {
       "from": "...", "to": "...",
-      "resume": {"tables_communes": N, "taille_changee": N, "champs_ajoutes_taille_stable": N,
+      "resume": {"tables_communes": N, "taille_changee": N, "nb_champs_change_taille_stable": N,
                  "inchangees": N, "tables_ajoutees": N, "tables_supprimees": N,
                  "containers_u_modifies": N},
       "incompatibles": [{"table","taille_avant","taille_apres","champs_avant","champs_apres"}],
-      "compatibles_champs_ajoutes": [...],
+      "compatibles_nb_champs_change": [...],
       "tables_ajoutees": [...], "tables_supprimees": [...],
       "containers_u_modifies": [{"table","avant","apres","nature"}],
       "note_filler": "..."
@@ -209,9 +210,8 @@ def container_u(table_cle: str, info: dict, natures: dict):
       declaree une seule fois dans le bloc `[CHAMP]` global
       (`Nom=UArt` / `Nature=1500` = 1500 octets reserves).
 
-    Lire la 6e position pour un container revient donc a comparer des zeros -- ce que
-    faisait la premiere version de ce script, qui concluait « aucun container modifie »
-    sur n'importe quelle paire de fichiers.
+    Lire la 6e position pour un container revient donc a comparer des zeros -- et a
+    conclure a tort « aucun container modifie » sur n'importe quelle paire de fichiers.
     """
     cible = "u" + table_cle
     for nom, _pos, _taille_ligne in info["champs"]:
@@ -259,14 +259,14 @@ def comparer(avant: dict, apres: dict, nat_avant: dict, nat_apres: dict) -> dict
         "resume": {
             "tables_communes": len(communes),
             "taille_changee": len(incompatibles),
-            "champs_ajoutes_taille_stable": len(compat_champs),
+            "nb_champs_change_taille_stable": len(compat_champs),
             "inchangees": len(inchangees),
             "tables_ajoutees": len(set(apres) - set(avant)),
             "tables_supprimees": len(set(avant) - set(apres)),
             "containers_u_modifies": len(u_modifies),
         },
         "incompatibles": sorted(incompatibles, key=lambda d: d["table"].lower()),
-        "compatibles_champs_ajoutes": sorted(compat_champs, key=lambda d: d["table"].lower()),
+        "compatibles_nb_champs_change": sorted(compat_champs, key=lambda d: d["table"].lower()),
         "tables_ajoutees": sorted(apres[c]["nom"] for c in set(apres) - set(avant)),
         "tables_supprimees": sorted(avant[c]["nom"] for c in set(avant) - set(apres)),
         "containers_u_modifies": sorted(u_modifies, key=lambda d: d["table"].lower()),
@@ -317,7 +317,7 @@ def rendu_texte(res: dict) -> str:
         "",
         f"  tables communes ............................. {r['tables_communes']}",
         f"  TAILLE CHANGEE (incompatibilite binaire) ... {r['taille_changee']}",
-        f"  champs ajoutes, Taille= stable (compatible)  {r['champs_ajoutes_taille_stable']}",
+        f"  nombre de champs change, Taille= stable .... {r['nb_champs_change_taille_stable']}",
         f"  inchangees ................................. {r['inchangees']}",
         f"  tables ajoutees / supprimees ............... {r['tables_ajoutees']} / {r['tables_supprimees']}",
         f"  containers U modifies ...................... {r['containers_u_modifies']}",
@@ -376,7 +376,7 @@ def main() -> int:
     res = comparer(avant, apres, nat_avant, nat_apres)
     res = {"from": args.avant, "to": args.apres, **res}
     if args.only_incompatible:
-        for cle in ("compatibles_champs_ajoutes", "tables_ajoutees", "tables_supprimees"):
+        for cle in ("compatibles_nb_champs_change", "tables_ajoutees", "tables_supprimees"):
             res[cle] = []
 
     if args.format == "text":

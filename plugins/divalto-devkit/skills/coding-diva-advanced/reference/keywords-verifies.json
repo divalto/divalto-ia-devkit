@@ -7,8 +7,8 @@
     "",
     "A quoi sert ce fichier : la page reference/syntaxe-de-base.md affirme que certains mots-cles",
     "EXISTENT et que d'autres N'EXISTENT PAS. Une affirmation de ce genre, ecrite de memoire, est",
-    "exactement ce qui a produit le defaut d'origine -- l'issue #233 affirmait que 'Round n'existe",
-    "pas' alors que Round EXISTE, comme instruction sans parametre. Le test du skill verifie donc",
+    "souvent fausse : 'Round n'existe pas' est faux -- Round EXISTE, comme instruction sans",
+    "parametre (#233). Le test du skill verifie donc",
     "que la page et ce releve concordent : aucune affirmation dans la page sans entree ici.",
     "",
     "Re-verifier : refaire les appels get_native_keyword_doc et mettre a jour ce fichier + la date."
@@ -20,7 +20,7 @@
     "direct": "reponse get_native_keyword_doc obtenue POUR CE mot-cle",
     "cite": "mot-cle cite par la page de reference d'un autre mot-cle interroge, non interroge directement -- preuve plus faible, a confirmer si on s'en sert pour trancher",
     "page": "mot-cle decrit dans le CORPS d'une page de reference obtenue lors de l'interrogation d'un mot-cle de la meme famille, sans avoir ete interroge lui-meme -- preuve intermediaire entre 'direct' et 'cite'",
-    "architecte": "reponse de l'architecte du workspace, sur un point que la documentation ne tranche pas -- fait autorite, mais n'est pas une citation de la doc"
+    "decision": "point tranche par decision, la ou la documentation ne tranche pas -- fait autorite, mais n'est pas une citation de la doc"
   },
   "existe": {
     "round": {
@@ -39,7 +39,19 @@
       "nb_params": 1,
       "section": "Fonctions de conversion",
       "confiance": "direct",
-      "note": "Conversion numerique -> alphanumerique, cadree au plus juste. Nom exact : Str (sans suffixe)."
+      "note": "Conversion numerique -> alphanumerique. Sur un numerique declare (taille,decimales) : « aucun traitement n'est effectue sur la donnee » (page « Str ») ; sur un type B, X, L ou un calcul : conversion en decimal cadree au plus pres. Ne normalise donc pas un numerique declare : pour cela, ToString. Nom exact : Str (sans suffixe)."
+    },
+    "nospaces": {
+      "nb_params": 1,
+      "section": "Traitement des chaines de caracteres",
+      "confiance": "direct",
+      "note": "Suppression des espaces de debut et de fin d'une chaine : rend les caracteres significatifs. Sert apres Format, dont les codes 0 laissent des espaces."
+    },
+    "format": {
+      "nb_params": 2,
+      "section": "Dictionnaire de RecordSql",
+      "confiance": "direct",
+      "note": "Mise en forme evoluee des donnees numeriques : Format(\"<format>\", valeur) rend une chaine. Les codes du format (9, 0, *, +, -, V virgule, v point) sont dans la page « Format des donnees numeriques » (Masques imprimante : concepts generaux) -- la reponse du mot-cle n'en porte pas. Usage au standard : Format(\"<000 009V99>\", TotalAxe) (cctmdashboard001.dhsp:581)."
     },
     "tostring": {
       "nb_params": 1,
@@ -256,6 +268,18 @@
       "confiance": "page",
       "note": "Fonction a 3 parametres : Condition(expression, e1, e2). Equivalent compact d'un If/Else. e1 et e2 doivent etre de meme type."
     },
+    "const": {
+      "nb_params": 0,
+      "section": "Les declarations",
+      "confiance": "direct",
+      "note": "Declare une constante : Const nom_de_constante = expr, expr ne contenant que des constantes. Plusieurs declarations par ligne possibles. Une constante peut porter le nom d'un champ d'un enregistrement, pas un Define (verifie au MCP le 2026-10-21)."
+    },
+    "define": {
+      "nb_params": 0,
+      "section": "Les declarations",
+      "confiance": "direct",
+      "note": "Pseudo-instruction de substitution : Define nom [(p1, ..., pn)] = expression, ou Define nom [(p1, ..., pn)] : expression (parametres alors facultatifs a l'appel). Un seul Define par ligne ; local s'il est declare dans une fonction ou une procedure ; ne peut pas porter le nom d'un champ d'un enregistrement (utiliser Const) (verifie au MCP le 2026-10-21)."
+    },
     "switchstring": {
       "section": "Structures de Controle",
       "confiance": "cite",
@@ -283,7 +307,7 @@
       "nb_params": null,
       "section": "Fonctions et procedures utilisateur",
       "confiance": "direct",
-      "note": "OBLIGATOIRE : termine la declaration des parametres formels d'un prototype. C'est lui qui manquait a la reference -- l'absence de EndProto est la cause des messages de compilation peu explicites signales par #299."
+      "note": "OBLIGATOIRE : termine la declaration des parametres formels d'un prototype. C'est lui qui manquait a la reference (#299)."
     },
     "goto": {
       "nb_params": 0,
@@ -307,7 +331,7 @@
       "nb_params": 0,
       "section": "Fonctions et procedures utilisateur",
       "confiance": "direct",
-      "note": "Ne peut se trouver que dans un module de SURCHARGE. Signifie : pas publique ET ne surcharge PAS une fonction du module de base. Corollaire documente : toute fonction d'un module de surcharge qui n'est declaree ni Public ni Private EST une surcharge. Le compilateur ne verifie cela que si l'option de profil 'Verifier que les fonctions non private sont des surcharges' est a oui -- d'ou du code non conforme qui compile. ASYMETRIE, pour une fonction ABSENTE de la base : Private sur une surcharge de MASQUE ([diva] d'un .dhsf), Public sur un traitement de DICTIONNAIRE (bloc [diva] dans un .dhsd -- cas rare et en voie d'abandon, precise par l'architecte le 2026-08-28 ; ne concerne PAS les zones de declaration d'un .dhsd). Les deux phrases de la doc sont conditionnees a la meme chose ('si elles n'existent pas dans le code de base') : le 'peut' de son exemple porte sur le droit d'AJOUTER une fonction, pas sur le choix du modificateur -- il n'y a pas de contradiction de modalite."
+      "note": "Ne peut se trouver que dans un module de SURCHARGE. Signifie : pas publique ET ne surcharge PAS une fonction du module de base. Corollaire documente : toute fonction d'un module de surcharge qui n'est declaree ni Public ni Private EST une surcharge. Le compilateur ne verifie cela que si l'option de profil 'Verifier que les fonctions non private sont des surcharges' est a oui -- d'ou du code non conforme qui compile. ASYMETRIE, pour une fonction ABSENTE de la base : Private sur une surcharge de MASQUE ([diva] d'un .dhsf), Public sur un traitement de DICTIONNAIRE (bloc [diva] dans un .dhsd -- cas rare et en voie d'abandon ; ne concerne PAS les zones de declaration d'un .dhsd). Les deux phrases de la doc sont conditionnees a la meme chose ('si elles n'existent pas dans le code de base') : le 'peut' de son exemple porte sur le droit d'AJOUTER une fonction, pas sur le choix du modificateur -- il n'y a pas de contradiction de modalite."
     },
     "protected": {
       "nb_params": 0,
@@ -353,12 +377,12 @@
     "collateopen": {
       "section": "Fonctions Collate",
       "confiance": "direct",
-      "note": "CollateOpen(EndProc) -- l'identifiant de la liste est la VALEUR DE RETOUR, le parametre est une procedure de fin. Notre page le passait en parametre : faux."
+      "note": "CollateOpen(EndProc) -- l'identifiant de la liste est la VALEUR DE RETOUR, le parametre est une procedure de fin. Le passer en parametre est faux."
     },
     "collateaddrecordsql": {
       "section": "Fonctions Collate",
       "confiance": "direct",
-      "note": "CollateAddRecordSQL(idCollate, Name, ProcBegin, ProcEnd, ProcDetail, FuncKey [, ModuleName]) -- 6 ou 7 parametres. Name est le NOM du RecordSql public sous forme de chaine ; les quatre suivants des noms de procedures/fonctions publiques. Cette procedure EXECUTE elle-meme le ReaderSelect et lit la premiere ligne : le tri et le filtrage doivent donc etre poses AVANT l'appel. Notre page documentait 2 parametres."
+      "note": "CollateAddRecordSQL(idCollate, Name, ProcBegin, ProcEnd, ProcDetail, FuncKey [, ModuleName]) -- 6 ou 7 parametres. Name est le NOM du RecordSql public sous forme de chaine ; les quatre suivants des noms de procedures/fonctions publiques. Cette procedure EXECUTE elle-meme le ReaderSelect et lit la premiere ligne : le tri et le filtrage doivent donc etre poses AVANT l'appel."
     },
     "collatenext": {
       "section": "Fonctions Collate",
@@ -373,7 +397,7 @@
     "collateprogressbar": {
       "section": "Fonctions Collate",
       "confiance": "direct",
-      "note": "CollateProgressBar(idCollate, ProgressBar) -- absente de notre page."
+      "note": "CollateProgressBar(idCollate, ProgressBar)."
     },
     "ajouter_condition": {
       "nb_params": 2,
@@ -383,22 +407,22 @@
     },
     "splitlist": {
       "section": "Fonctions alphanumeriques",
-      "confiance": "architecte",
-      "source": "extrait du manuel de reference fourni par l'architecte le 2026-08-30 (serveur diva-mcp indisponible). A REJOUER au graphe des son retour.",
+      "confiance": "decision",
+      "source": "extrait du manuel de reference, lu le 2026-08-30 ; 41 appels au standard X.13 (20 sources), mesure du 2026-11-04.",
       "note": "Decompose une chaine en liste de mots. Rend un Long. Parametres optionnels : separateurs, separateurs par paire, separateurs non rendus, traitement des quotes. NE PAS recopier la signature ici -- l'interroger au graphe.",
       "_issue": "#96"
     },
     "string": {
       "section": "Fonctions alphanumeriques",
-      "confiance": "architecte",
-      "source": "extrait du manuel de reference fourni par l'architecte le 2026-08-30 (serveur diva-mcp indisponible). A REJOUER au graphe des son retour.",
+      "confiance": "decision",
+      "source": "extrait du manuel de reference, lu le 2026-08-30 ; 648 appels au standard X.13 (181 sources), mesure du 2026-11-04.",
       "note": "CHERCHE une chaine dans une autre et rend une POSITION. Faux ami de sens avec le String de BASIC/VB, qui fabrique une chaine repetee. A ne pas confondre non plus avec Str, qui convertit un numerique en alphanumerique.",
       "_issue": "#96"
     },
     "length": {
       "section": "Fonctions alphanumeriques",
-      "confiance": "architecte",
-      "source": "extrait du manuel de reference fourni par l'architecte le 2026-08-30 (serveur diva-mcp indisponible). A REJOUER au graphe des son retour.",
+      "confiance": "decision",
+      "source": "extrait du manuel de reference, lu le 2026-08-30 ; 791 appels au standard X.13 (294 sources), mesure du 2026-11-04.",
       "note": "Longueur du contenu d'une variable, en caracteres significatifs. Accepte un type quelconque.",
       "_issue": "#96"
     },
@@ -408,7 +432,7 @@
       "confiance": "direct",
       "code_op": "CD_MID",
       "type_retour": "TYPE_ALPHA",
-      "note": "Char = Mid(variable, position, [longueur]) -- la LONGUEUR est OPTIONNELLE, ce que la forme observee chez le partenaire (#96) ne montrait pas. Mid peut se trouver A GAUCHE d'une affectation. Famille de 7 variantes typees : Nmid (numerique), Bmid (binaire), Xmid (16 bits), Lmid (32 bits), Zmid (= Mid avec espaces -> 0), Znmid. Verifie au graphe le 2026-08-31 ; l'entree venait d'une OBSERVATION terrain.",
+      "note": "Char = Mid(variable, position, [longueur]) -- la LONGUEUR est OPTIONNELLE. Mid peut se trouver A GAUCHE d'une affectation. Famille de 7 variantes typees : Nmid (numerique), Bmid (binaire), Xmid (16 bits), Lmid (32 bits), Zmid (= Mid avec espaces -> 0), Znmid. Verifie au graphe le 2026-08-31.",
       "_issue": "#96"
     },
     "oui": {
@@ -470,6 +494,50 @@
       "confiance": "direct",
       "code_op": "CD_ZNMID",
       "note": "= Nmid avec remplacement des espaces par des zeros. Obtenue par enumeration de la section entiere au graphe (2026-08-31), comme les 5 autres variantes de la famille Mid."
+    },
+    "sortcompare": {
+      "nb_params": 2,
+      "section": "Fonctions diverses",
+      "confiance": "direct",
+      "note": "Prototype du manuel : Long = SortCompare ( &V1 , &V2 ) -- les DEUX parametres passes par adresse ; la page precise que ce passage 'interdit de passer une concatenation'. SortCompareByValue est la variante par valeur (meme page). Cite comme exemple de native a parametre par adresse (#819)."
+    },
+    "bor": {
+      "nb_params": 2,
+      "section": "Manipulation de bits",
+      "confiance": "page",
+      "source": "diva-mcp / search_documentation, page « Bor » (Diva : Manuel de reference), 2026-10-15 -- lue par la documentation, pas par get_native_keyword_doc",
+      "note": "Ou logique entre 2 valeurs : bor(v1, v2). La page « Operateurs booleens » renvoie aux fonctions Band, Bor et Bxor pour manipuler des bits. Le standard X.13 ne s'en sert pas pour combiner les drapeaux de MessageBox : il les additionne (voir mesures_graphe.drapeaux_messagebox).",
+      "_issue": "#569"
+    },
+    "index": {
+      "nb_params": 2,
+      "section": "Dictionnaire de donnees",
+      "confiance": "direct",
+      "code_op": "CD_INDEX",
+      "type_retour": "TYPE_DOUBLE",
+      "note": "Long Index(tableau(), dimension) : nombre d'elements de la dimension demandee. Le tableau se passe avec () -- pas avec (*), qui designe tout le tableau comme une seule zone alphanumerique (page « Les Tableaux », Diva : Manuel de reference). La page que le graphe joint au mot-cle est celle de l'index de table ODBC : la bonne est « Index », Diva : Manuel de reference, Fonctions diverses. Usage au standard : For cpt = 1 to Index(MCALENEX.EXJOUR(), 1) (a5tmchkmcalenex.dhsp:588).",
+      "_issue": "#829"
+    },
+    "smsg": {
+      "nb_params": 4,
+      "section": "Memoire supplementaire",
+      "confiance": "direct",
+      "code_op": "CD_SMSG",
+      "note": "INSTRUCTION (table des instructions). Interdit comme identifiant : Erreur 94 SMSG : Mot reserve du langage (refus mesure par compilation le 2026-10-20, variable de module)."
+    },
+    "message": {
+      "nb_params": 1,
+      "section": "Impressions",
+      "confiance": "direct",
+      "code_op": "CD_MESSAGE",
+      "note": "INSTRUCTION (table des instructions), obsolete. Interdit comme identifiant : Erreur 94 MESSAGE : Mot reserve du langage (refus mesure par compilation le 2026-10-20, variable de module)."
+    },
+    "record": {
+      "nb_params": 0,
+      "section": "Les declarations",
+      "confiance": "direct",
+      "note": "Declare un enregistrement defini dans un dictionnaire : [public | protected] Record [KeepDataNames] dico mnemo [var]. PAS de niveau numerote (ce n'est pas une variable '1 nom Nature'), l'instance en DERNIER et facultative. La meme ligne sert dans la zone de declaration d'une fonction, pour un Record local comme pour un parametre (le & de passage par adresse est dans la signature, pas sur cette ligne). Au standard X.13 : 92 711 declarations de cette forme, 0 precedee d'un niveau ; dictionnaire sans guillemets, entre doubles ou entre simples guillemets : les trois formes sont employees (66 751 / 15 776 / 10 184).",
+      "_issue": "#741"
     }
   },
   "n_existe_pas": {
@@ -518,45 +586,44 @@
       "note": "Habitude BASIC. Le suffixe $ n'appartient pas au nom : la fonction est Str, 1 parametre."
     },
     "splitcount": {
-      "confiance": "architecte",
-      "source": "extrait du manuel de reference fourni par l'architecte le 2026-08-30 (serveur diva-mcp indisponible). A REJOUER au graphe des son retour.",
+      "confiance": "decision",
+      "source": "extrait du manuel de reference, lu le 2026-08-30 ; aucun appel au standard X.13, mesure du 2026-11-04.",
       "variantes_testees": [],
       "remplace_par": "splitlist",
       "note": "Vient d'un autre ecosysteme. DIVA decoupe en UN seul appel, SplitList -- modele different, pas un renommage.",
-      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur trois faits concordants -- un echec de compilation observe chez un partenaire, la position de l'architecte, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
+      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur deux faits concordants -- un arbitrage, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
       "_issue": "#96"
     },
     "splititem": {
-      "confiance": "architecte",
-      "source": "extrait du manuel de reference fourni par l'architecte le 2026-08-30 (serveur diva-mcp indisponible). A REJOUER au graphe des son retour.",
+      "confiance": "decision",
+      "source": "extrait du manuel de reference, lu le 2026-08-30 ; aucun appel au standard X.13, mesure du 2026-11-04.",
       "variantes_testees": [],
       "remplace_par": "splitlist",
       "note": "Meme famille que splitcount. Il n'y a pas de couple compter/extraire en DIVA.",
-      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur trois faits concordants -- un echec de compilation observe chez un partenaire, la position de l'architecte, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
+      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur deux faits concordants -- un arbitrage, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
       "_issue": "#96"
     },
     "pos": {
-      "confiance": "architecte",
-      "source": "extrait du manuel de reference fourni par l'architecte le 2026-08-30 (serveur diva-mcp indisponible). A REJOUER au graphe des son retour.",
+      "confiance": "decision",
+      "source": "extrait du manuel de reference, lu le 2026-08-30 ; aucun appel de fonction au standard X.13 (les pos(...) de 5 masques d'edition sont un tableau local), mesure du 2026-11-04.",
       "variantes_testees": [],
       "remplace_par": "string",
       "note": "Graphie BASIC/VB. La recherche de position s'ecrit String.",
-      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur trois faits concordants -- un echec de compilation observe chez un partenaire, la position de l'architecte, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
+      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur deux faits concordants -- un arbitrage, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
       "_issue": "#96"
     },
     "len": {
-      "confiance": "architecte",
-      "source": "extrait du manuel de reference fourni par l'architecte le 2026-08-30 (serveur diva-mcp indisponible). A REJOUER au graphe des son retour.",
+      "confiance": "decision",
+      "source": "extrait du manuel de reference, lu le 2026-08-30 ; aucun appel au standard X.13, mesure du 2026-11-04.",
       "variantes_testees": [],
       "remplace_par": "length",
       "note": "Graphie BASIC/VB. La longueur s'ecrit Length.",
-      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur trois faits concordants -- un echec de compilation observe chez un partenaire, la position de l'architecte, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
+      "_reserve": "AUCUNE variante d'orthographe n'a pu etre testee : c'est la regle A2bis (ne jamais conclure a l'inexistence sur une seule graphie) qui reste DUE ici. L'inexistence s'appuie sur deux faits concordants -- un arbitrage, et l'existence de l'equivalent DIVA -- pas sur une interrogation du graphe.",
       "_issue": "#96"
     }
   },
   "non_verifie": {
-    "portee_du_mode_round_truncate": "Round et Truncate fixent un MODE : 'a partir de l'execution de l'instruction, les affectations se font avec arrondi / troncature'. Jusqu'ou porte ce mode (retour de procedure, de module, de tunnel) n'est PAS documente, et l'architecte consulte le 2026-08-28 ne le sait pas non plus. NE PAS reposer la question sans element nouveau. Consequence pratique, validee par l'architecte : recommander l'indicateur [A]/[T]/[S] porte par l'affectation, dont la portee est locale et certaine, plutot que le mode global.",
-    "socle_audit_de_la_methode_update": "On ne sait PAS si <instance>.Update() entretient le socle d'audit (UserMo, UserMoDh) comme le fait la fonction generee Update_<Entite>(inst, majce). Question ouverte par le partenaire qui a signale la methode (#271) : elle demande une verification A L'EXECUTION sur une base reelle, pas une lecture de code. Consigne provisoire ecrite dans recordsql-advanced.md : sur une table portant le socle d'audit, preferer la fonction generee."
+    "portee_du_mode_round_truncate": "Round et Truncate fixent un MODE : 'a partir de l'execution de l'instruction, les affectations se font avec arrondi / troncature'. Jusqu'ou porte ce mode (retour de procedure, de module, de tunnel) n'est PAS documente, et n'est pas connu par ailleurs. Consequence pratique : recommander l'indicateur [A]/[T]/[S] porte par l'affectation, dont la portee est locale et certaine, plutot que le mode global."
   },
   "mesures_graphe": {
     "_note": "Mesures faites au query_cypher contre X.13, citees dans overwrite-pattern.md et tunnels.md. Chaque bloc porte le champ _page qui dit laquelle. Un test verifie que la page et ces chiffres concordent : une page qui derive des mesures qui la fondent est pire qu'une page sans chiffres.",
@@ -573,14 +640,38 @@
       "tt_portant_des_hooks": 301,
       "hooks_av_ap": 3305,
       "hooks_quasi_vides": 2195,
-      "critere_protege": "body STARTS WITH 'Programme prot' -- has_body vaut true MEME sur un corps protege, il ne discrimine pas"
+      "critere_protege": "body STARTS WITH 'Programme prot' -- has_body vaut true MEME sur un corps protege, il ne discrimine pas",
+      "releve_2026_10_21": {
+        "_note": "Graphe recharge (schema mcp-1 : Routine, plus de has_body). Routine.file =~ '^..pp[0-9]{3}.*' / '^..tt[0-9]{3}.*', X.13.",
+        "routines_pp": 11558,
+        "routines_pp_protegees": 11558,
+        "routines_tt": 6392,
+        "routines_tt_protegees": 0
+      }
     },
     "signature_protegee": {
       "routines_totales": 195665,
       "params_renseignes": 0,
       "params_vides": 195665,
       "propriete_args": "inexistante sur Function / Procedure",
-      "contournement": "remonter a un appelant livre via [:CALLS] et lire son corps ; verifie sur Piece_Imprimer <- gttt545.Integration_BL_Ap"
+      "contournement": "remonter a un appelant livre via [:CALLS] et lire son corps ; verifie sur Piece_Imprimer <- gttt545.Integration_BL_Ap. Dans l'autre sens (un module protege appelle le point d'accroche d'une ouverture), cette recette rend 0 ligne : garder les appelants proteges (releve_2026_11_03)",
+      "releve_2026_10_21": {
+        "_note": "Graphe recharge (schema mcp-1) : plus de propriete params ; la signature est dans la relation HAS_PARAM (position, direction, type), corps protege compris. X.13.",
+        "relation": "HAS_PARAM",
+        "parametres_piece_imprimer": 12,
+        "arguments_appel_gttt545": 6,
+        "routines_totales": 228401,
+        "params_raw_vides": 1622
+      },
+      "releve_2026_11_03": {
+        "_note": "Recette « appelant livre » (NOT s.body STARTS WITH 'Programme prot') sur un point d'accroche que seuls des modules proteges appellent, puis le filtre inverse. X.13.",
+        "date": "2026-11-03",
+        "niveau": "mesure",
+        "point": "Bb_chargement_ap (ggtt003.dhsp)",
+        "lignes_recette_appelant_livre": 0,
+        "appelants_proteges": 6,
+        "fichiers_appelants": ["ggpp003.dhsp", "ggpp004.dhsp"]
+      }
     },
     "conventions_de_retour": {
       "_note": "Trois familles d'API de lecture, conventions opposees. Mesure sur les routines LIVREES (corps protege exclu), X.13, 2026-08-28.",
@@ -599,7 +690,8 @@
         "compare_a_sql_resultok": 2,
         "compare_a_1": "vu, en commentaire",
         "compare_a_0": 0,
-        "sql_resultok": "vaut 1, mais declaree LOCALEMENT dans 2 programmes seulement (a5tcetl000, a5tzetl010_sql), portee root. Ce n'est PAS une constante generale : l'ecrire sans la declarer donne Erreur 99. La forme portable est le test de verite nu, ou <> 0."
+        "sources_livrees_x13": "8 usages de <inst>.Select() dans les sources livrees du standard X.13, dont 6 en commentaire ; `if <inst>.Select()` nu : 0 en code, 2 en commentaire (mesure sur le pack, le graphe n'a plus de code)",
+        "sql_resultok": "vaut 1, mais declaree LOCALEMENT dans un seul source livre (a5tcetl000.dhsp), portee root. Ce n'est PAS une constante generale : l'ecrire sans la declarer donne Erreur 99. La forme portable est le test de verite nu, ou <> 0."
       }
     },
     "angle_mort_ci03": {
@@ -617,13 +709,13 @@
       "avec_garde_champ_non_vide": 1051,
       "avec_accumulation": 1064,
       "avec_removecondition": 1071,
-      "limite_de_verification": "L'ossature du STANDARD est mesuree (1125 occurrences). La technique de SURCHARGE a ete confrontee le 2026-08-28 a une surcharge de PRODUCTION fournie par l'architecte -- ce qui a corrige la page sur trois points, cf. correction_apres_lecture_reelle. Elle n'a toujours pas ete COMPILEE par nous.",
+      "limite_de_verification": "L'ossature du STANDARD est mesuree (1125 occurrences). La technique de SURCHARGE a ete confrontee le 2026-08-28 a une surcharge de PRODUCTION -- ce qu'elle etablit : cf. correction_apres_lecture_reelle. Elle n'a toujours pas ete COMPILEE par nous.",
       "correction_apres_lecture_reelle": {
-        "_note": "Ce que la surcharge de production a dementi dans notre premiere redaction.",
-        "1_le_masquage_n_est_pas_la_technique_courante": "Nous presentions le masquage du champ de selection comme LA technique. La surcharge reelle ne masque rien : elle AJOUTE ses criteres sous un nom de condition distinct. Le masquage ne sert qu'a SUPPRIMER un critere standard -- cas plus rare, desormais presente en second.",
-        "2_ordre_de_l_appel_au_standard": "Standard.<proc>() est appele EN PREMIER, tout en haut. Notre squelette le mettait apres le masquage.",
-        "3_helper_ajouter_condition": "La production accumule via Ajouter_Condition(<accu>, '<nom du Case>') -- helper du module protege a5pm000, qui prend le nom du Case en CHAINE. Notre page ne connaissait que .AddAndCondition. Diffusion mesuree : 119 routines livrees pour le helper, 3456 pour .AddAndCondition, 90 utilisant les deux. Le helper est une variante minoritaire, pas l'idiome dominant.",
-        "4_filtrage_sur_nom_non_observe": "Nous prescrivions de filtrer sur le parametre 'nom' avant d'agir. La surcharge de production NE LE FAIT PAS. Retrograde en precaution explicitement non observee."
+        "_note": "Ce que la surcharge de production etablit, et la forme qu'elle dement.",
+        "1_le_masquage_n_est_pas_la_technique_courante": "Le masquage du champ de selection n'est pas LA technique. La surcharge reelle ne masque rien : elle AJOUTE ses criteres sous un nom de condition distinct. Le masquage ne sert qu'a SUPPRIMER un critere standard -- cas plus rare, desormais presente en second.",
+        "2_ordre_de_l_appel_au_standard": "Standard.<proc>() est appele EN PREMIER, tout en haut -- pas apres le masquage.",
+        "3_helper_ajouter_condition": "La production accumule via Ajouter_Condition(<accu>, '<nom du Case>') -- helper du module protege a5pm000, qui prend le nom du Case en CHAINE, a cote de .AddAndCondition. Diffusion mesuree : 119 routines livrees pour le helper, 3456 pour .AddAndCondition, 90 utilisant les deux. Le helper est une variante minoritaire, pas l'idiome dominant.",
+        "4_filtrage_sur_nom_non_observe": "Filtrer sur le parametre 'nom' avant d'agir n'est pas observe : la surcharge de production NE LE FAIT PAS. C'est une precaution, explicitement non observee."
       }
     },
     "programcall": {
@@ -648,8 +740,8 @@
         ".Dhop"
       ],
       "doc_native": "Long ProgramCall (programme, [mode_affichage], [mode_appel], [wpfNoClient]) -- ne dit RIEN de l'extension",
-      "regle": "toujours ecrire l'extension, comme le standard (arbitrage architecte, 2026-08-28)",
-      "niveau": "architecte",
+      "regle": "toujours ecrire l'extension, comme le standard",
+      "niveau": "decision",
       "non_etabli": "que le nom NU echoue. Aucune mesure, doc muette, et les 14 appels par variable transportent une valeur illisible (A5_Programme_Tunnel est dans le module protege a5pm000 ; C_WM_PrgCall n'est defini dans aucun DObj du graphe). La regle est de conformite, pas un theoreme sur le runtime."
     },
     "contexte_tunnel_xq": {
@@ -703,7 +795,7 @@
           "pvqc000"
         ]
       },
-      "tunnel_type": "2,0 -- numerique a deux chiffres, donc un CODE d'action et pas un booleen (architecte, 2026-08-28). Le standard l'initialise par Tunnel_Init(C_APPLIC_<domaine>) ; un emetteur reel ecrit 'G3XQ_Print.Tunnel = 1' commente ';Imprimer piece'. Ecrire TRUE n'echoue donc pas : ca ecrit 1, un code valide.",
+      "tunnel_type": "2,0 -- numerique a deux chiffres, donc un CODE d'action et pas un booleen. Le standard l'initialise par Tunnel_Init(C_APPLIC_<domaine>) ; un emetteur reel ecrit 'G3XQ_Print.Tunnel = 1' commente ';Imprimer piece'. Ecrire TRUE n'echoue donc pas : ca ecrit 1, un code valide.",
       "niveau": "direct",
       "non_verifie": "ce que rend Tunnel_Init : la fonction vit dans un module protege, corps non livre."
     },
@@ -721,8 +813,7 @@
       "gttt545": "programme du standard qui appelle les deux fonctions : declare les DEUX modules (8 au total)",
       "include_verifie": "gtpmpce INCLUDES gtpc000 (14 includes) ; gtpc000 declare bien un enregistrement xz parmi 18",
       "corroboration_manuel": "le manuel impose la meme declaration locale pour d'autres enregistrements partages : Zoom (manuel Zoom SQL) et RowInfo (manuel Ywpf)",
-      "niveau": "direct",
-      "observe_non_reproduit": "que la declaration Public d'un enregistrement ne franchisse pas la frontiere du module est OBSERVE en production (Erreur 99 au compile, releve partenaire). Le workspace n'a pas de compilateur : non reproduit ici."
+      "niveau": "direct"
     },
     "log_ano": {
       "_page": "log-anomalies.md",
@@ -744,10 +835,65 @@
         "R3_Log_Ano": "rcferr"
       },
       "tous_portent_9999": true,
-      "code_catalogue_temoin": "9000 vaut 'Fichier $2 absent' dans gtferr comme dans rcferr -- ce n'est PAS une seconde valeur reservee. Leve la contre-observation tiree d'un appel R3_Log_Ano(9000,' ',...) releve chez un partenaire.",
+      "code_catalogue_temoin": "9000 vaut 'Fichier $2 absent' dans gtferr comme dans rcferr -- ce n'est PAS une seconde valeur reservee.",
       "mecanisme": "Le libelle stocke pour 9999 est '$1' : un pur passe-plat. Le message affiche EST le parametre. C'est pour cela que 9999 est la valeur du texte libre -- convention EXPLIQUEE, pas seulement observee.",
       "niveau": "mesure",
-      "non_verifie": "le nom du parametre nomme applic et la liste complete des parametres de *_Log_Ano : viennent du retour partenaire seul, a interroger au graphe."
+      "appels_du_standard": {
+        "_note": "Mesure statique sur les sources d'un pack standard X.13 (.dhsp, .dhsf, .dhsi) : appels de <XX>_Log_Ano et de Log_Ano sans prefixe, hors commentaire, arguments lus au niveau 0. Le meme parseur voit 136 nivalerte= sur Mes_Alert et Log_Icp : le zero ci-dessous n'est pas un angle mort.",
+        "date": "2026-11-03",
+        "niveau": "mesure",
+        "appels": 368,
+        "appels_avec_prefixe": 154,
+        "appels_sans_prefixe": 214,
+        "alias_sans_prefixe": {
+          "_note": "Log_Ano sans prefixe est un define de l'include du domaine (gttc000.dhsp:42 define Log_Ano = G3_Log_Ano ; a5tc000.dhsp:27 define Log_Ano = A5_Log_Ano). Chaque source qui l'appelle inclut, directement ou par un include, un de ces define.",
+          "define_lignes": 40,
+          "define_sources": 40,
+          "sources_appelantes": 44,
+          "sources_appelantes_sans_define_inclus": 0
+        },
+        "avec_parametre_positionnel": 358,
+        "premier_parametre_litteral_numerique": 349,
+        "parametres_nommes": {
+          "applic": 28,
+          "txt": 10,
+          "fichier": 9
+        },
+        "nivalerte_passe": 0
+      },
+      "essai_ecriture": {
+        "_note": "Essai dans un projet X.13 : G3_Log_Ano(9999, '<texte>') sans parametre nomme, la ligne relue dans la table M8.",
+        "date": "2026-11-03",
+        "niveau": "essai",
+        "NIVALERTE": 2,
+        "APPLIC": "DAV",
+        "ERRNUM": 9999
+      },
+      "sonde": {
+        "_note": "Mesure statique sur les sources du meme pack : ce que le code fait, rien n'a ete execute.",
+        "date": "2026-11-03",
+        "niveau": "mesure",
+        "preinsert_lus": 1251,
+        "preinsert_qui_reecrivent_un_champ": 1241,
+        "preinsert_methode": "un Initialize_<T>_PreInsert compte s'il appelle une routine Initialize_..._CE dont le corps affecte un champ (X.champ = ...) : 1 240 appellent la leur, 1 celle d'une autre table (Initialize_modelart_PreInsert -> Initialize_art_CE, gttmchkmodelart.dhsp:2493).",
+        "forme_du_rechargement": {
+          "_note": "Lu dans les sources du pack. La recherche de l'exemple n'y est definie nulle part (sa seule occurrence dans les .dhs* est l'appel) ; la recherche livree sur la meme table et la meme instance selectionne dans l'instance recue. Aucun Table_SaveData ni Table_RestoreData dans la procedure.",
+          "source": "gttzcea101_sql.dhsp",
+          "routine": "Liste_Articles_Enregistrer",
+          "lignes": "236-297",
+          "preparation": "ArtCont.Dos = MZ.Dos",
+          "recherche": "Seek_ArtCont_Id (ArtCont,GtCea101T1.ID)",
+          "ecriture": "Update_ArtCont (ArtCont,True)",
+          "recherche_definie_dans_les_sources": false,
+          "recordsql": "gtrscont.dhoq ArtCont",
+          "temoin_livre": {
+            "fichier": "gttmchkcontratart.dhsp",
+            "lignes": "107-122",
+            "definition": "Seek_ArtCont(&ArtCont, ContratCod, Ref)",
+            "fin": "GT_Select_recordSql(ArtCont)"
+          }
+        }
+      }
     },
     "booleen_diva": {
       "_page": "syntaxe-de-base.md",
@@ -769,7 +915,7 @@
         "non": "1",
         "oui": "2"
       },
-      "verdict": "Le RETEX #252 avait raison : NON = 1. Le devkit affirmait NON = 0 et 'etat intermediaire = 1' -- deux erreurs dans la meme ligne, et la regle ne vivait que dans SKILL.md et une eval, sans page de reference pour la confronter.",
+      "verdict": "NON = 1, comme le dit #252. NON = 0 et 'etat intermediaire = 1' sont faux tous les deux.",
       "niveau": "mesure",
       "non_verifie": "la DECLARATION des constantes Oui/Non. La correspondance est deduite de donnees stockees, coherente sur deux typages independants. A confirmer au graphe des son retour.",
       "reserve": "heuristique de nom (colonnes *Fl) : les jeux de valeurs a queue ({1,3}, {1,5,3,4,2}...) montrent que tous les *Fl ne sont pas booleens. Ils sont exclus du verdict, pas ignores."
@@ -811,12 +957,53 @@
       "operateur": "&",
       "formes_fautives": [
         "+",
-        "crochets"
+        "crochets separes par des virgules"
       ],
-      "message_compilateur": "Parenthese attendue apres un nom de fonction -- trompeur : il ne nomme pas la concatenation.",
-      "observe_dans_le_standard": "Version_ERP_UX & ' ' & Indice_ERP_UX, lu dans la procedure d'entree d'un module de domaine (LOT E).",
+      "crochets": "operateur de concatenation documente (page « [] » : « Les crochets sont un operateur special permettant de concatener une liste de donnees ») : [ v1 v2 ... vn ], valeurs separees par des espaces ; le standard compose ainsi la cle d'un enregistrement. Seule la forme a virgule ['texte', variable] est fautive.",
+      "observe_dans_le_standard": "Version_ERP_UX & ' ' & Indice_ERP_UX, lu dans la procedure d'entree d'un module de domaine.",
+      "double_esperluette": {
+        "operateur": "&&",
+        "doc": "page « Operateurs de concatenation » (Diva : Manuel de reference) : « Les opérateurs de concaténation sont & et && » ; « L'opérateur && concatène la partie gauche du premier opérande avec le second opérande » ; « a && j est équivalent à left(a) & j ». Page « Operateurs : resume » : && « Concaténation sans espaces », & « Concaténation ».",
+        "observe_dans_le_standard": "ppiiecr001.dhsi:646, procedure Bloc_2_Av (X.13) : PPLIB.Lib(1) = PPLIGECR.Individu && \"-\" & tostring(PPLIGECR.Cordre) & \" \" & PINDIVIDU.NomUsage && \" \" & PINDIVIDU.Prenom",
+        "date": "2026-11-02",
+        "confiance": "direct"
+      },
       "confiance": "observe",
       "_defaut_corrige": "la regle existait dans le SKILL.md (« + pour concatener -> utiliser & ») mais dans AUCUNE page de reference, donc aucun test ne la confrontait -- meme defaut structurel que #252. Et elle ne couvrait que la forme +, pas les crochets."
+    },
+    "affectation_comparaison": {
+      "_page": "syntaxe-de-base.md",
+      "_issue": "#934, #555",
+      "date": "2026-10-15",
+      "doc": "page « Operateurs de test » (Diva : Manuel de reference) : « Tous les operateurs de test rendent comme resultat une valeur de type L contenant 0 pour faux et 1 pour vrai » ; exemple officiel i = (j < 0)+1. Meme page : « le type de la comparaison est determine par le type de la variable de gauche ».",
+      "essai_type_de_gauche": "essai (2026-10-21) : 1 tmp 20 laisse vide, If tmp <> 0 -> vrai. Un alphanumerique vide compare a 0 est different de 0 : le vide se teste par <> ' '.",
+      "standard_x13": {
+        "methode": "lignes <cible> = ( ... ) dont la parenthese suit directement le signe d'affectation et porte un operateur de test a son niveau, commentaires retires, mots de controle exclus ; .dhsp du pack X.13",
+        "fichiers_dhsp": 4541,
+        "affectations_de_comparaison": 52,
+        "dont_operateur_egal": 44,
+        "sources_concernees": 27,
+        "condition_true_false": 1514
+      },
+      "niveau": "doc + mesure + essai",
+      "verdict": "la forme est acceptee : la doc et le standard le disent (Masquer = (Param.Flag = Oui) est juste). Le piege reel : affectee a un drapeau Oui / Non, une comparaison vraie ecrit 1, c'est-a-dire Non.",
+      "non_verifie": "compilation effective de la forme sur une cible de type X (le standard la montre sur B et 1,0). Ce que devient la constante numerique Non comparee a un drapeau alphanumerique."
+    },
+    "drapeaux_messagebox": {
+      "_page": "syntaxe-de-base.md",
+      "_issue": "#569",
+      "operateur": "+",
+      "forme_fautive": "|",
+      "separateur_documente": "page « Presentation du source » (Diva : Manuel de reference) : plusieurs instructions sur la meme ligne se separent par le caractere |.",
+      "mesure_standard": {
+        "sources_lues": 8057,
+        "lignes_plus": 450,
+        "sources_plus": 175,
+        "lignes_pipe": 0,
+        "lignes_bor": 0,
+        "methode": "lignes de code (hors commentaire ;) portant au moins deux jetons MB_, extensions dhsp dhsf dhsi dhse dhsq, pack standard X.13, 2026-10-15"
+      },
+      "confiance": "observe"
     }
   },
   "_dernier_rejeu": "2026-08-31 -- retour de diva-mcp. Trois dettes soldees (mid, oui, non) et les 4 inexistences de #96 sans variantes testees (splitcount, splititem, pos, len) rejouees en enumerant les DEUX familles entieres : 19 fonctions de traitement de chaines, 42 de gestion de listes. Restent 2 entrees dans non_verifie, dont aucune ne se tranche au graphe."

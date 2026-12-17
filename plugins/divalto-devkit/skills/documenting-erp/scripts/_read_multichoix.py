@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-# Vendored copy of .claude/skills/reading-multichoix/scripts/read_multichoix.py
+# Vendored copy of reading-multichoix/scripts/read_multichoix.py
 # Source canonique : reading-multichoix. Ne pas modifier ici : toute evolution
-# passe par la source canonique puis recopie (voir .claude/skills/README.md
-# section "Autonomie des scripts / vendoring").
+# passe par la source canonique puis recopie. Chaque skill est autonome --
+# une dependance partagee est COPIEE, jamais appelee chez le voisin.
 """Lit le dictionnaire des multichoix Divalto (gtfdmc.dhfi) via DhxIsam64.dll.
 
 Usage :
-    py read_multichoix.py --file "<path>\\gtfdmc.dhfi" --list
-    py read_multichoix.py --file "<path>\\gtfdmc.dhfi" --detail NONOUI
-    py read_multichoix.py --file "<path>\\gtfdmc.dhfi" --all-details
-    py read_multichoix.py --file "<path>\\gtfdmc.dhfi" --stats
-    py read_multichoix.py --file "<path>\\gtfdmc.dhfi" --resolve AXENO   # [MC-03, pas encore implemente]
+    py _read_multichoix.py --file "<path>\\gtfdmc.dhfi" --list
+    py _read_multichoix.py --file "<path>\\gtfdmc.dhfi" --detail NONOUI
+    py _read_multichoix.py --file "<path>\\gtfdmc.dhfi" --all-details
+    py _read_multichoix.py --file "<path>\\gtfdmc.dhfi" --stats
+    py _read_multichoix.py --file "<path>\\gtfdmc.dhfi" --resolve AXENO   # [MC-03, pas encore implemente]
 
 Les 3 Types geres :
     - Type 1 (liste fixe)        : `choix` 104 bytes texte + `valeur` code retourne
@@ -345,4 +345,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

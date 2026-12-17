@@ -12,7 +12,7 @@ promet. Seule la forme avec deux guillemets declenchait. Une regle peut etre jus
 son libelle et aveugle dans son motif.
 
 Lancer :
-    py plugin/skills/generating-recordsql/tests/test_detections.py
+    py generating-recordsql/tests/test_detections.py
 """
 import io
 import json

@@ -43,7 +43,18 @@ from pathlib import Path
 
 # Import du module utilitaire frere
 sys.path.insert(0, str(Path(__file__).parent))
-from _resolver import discover_diva_root, parse_divaltopath_cfg, resolve_harmony_path  # noqa: E402
+from _resolver import BLANCS, discover_diva_root, resolve_harmony_path, tables_harmony  # noqa: E402
+
+
+def _lignes(texte):
+    """Lignes coupees sur LF (CRLF compris) seulement, comme l'outil de lecture et Grep les
+    numerotent. str.splitlines() coupe aussi sur 0x85 -- une ellipse saisie sous Windows dans un
+    commentaire --, 0x0B, 0x0C, 0x1C a 0x1E et un CR nu : la suite d'un commentaire passait pour
+    du code, et les numeros de ligne qui suivent etaient decales (#746)."""
+    lignes = texte.replace("\r\n", "\n").split("\n")
+    if lignes and lignes[-1] == "":
+        lignes.pop()
+    return lignes
 
 
 def parse_implicit_lines(path: Path, encoding: str = "iso-8859-1") -> list:
@@ -54,8 +65,8 @@ def parse_implicit_lines(path: Path, encoding: str = "iso-8859-1") -> list:
         text = path.read_text(encoding="utf-8")
 
     entries = []
-    for i, raw in enumerate(text.splitlines(), start=1):
-        stripped = raw.strip()
+    for i, raw in enumerate(_lignes(text), start=1):
+        stripped = raw.strip(BLANCS)  # strip() nu retirait aussi un 0x85 ou un 0xA0 final
         if not stripped or stripped.startswith(";"):
             continue
         # SQL URL : ignore pour la recherche filesystem
@@ -135,14 +146,13 @@ def main():
     diva_root = info["diva_root"]
     fconfig_dhfd = Path(info["fconfig_dhfd"]) if info.get("fconfig_dhfd") else None
 
-    # R-3 : parse divaltopath.cfg
-    cfg_path = Path(diva_root) / "sys" / "divaltopath.cfg"
-    cfg = parse_divaltopath_cfg(cfg_path)
-    if "error" in cfg:
-        print(f"AVERTISSEMENT : divaltopath.cfg illisible -- {cfg['error']} (poursuite avec le seul fconfig)", file=sys.stderr)
-        cfg_aliases = {}
-    else:
-        cfg_aliases = cfg["aliases"]
+    # R-3 / R-4 : les deux .cfg, ou fconfig seul s'ils sont absents -- jamais un repli alias
+    # par alias (doc Harmony, `tables_harmony`)
+    tables = tables_harmony(diva_root, fconfig_dhfd)
+    for sev, _regle, msg in tables["constats"]:
+        if sev != "info":
+            print(f"AVERTISSEMENT : {msg}", file=sys.stderr)
+    cfg_aliases, fconfig_lu = tables["cfg_aliases"], tables["fconfig_dhfd"]
 
     # R-2 : parse implicit
     entries = parse_implicit_lines(implicit_path)
@@ -159,7 +169,8 @@ def main():
             continue
         # Chemin harmony
         if raw.startswith("/"):
-            res = resolve_harmony_path(raw, cfg_aliases, fconfig_dhfd, diva_root)
+            res = resolve_harmony_path(raw, cfg_aliases, fconfig_lu, diva_root,
+                                       table=tables["table_chemins"])
             if "resolved" in res:
                 search_path.append(
                     {
@@ -219,4 +230,9 @@ def main():
 
 
 if __name__ == "__main__":
+    # Sur Windows la console est en cp1252 : un accent dans le JSON en sort en
+    # octet isole (illisible en UTF-8), et un caractere hors cp1252 leve
+    # UnicodeEncodeError -- sortie vide, code 1.
+    if hasattr(sys.stdout, "reconfigure") and (sys.stdout.encoding or "").lower() != "utf-8":
+        sys.stdout.reconfigure(encoding="utf-8")
     main()

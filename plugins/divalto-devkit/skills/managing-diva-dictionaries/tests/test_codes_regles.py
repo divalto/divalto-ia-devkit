@@ -5,7 +5,7 @@
 Ne du passage au prefixe par outil. Ce skill a une population de regles a TROIS
 natures, et le savoir change ce que ce fichier peut asserter :
 
-  * douze codes emis en JSON par validate_dhsd.py ;
+  * douze codes emis en JSON par validate_dhsd.py (DICT17 compris ; le numero 3 n existe plus) ;
   * DICT12 et DICT13, garde-fous de GENERATION dans generate_dhsd_block.py : ils
     levent une ValueError, le code n apparait dans aucune sortie ;
   * DICT10 et DICT11, annoncees et non codees ici -- dette gelee, et le linter les
@@ -19,7 +19,7 @@ duplique pas un garde-fou plus fin que le sien.
 L enumeration passe par ast et ne presuppose aucune forme de code.
 
 Lancer :
-    py plugin/skills/managing-diva-dictionaries/tests/test_codes_regles.py
+    py managing-diva-dictionaries/tests/test_codes_regles.py
 """
 import ast
 import io

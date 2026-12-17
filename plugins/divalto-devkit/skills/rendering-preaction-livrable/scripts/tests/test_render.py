@@ -246,9 +246,9 @@ class TestEmptyLayers(unittest.TestCase):
 class TestPanoramaLibelles(unittest.TestCase):
     """Le panorama de la couche strategique ne doit pas exposer le jargon du pipeline.
 
-    Cette couche s'adresse a un **chef de projet** (2 minutes, savoir *quoi*). Un retour
-    terrain a signale qu'elle affichait les slugs bruts -- `endroit_agir`,
-    `verification_prealable` -- et que le lecteur avait du demander ce que ca voulait dire.
+    Cette couche s'adresse a un **chef de projet** (2 minutes, savoir *quoi*). Elle
+    affichait les slugs bruts -- `endroit_agir`, `verification_prealable` -- : du jargon
+    pour ce lecteur.
 
     Le libelle vient de `facts.selection[].title`, emis par le skill amont depuis
     `content_types.py`. **Aucune table de libelles n'est tenue ici** : deux tables
@@ -329,6 +329,150 @@ class TestPanoramaLibelles(unittest.TestCase):
                     slug, texte,
                     "%s cite le slug %r hors commentaire : une table de libelles locale "
                     "est en train d'apparaitre" % (chemin.name, slug))
+
+
+class TestVersionDeLaCouverture(unittest.TestCase):
+    """#961 : la couche strategique ecrivait « verification X.13 » en dur ; un projet X.7
+    recevait un livrable qui annoncait X.13. Elle dit maintenant la version lue, ou rien."""
+
+    def _strategique(self, version):
+        facts = _load_fixture()
+        if version is None:
+            facts["coverage"].pop("version_verifiee", None)
+        else:
+            facts["coverage"]["version_verifiee"] = version
+        rendu = _render(facts)
+        return rendu.split("## Tactique")[0]
+
+    def test_version_lue_affichee(self):
+        bloc = self._strategique("X.7")
+        self.assertIn("standard X.7", bloc)
+        self.assertNotIn("X.13", bloc)
+
+    def test_version_absente_rien_d_affirme(self):
+        bloc = self._strategique(None)
+        self.assertNotRegex(bloc, r"X\.1\d")
+
+    def test_graphe_indisponible_version_lue_affichee(self):
+        facts = _load_fixture()
+        facts["coverage"]["neo4j_status"] = "unavailable"
+        facts["coverage"]["version_verifiee"] = "X.7"
+        bloc = _render(facts).split("## Tactique")[0]
+        self.assertIn("standard X.7", bloc)
+        self.assertNotIn("X.13", bloc)
+
+    def test_audience_interne_statut_sans_version(self):
+        """#961 : en audience interne, chaque source affichait « [CONFIRME X13] », meme sur un
+        projet X.7. Le statut s'affiche sans version ; la version est dite une fois."""
+        facts = _load_fixture()
+        facts["coverage"]["version_verifiee"] = "X.7"
+        rendu = _render(facts, audience="interne")
+        self.assertNotRegex(rendu, r"\[(?:CONFIRME|NOUVEAU|DISPARU) X13\]")
+        self.assertRegex(rendu, r"\[(?:CONFIRME|NOUVEAU)\]")
+
+    def test_source_du_graphe_affichee_graphe_pas_x12(self):
+        """Le graphe interroge est celui de la version du projet : le code de statut historique
+        `X.12` (« vu dans le graphe ») s'affiche « graphe », jamais comme une version."""
+        facts = _load_fixture()
+        facts["claims"][0]["sources"][0]["status"] = "X.12"
+        rendu = _render(facts, audience="interne")
+        self.assertIn("[graphe]", rendu)
+        self.assertNotIn("[X.12]", rendu)
+
+    def test_audience_interne_origine_de_chaque_source(self):
+        facts = _load_fixture()
+        for c in facts["claims"]:
+            for s in c.get("sources") or []:
+                s["origine"] = "specifique"
+        rendu = _render(facts, audience="interne")
+        self.assertIn("] -- specifique", rendu.split("Sources consultees")[-1])
+
+
+class TestRenduRefuse(unittest.TestCase):
+    """#963 : le developpeur ecrit une ref `fichier:ligne` dans le texte d'un claim au CP5a.
+    Le rendu est refuse et rien n'est ecrit : le numero de ligne du rendu ne mene nulle part.
+    Il a fallu deux iterations a l'aveugle. Le refus nomme maintenant le claim a corriger.
+    Ces cas passent par la commande (`_cli`), comme le partenaire."""
+
+    def _rendre(self, facts: dict, encodage: str = "utf-8") -> tuple[int, str, list[str]]:
+        import os
+        import subprocess
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="zz963_") as d:
+            chemin = Path(d) / "preaction-t-20261013.facts.json"
+            chemin.write_text(json.dumps(facts), encoding=encodage)
+            r = subprocess.run(
+                [sys.executable, "-B", str(SCRIPTS_DIR / "render_livrable.py"),
+                 "--facts", str(chemin), "--output-dir", str(Path(d) / "out")],
+                capture_output=True, env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"))
+            ecrits = sorted(p.name for p in (Path(d) / "out").glob("*")) \
+                if (Path(d) / "out").is_dir() else []
+        return r.returncode, r.stderr.decode("utf-8", "replace"), ecrits
+
+    def test_le_refus_nomme_le_claim_qui_porte_la_ref(self):
+        facts = _load_fixture()
+        c1 = next(c for c in facts["claims"] if c["id"] == "C1")
+        c1["claim"] += " (constat manuel : `exemple_neutre.dhsp:123`)."
+        rc, err, ecrits = self._rendre(facts)
+        self.assertEqual((rc, ecrits), (4, []))
+        self.assertIn("  - claim C1 : reference fichier:ligne", err)
+        nommes = set(re.findall(r"  - claim (\S+) :", err))
+        self.assertEqual(nommes, {"C1"}, "d'autres claims designes a tort")
+
+    def test_violation_hors_claims_dite_comme_telle(self):
+        """Decision : une violation qui ne vient d'aucun claim ne designe pas un claim au hasard."""
+        facts = _load_fixture()
+        facts["verdict"]["one_line"] += " Voir exemple_neutre.dhsp:123."
+        rc, err, ecrits = self._rendre(facts)
+        self.assertEqual((rc, ecrits), (4, []))
+        self.assertNotIn("  - claim ", err)
+        self.assertIn("Aucun texte de claim", err)
+
+    def test_claim_d_un_type_exclu_jamais_nomme(self):
+        """Un claim que la selection n'affiche pas ne porte pas la violation du livrable."""
+        facts = _load_fixture()
+        c1 = next(c for c in facts["claims"] if c["id"] == "C1")
+        c1["claim"] += " Voir exemple_neutre.dhsp:12."
+        for s in facts["selection"]:
+            if s["id"] == c1["content_type_id"]:
+                s["included"] = False
+        facts["verdict"]["one_line"] += " Voir exemple_neutre.dhsp:123."
+        rc, err, ecrits = self._rendre(facts)
+        self.assertEqual((rc, ecrits), (4, []))
+        self.assertNotIn("  - claim C1", err)
+        self.assertIn("Aucun texte de claim", err)
+
+    def test_fixture_intacte_rendue(self):
+        rc, err, ecrits = self._rendre(_load_fixture())
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(len(ecrits), 1)
+
+    def test_facts_avec_bom_rendu(self):
+        """Un facts.json edite puis enregistre par PowerShell porte un BOM."""
+        rc, err, ecrits = self._rendre(_load_fixture(), encodage="utf-8-sig")
+        self.assertEqual((rc, len(ecrits)), (0, 1), err)
+
+
+class TestConstatHorsFichier(unittest.TestCase):
+    """Un constat sans fichier source (documentation, observation) entre dans le rapport avec
+    sa provenance : visible en couche interne, jamais dans le livrable externe."""
+
+    def setUp(self):
+        self.facts = _load_fixture()
+        c1 = next(c for c in self.facts["claims"] if c["id"] == "C1")
+        c1["sources"] = [{"nature": "documentation", "path": "documentation du langage, instruction Call"}]
+
+    def test_interne_dit_la_nature_et_la_provenance(self):
+        rendu = _render(self.facts, audience="interne")
+        annexe = rendu.split("Sources consultees")[-1]
+        self.assertIn("    - documentation -- documentation du langage, instruction Call", annexe)
+        self.assertIn("_(source : documentation, documentation du langage, instruction Call)_", rendu)
+        self.assertEqual(validate_livrable(rendu, audience="interne"), [])
+
+    def test_externe_n_affiche_aucune_source(self):
+        rendu = _render(self.facts)
+        self.assertNotIn("instruction Call", rendu)
+        self.assertEqual(validate_livrable(rendu), [])
 
 
 if __name__ == "__main__":

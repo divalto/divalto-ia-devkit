@@ -2,8 +2,8 @@
 facts_schema.py -- Schema du fond (facts.json) de l'analyse pre-action.
 
 Separation fond / forme :
-- Le fond (ce module) : affirmations atomiques referencees aux sources de verite X.13
-  avec disclaimer X.12. Machine-lisible, auditable, regenerable.
+- Le fond (ce module) : affirmations atomiques referencees aux sources de verite du standard
+  avec disclaimer du graphe. Machine-lisible, auditable, regenerable.
 - La forme (rendering-preaction-livrable) : livrable markdown 3 couches audience.
   Aucune reference path:line visible. Autonomie documentaire stricte.
 
@@ -11,10 +11,14 @@ Un Claim = une affirmation textuelle + ses sources (path absolu, line, status,
 enclosing, snippet). Les donnees structurees (chaine d'appels, table de codes) sont
 des claims typees dont les noeuds pointent vers d'autres claims via source_ref.
 
+Un constat etabli hors fichier source (documentation du langage, observation du
+developpeur) entre aussi dans le fond : sa source porte `nature` ("documentation" ou
+"constat") et, dans `path`, sa provenance en clair -- pas de chemin, pas de statut.
+
 Le validator `validate_facts_structure` verifie la coherence structurelle (cles
 presentes, types, enum valides, unicite des ids, integrite referentielle des
 source_ref). Il ne verifie PAS l'existence des fichiers sur disque ni le contenu
-des snippets -- c'est le role du skill `reviewing-preaction-facts`.
+des snippets : pour auditer une affirmation, ouvrir le fichier et la ligne de sa source.
 """
 
 from __future__ import annotations
@@ -28,6 +32,8 @@ SCHEMA_VERSION = "1.0"
 # --- Enums autorises ------------------------------------------------------
 
 SOURCE_STATUSES = ("X.12", "CONFIRME_X13", "DISPARU_X13", "NOUVEAU_X13")
+# Source sans fichier : la provenance est declaree en clair dans `path`.
+SOURCE_NATURES = ("documentation", "constat")
 LAYERS = ("strategic", "tactical", "technical")
 CONFIDENCES = ("low", "medium", "high")
 
@@ -60,6 +66,8 @@ class Source:
     line: int | None = None
     enclosing: str | None = None    # procedure/function englobante
     snippet: str | None = None
+    origine: str | None = None      # "standard" | "specifique" : d'ou vient la trouvaille
+    nature: str | None = None       # None = fichier source ; cf SOURCE_NATURES sinon
 
 
 @dataclass
@@ -109,6 +117,7 @@ class Coverage:
     neo4j_status: str               # "available" | "partial" | "unavailable"
     signal_ratio: float             # 0.0 .. 1.0
     confiance: str                  # "forte" | "moyenne" | "faible"
+    version_verifiee: str | None = None  # version du standard lu (scope de verify_x13) ; None = non dite
 
 
 @dataclass
@@ -175,8 +184,7 @@ def validate_facts_structure(doc: dict[str, Any]) -> list[str]:
     - call_chain : nodes/edges coherents, source_ref pointe vers un claim existant
     - coherence selection <-> claims : chaque type inclus a au moins 1 claim (F4)
 
-    Les verifications d'existence de fichier et de snippet sont hors-scope -- elles
-    relevent du skill reviewing-preaction-facts (categories F2/F3).
+    Les verifications d'existence de fichier et de snippet sont hors-scope.
     """
     errors: list[str] = []
 
@@ -266,6 +274,20 @@ def validate_facts_structure(doc: dict[str, Any]) -> list[str]:
             for j, s in enumerate(sources):
                 if not isinstance(s, dict):
                     errors.append(f"claim {cid} source #{j}: must be an object")
+                    continue
+                nature = s.get("nature")
+                if nature is not None:
+                    # Constat hors fichier : sa provenance declaree suffit, sans chemin ni statut.
+                    if nature not in SOURCE_NATURES:
+                        errors.append(
+                            f"claim {cid} source #{j}: invalid nature '{nature}' "
+                            f"(must be one of {SOURCE_NATURES})"
+                        )
+                    if not str(s.get("path") or "").strip():
+                        errors.append(
+                            f"claim {cid} source #{j}: nature '{nature}' requires 'path' "
+                            f"(its provenance, in plain words)"
+                        )
                     continue
                 for key in ("status", "path"):
                     if key not in s:
@@ -389,7 +411,8 @@ if __name__ == "__main__":
     )
     args = parser.parse_args()
 
-    with open(args.facts, encoding="utf-8") as f:
+    # utf-8-sig : un facts.json edite puis enregistre par PowerShell porte un BOM.
+    with open(args.facts, encoding="utf-8-sig") as f:
         doc = json.load(f)
 
     errs = validate_facts_structure(doc)

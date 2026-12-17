@@ -1,0 +1,120 @@
+{
+  "_principe": [
+    "Releve DATE de mesures faites sur les masques d'impression .dhsi d'un pack standard livre.",
+    "Les fiches composant-*.md et structure-dhsi.md citent ces chiffres ; une suite de tests",
+    "(tests/test_fiches_verifiees.py) verifie que les deux concordent. La grammaire des fiches,",
+    "elle, vient de l'editeur xwin : elle n'est pas reverifiee ici, seulement confrontee a ce releve.",
+    "",
+    "Les scripts du skill n'interrogent jamais ce releve : la mesure est le travail de",
+    "l'orchestrateur, le test ne fait que confronter page et releve, hors ligne."
+  ],
+  "source": "masques .dhsi d'un pack standard X.13",
+  "version_erp": "X.13",
+  "date_mesure": "2026-11-05",
+  "corpus": {
+    "pack": "X.13 223a",
+    "fichiers_dhsi": 811,
+    "_note": "chemin volontairement absent : il depend du poste. Rejouer la mesure avec scripts/dhsi_inventory.py --corpus sur le pack du partenaire. Meme pack que structure-dhsi.md."
+  },
+  "detail_sp223c": {
+    "pack": "X.13 sp223c",
+    "fichiers_dhsi": 814,
+    "date_mesure": "2026-10-15",
+    "_note": "Les chiffres de DETAIL des fiches (repartition des valeurs d'une cle, pourcentages) restent ceux de ce pack : ils n'ont pas ete remesures sur 223a. Les ecarts entre les deux packs sont de quelques unites (3 masques de plus en sp223c)."
+  },
+  "structure": {
+    "blocs": 13374,
+    "blocs_sans_ident_unique": 4,
+    "type_bloc": {
+      "absent (fixe)": 1776,
+      "fond": 1254,
+      "mobile": 7034,
+      "tableau": 3310
+    },
+    "objets_total": 123524,
+    "bloc_fin_65535": 3061,
+    "masquable_utilisateur_2": 3168,
+    "presentation_inversions": 0,
+    "presentation_style_ancien": 19324,
+    "commentaires_pas_en_dernier": 0,
+    "_note": "Les blocs et les objets se comptent a plat : l'indentation varie d'un masque a l'autre ([bloc] de la colonne 0 a la colonne 8, 153 masques melangent plusieurs colonnes) et ne porte aucune imbrication. Les 4 blocs sans ident_unique sont dans pvii001b.dhsi. Aucune inversion de l'ordre canonique de [presentation] n'est relevee par dhsi_inventory.py.",
+    "niveau": "mesure"
+  },
+  "objets": {
+    "champ": {
+      "instances": 56832,
+      "masques_porteurs": 802
+    },
+    "obj_texte": {
+      "instances": 35313,
+      "masques_porteurs": 759
+    },
+    "cadre": {
+      "instances": 23714,
+      "masques_porteurs": 699
+    },
+    "multi_choix": {
+      "instances": 2660,
+      "masques_porteurs": 453
+    },
+    "colonne": {
+      "instances": 1964,
+      "masques_porteurs": 190
+    },
+    "rich_edit": {
+      "instances": 1232,
+      "masques_porteurs": 289
+    },
+    "case_a_cocher": {
+      "instances": 835,
+      "masques_porteurs": 124
+    },
+    "bitmap_variable": {
+      "instances": 415,
+      "masques_porteurs": 186
+    },
+    "tableau_imp": {
+      "instances": 240,
+      "masques_porteurs": 190
+    },
+    "code_barre": {
+      "instances": 213,
+      "masques_porteurs": 134
+    },
+    "graphe": {
+      "instances": 59,
+      "masques_porteurs": 15
+    },
+    "bitmap_constante": {
+      "instances": 47,
+      "masques_porteurs": 10
+    }
+  },
+  "objets_note": "12 types d'objets. [bloc_tab_xmi] n'en est pas un : c'est une sous-section d'un [tableau_imp] (3 223 au pack), qui liste ses blocs de type tableau (structure-dhsi.md, section 4).",
+  "champ": {
+    "esp_si_zero": 13223,
+    "esp_si_zero_tous_objets": 15749,
+    "saisie": 3919,
+    "saisie_tous_objets": 4375,
+    "minmaj": 1,
+    "minmaj_tous_objets": 3530,
+    "param_saisie": 39655,
+    "correction": "Une premiere fiche attribuait au champ les comptes de TOUS les objets : esp_si_zero 15749 (13223 sur le champ), saisie= 4375 (3919), minmaj= 3530 (1 seule sur le champ -- les autres sont sur multi_choix, rich_edit, case_a_cocher, bitmap_variable, code_barre).",
+    "niveau": "mesure"
+  },
+  "multi_choix": {
+    "fichiers_multichoix": {
+      "cc": 1237,
+      "gt": 964,
+      "rc": 235,
+      "qu": 55,
+      "pp": 46
+    },
+    "correction": "Une premiere fiche donnait rc 221 ; le pack en porte 235.",
+    "niveau": "mesure"
+  },
+  "inventaire_script": {
+    "defaut_corrige": "dhsi_inventory.py attendait cadrage AVANT noms dans [presentation] : il signalait des violations d'ordre sur des fichiers conformes. Avec l'ordre de structure-dhsi.md, 0 violation sur le pack. Il comptait aussi comme objets des sous-sections (touches, traitements, aide_page) et des sections de [masque] (assistant_pages, adresse1...).",
+    "niveau": "mesure"
+  }
+}

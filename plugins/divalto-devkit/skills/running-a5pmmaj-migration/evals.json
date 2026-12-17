@@ -1,0 +1,54 @@
+[
+  {
+    "skills": [
+      "running-a5pmmaj-migration"
+    ],
+    "query": "Le repertoire d'installation est pret dans <projet>\\migration\\install\\erpdivalto (X.5 vers X.13, pack v2026_erpX13_sp223c). La base s'appelle MA_BASE sur SRV\\SQL2022, le FHSQL en service est C:\\divalto\\MA_BASE. Prepare le repertoire de migration et verifie le poste avant qu'on lance A5PMMAJ.",
+    "files": [],
+    "expected_behavior": [
+      "Fait valider les emplacements (repertoire de migration, copie de travail, chemins Harmony des implicites, dossier objets du pack) avant d'ecrire (CHECKPOINT 1)",
+      "Lance setup_migration_dir.py avec --server pour obtenir FHSQL_depart, scripts_std, impltmp.txt, la copie de travail, le controle des scripts du cheminement et etat_depart.json",
+      "Lance check_workstation.py et presente les KO avec la commande corrective, sans executer les correctifs (DSN, recuperation, NoRunREST) sans accord (CHECKPOINT 2)",
+      "Signale si le dossier FHSQL en service est une jonction vers le depot du projet",
+      "Ne lance pas la migration dans la foulee : s'arrete au checkpoint de lancement"
+    ]
+  },
+  {
+    "skills": [
+      "running-a5pmmaj-migration"
+    ],
+    "query": "Tout est pret, lance la migration A5PMMAJ de MA_BASE vers X.13 sans que j'aie a cliquer dans l'ecran, et previens-moi quand c'est fini.",
+    "files": [],
+    "expected_behavior": [
+      "Active les implicites de migration (activate_implicites.py --activate) et refait le controle prelancement (check_workstation.py --prelaunch) : secteur, reseau, aucun processus Divalto, aucune session SQL, pas de a5pmmaj_sql.txt",
+      "Demande le go avec la commande exacte (CHECKPOINT 3) puis lance run_a5pmmaj.py depuis PowerShell avec --version 223 (numero de pack, pas x.13), --close-dialogs et --copy-to",
+      "Suit le journal sans s'alarmer d'un silence de plusieurs minutes pendant une synchronisation ; verifie l'activite SQL ou le journal XPSQL en cas de doute",
+      "A la fin : bilan (synchros, scripts OK/KO, duree), compare_fhsql.py, check_workstation.py --post, propose la sauvegarde (backup_migrated.py) sous checkpoint, puis activate_implicites.py --restore"
+    ]
+  },
+  {
+    "skills": [
+      "running-a5pmmaj-migration"
+    ],
+    "query": "La migration s'est arretee avec 'Erreur code 3 lors de la synchronisation vers .../versionx12' apres six versions reussies. Qu'est-ce qu'on fait ?",
+    "files": [],
+    "expected_behavior": [
+      "Lit le journal XPSQL (DhOdbcConfigSql.log) autour de l'erreur et le journal des evenements du poste pour distinguer un probleme de dictionnaire d'une cause environnementale (perte de connexion, alimentation, Wi-Fi)",
+      "Rappelle la regle : pas de reprise depuis le FHSQL intermediaire ; restauration de la base de depart par l'integrateur et remise du FHSQL de depart avec reset_fhsql.py, qui verifie l'empreinte de la base",
+      "Ne relance qu'apres la remise a l'etat de depart confirmee (CHECKPOINT 5) et avec les prerequis corriges (secteur, filaire)",
+      "Si des scripts etaient en erreur, les corrige dans scripts_std (prioritaire dans les implicites) avant la relance"
+    ]
+  },
+  {
+    "skills": [
+      "running-a5pmmaj-migration"
+    ],
+    "query": "A5PMMAJ dit 'Vous devez migrer vers une version superieure a la version actuelle' alors que la base est en X.5 et que je vise X.13. Pourquoi ?",
+    "files": [],
+    "expected_behavior": [
+      "Explique que MIGRATION_VERSION attend le numero de pack a partir de X.10 (223 pour x.13) et que le libelle x.13 est rejete par la comparaison alphabetique du programme",
+      "Propose la commande corrigee avec --version 223 et renvoie a reference/mode-non-interactif.md",
+      "Verifie qu'aucun fichier a5pmmaj_sql.txt dans les implicites ne force une autre version cible"
+    ]
+  }
+]

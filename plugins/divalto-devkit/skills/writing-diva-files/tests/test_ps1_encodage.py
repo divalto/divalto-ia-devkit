@@ -7,8 +7,8 @@ installee par defaut sous Windows -- lit un tel fichier en **ANSI/CP1252**. Un c
 accentue ecrit **en dur** y est donc corrompu a l'execution, et l'ecriture echoue sur un
 repertoire introuvable.
 
-**Ce piege ne concerne aucun skill en particulier** : le retour terrain qui l'a signale
-generait un script SQL, sans skill devkit charge. C'est pourquoi la regle vit **aussi** dans
+**Ce piege ne concerne aucun skill en particulier** : il a ete observe sur un script SQL
+genere sans skill devkit charge. C'est pourquoi la regle vit **aussi** dans
 le bloc de regles installe dans le `CLAUDE.md` du partenaire -- une regle qui ne vit que dans
 un skill n'atteint pas quelqu'un qui n'en charge aucun.
 
@@ -16,11 +16,12 @@ Les cas 1 et 2 sont **fonctionnels** : ils fabriquent le fichier fautif et **mes
 corruption, plutot que d'affirmer qu'elle se produit.
 
 Lancer :
-    py plugin/skills/writing-diva-files/tests/test_ps1_encodage.py
+    py writing-diva-files/tests/test_ps1_encodage.py
 """
 import io
 import os
 import re
+import shutil
 import sys
 import tempfile
 
@@ -45,21 +46,34 @@ def lire(p):
 
 
 # Un chemin accentue GENERIQUE : le temoin doit porter un accent, sinon il ne mesure rien.
-# Premiere version de ce cas : "Developpements" sans accent -- aucune corruption possible,
-# et le cas serait passe pour une mauvaise raison. Le harnais l'a montre.
+# Sans accent ("Developpements"), aucune corruption n'est possible, et le cas passerait
+# pour une mauvaise raison.
 CHEMIN_ACCENTUE = "C:\\R\u00e9pertoire accentu\u00e9\\donnees\\sortie.txt"
 
 
 # --------------------------------------------------------------------- les cas
 
+def ecrire(p, texte, encodage):
+    with io.open(p, "w", encoding=encodage, newline="\r\n") as f:
+        f.write(texte)
+
+
+def octets(p):
+    with io.open(p, "rb") as f:
+        return f.read()
+
+
 @cas("1. Le piege est REEL : un .ps1 UTF-8 sans BOM, relu en ANSI, corrompt le chemin")
 def cas1():
     d = tempfile.mkdtemp(prefix="ps1_")
-    p = os.path.join(d, "script.ps1")
-    contenu = "$outPath = '%s'\n" % CHEMIN_ACCENTUE
-    # Ce que produit l'outil d'ecriture : UTF-8, sans BOM.
-    io.open(p, "w", encoding="utf-8", newline="\r\n").write(contenu)
-    brut = io.open(p, "rb").read()
+    try:
+        p = os.path.join(d, "script.ps1")
+        contenu = "$outPath = '%s'\n" % CHEMIN_ACCENTUE
+        # Ce que produit l'outil d'ecriture : UTF-8, sans BOM.
+        ecrire(p, contenu, "utf-8")
+        brut = octets(p)
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
     assert not brut.startswith(b"\xef\xbb\xbf"), "l'ecriture a mis un BOM : le temoin est fausse"
     # Ce que PowerShell 5.1 en lit : CP1252.
     relu = brut.decode("cp1252")
@@ -72,17 +86,18 @@ def cas1():
 @cas("2. Les deux parades marchent : ISO-8859-1, ou pas d'accent dans le litteral")
 def cas2():
     d = tempfile.mkdtemp(prefix="ps1_")
-    # Parade A : ecrire le fichier en ISO-8859-1
-    a = os.path.join(d, "iso.ps1")
-    io.open(a, "w", encoding="iso-8859-1", newline="\r\n").write(
-        "$outPath = '%s'\n" % CHEMIN_ACCENTUE)
-    relu = io.open(a, "rb").read().decode("cp1252")
+    try:
+        # Parade A : ecrire le fichier en ISO-8859-1
+        a = os.path.join(d, "iso.ps1")
+        ecrire(a, "$outPath = '%s'\n" % CHEMIN_ACCENTUE, "iso-8859-1")
+        relu = octets(a).decode("cp1252")
+        # Parade B : pas d'accent dans le litteral -- le chemin vient d'un parametre
+        b = os.path.join(d, "param.ps1")
+        ecrire(b, "param([string]$OutPath)\nSet-Content -Path $OutPath -Value 'ok'\n", "utf-8")
+        relu_b = octets(b).decode("cp1252")
+    finally:
+        shutil.rmtree(d, ignore_errors=True)
     assert CHEMIN_ACCENTUE in relu, "la parade ISO-8859-1 ne restitue pas le chemin"
-    # Parade B : pas d'accent dans le litteral -- le chemin vient d'un parametre
-    b = os.path.join(d, "param.ps1")
-    io.open(b, "w", encoding="utf-8", newline="\r\n").write(
-        "param([string]$OutPath)\nSet-Content -Path $OutPath -Value 'ok'\n")
-    relu_b = io.open(b, "rb").read().decode("cp1252")
     assert "param([string]$OutPath)" in relu_b, "la parade par parametre est alteree"
     return "les deux parades restituent le script a l'identique"
 
@@ -197,6 +212,24 @@ def cas9():
         ("le README n'explique pas que le bloc de regles est ecrit A L'INSTALLATION -- c'est "
          "la raison la plus frequente d'un comportement corrige qui persiste")
     return "le lien correction / mise a jour est ecrit"
+
+
+@cas("10. Les cas 1 et 2 ne laissent aucun dossier ps1_* dans le temporaire")
+def cas10():
+    # Un temporaire a soi : un autre processus qui cree des ps1_* ailleurs ne fausse pas le compte.
+    propre = tempfile.mkdtemp(prefix="zz_proprete_")
+    ancien = tempfile.tempdir
+    tempfile.tempdir = propre
+    try:
+        avant = sorted(n for n in os.listdir(propre) if n.startswith("ps1_"))
+        cas1()
+        cas2()
+        apres = sorted(n for n in os.listdir(propre) if n.startswith("ps1_"))
+    finally:
+        tempfile.tempdir = ancien
+        shutil.rmtree(propre, ignore_errors=True)
+    assert avant == [] and apres == [], "dossier(s) laisse(s) : %s" % apres
+    return "0 dossier ps1_* avant, 0 apres"
 
 
 # --------------------------------------------------------------------------

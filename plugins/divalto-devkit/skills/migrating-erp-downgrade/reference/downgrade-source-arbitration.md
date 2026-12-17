@@ -43,9 +43,12 @@ source standard** disponible dans le SP cible.
   contexte downgrade (couple au dictionnaire downgrade). A conserver/rebaser, ce n'est
   pas un custom.
 - **ni source ni objet** -> soit un **include** (`pc` / `tc`, compile dans l'hote), soit
-  un **vrai custom**. Reconnaitre un **include** a son **contenu** : en-tete
-  `;>include xdiva`, « Declarations communes », `Public Record` **sans corps de
-  programme** (pas de procedures).
+  un **vrai custom**. Reconnaitre un **include** d'abord a son **nom** : `<xx>pc...` ou
+  `<xx>tc...` (mesure du 2026-09-30 sur le pack X.13 livre : 291 `.dhsp` nommes ainsi,
+  aucun avec un objet). L'en-tete `;>include xdiva` le signe aussi, mais il est rare (6
+  fichiers du pack). « Declarations communes » et `Public Record` ne le distinguent pas :
+  964 et 2 705 fichiers qui les portent ont un objet. Et un include peut porter des
+  procedures (32 des 291).
 
 ---
 
